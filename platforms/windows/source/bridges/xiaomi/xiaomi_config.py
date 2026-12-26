@@ -26,6 +26,8 @@ from pathlib import Path
 import re
 import threading
 
+from .voice_asr import DEFAULT_ASR_LANGUAGE, DEFAULT_ASR_TIMEOUT, DEFAULT_ASR_URL
+
 
 APPDATA = Path(os.environ.get("APPDATA", str(Path.home()))) / os.environ.get(
     "REMOTE_BRIDGE_XIAOMI_APP_ID", "MiVibeRemote"
@@ -152,6 +154,19 @@ HOTKEY_ALIASES = {
 }
 
 DEFAULT_ADDRESS = ""
+
+# Voice-to-text settings. The recorded audio is sent to a MyWhisperServer
+# ASR endpoint and the transcript is typed into the focused window.
+DEFAULT_VOICE_MIN_HOLD_MS = 400
+DEFAULT_VOICE_RELEASE_DEBOUNCE_MS = 250
+VOICE_CONFIG_DEFAULTS = {
+    "text_mode": False,
+    "asr_url": DEFAULT_ASR_URL,
+    "asr_language": DEFAULT_ASR_LANGUAGE,
+    "asr_timeout": DEFAULT_ASR_TIMEOUT,
+    "min_hold_ms": DEFAULT_VOICE_MIN_HOLD_MS,
+    "release_debounce_ms": DEFAULT_VOICE_RELEASE_DEBOUNCE_MS,
+}
 
 BUTTONS = (
     ("power", "电源键"),
@@ -482,6 +497,41 @@ def cycle_preset_configuration(config: dict, keys_config: dict) -> str:
     )
 
 
+def default_voice_config() -> dict:
+    """Return a fresh copy of the voice-to-text settings."""
+
+    return dict(VOICE_CONFIG_DEFAULTS)
+
+
+def voice_settings(config: dict) -> dict:
+    """Return the normalized voice section, filling in every missing key."""
+
+    section = config.get("voice") if isinstance(config, dict) else None
+    if not isinstance(section, dict):
+        section = {}
+    settings = dict(VOICE_CONFIG_DEFAULTS)
+    for key in VOICE_CONFIG_DEFAULTS:
+        if key in section:
+            settings[key] = section[key]
+    settings["text_mode"] = bool(settings["text_mode"])
+    settings["asr_url"] = str(settings["asr_url"]).strip() or DEFAULT_ASR_URL
+    settings["asr_language"] = (
+        str(settings["asr_language"]).strip() or DEFAULT_ASR_LANGUAGE
+    )
+    try:
+        settings["asr_timeout"] = float(settings["asr_timeout"])
+    except (TypeError, ValueError):
+        settings["asr_timeout"] = DEFAULT_ASR_TIMEOUT
+    settings["asr_timeout"] = max(1.0, settings["asr_timeout"])
+    for key in ("min_hold_ms", "release_debounce_ms"):
+        try:
+            value = int(settings[key])
+        except (TypeError, ValueError):
+            value = VOICE_CONFIG_DEFAULTS[key]
+        settings[key] = max(0, value)
+    return settings
+
+
 def default_config() -> dict:
     return {
         "version": APP_VERSION,
@@ -491,6 +541,7 @@ def default_config() -> dict:
         "voice_shortcut_enabled": True,
         "voice_hotkey": "+".join(DEFAULT_VOICE_HOTKEY),
         "voice_trigger_mode": CODEX_VOICE_TRIGGER_MODE,
+        "voice": default_voice_config(),
         "active_preset": "codex",
         "raw_mapping_enabled": True,
         "tv_action_ready_delay": 2.0,
@@ -659,6 +710,7 @@ def load_config(path: Path = CONFIG_PATH) -> dict:
     if config.get("back_repeat_interval") in (0.10, 0.045):
         config["back_repeat_interval"] = 0.04
     config = {key: config.get(key, value) for key, value in defaults.items()}
+    config["voice"] = voice_settings(config)
     config["version"] = APP_VERSION
     save_config(config, path)
     return config

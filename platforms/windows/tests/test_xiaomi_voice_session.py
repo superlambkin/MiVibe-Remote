@@ -1,0 +1,282 @@
+from __future__ import annotations
+
+import sys
+import threading
+import time
+import unittest
+import wave
+from io import BytesIO
+from pathlib import Path
+
+
+SOURCE_ROOT = Path(__file__).resolve().parents[1] / "source"
+if str(SOURCE_ROOT) not in sys.path:
+    sys.path.insert(0, str(SOURCE_ROOT))
+
+from bridges.xiaomi.voice_asr import VoiceAsrError  # noqa: E402
+from bridges.xiaomi.voice_session import (  # noqa: E402
+    VoiceSession,
+    VoiceSessionSettings,
+)
+
+
+class VoiceSessionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.transcript = "hello"
+        self.transcribed: list[bytes] = []
+        self.injected: list[str] = []
+        self.transcribe_threads: list[int] = []
+        self.transcribe_error: Exception | None = None
+        self.transcribe_delay = 0.0
+
+    def _transcribe(self, wav_bytes: bytes) -> str:
+        self.transcribed.append(wav_bytes)
+        self.transcribe_threads.append(threading.get_ident())
+        if self.transcribe_delay:
+            time.sleep(self.transcribe_delay)
+        if self.transcribe_error is not None:
+            raise self.transcribe_error
+        return self.transcript
+
+    def _inject(self, text: str) -> None:
+        self.injected.append(text)
+
+    def _session(self, **overrides) -> VoiceSession:
+        options = {
+            "text_mode": True,
+            "asr_url": "http://127.0.0.1:9000/asr",
+            "asr_language": "ja",
+            "asr_timeout": 5.0,
+            "min_hold_ms": 400,
+            "release_debounce_ms": 250,
+        }
+        options.update(overrides)
+        settings = VoiceSessionSettings(**options)
+        return VoiceSession(
+            settings,
+            transcribe=self._transcribe,
+            inject_text=self._inject,
+        )
+
+    def _wait_for_injections(self, count: int, timeout: float = 3.0) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if len(self.injected) >= count:
+                return
+            time.sleep(0.01)
+
+    def _wait_for_transcriptions(self, count: int, timeout: float = 3.0) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if len(self.transcribed) >= count:
+                return
+            time.sleep(0.01)
+
+    @staticmethod
+    def _sample_count(wav_bytes: bytes) -> int:
+        with wave.open(BytesIO(wav_bytes), "rb") as handle:
+            return handle.getnframes()
+
+    def test_guard_g1_repeated_key_down_keeps_one_session_and_its_buffer(self) -> None:
+        session = self._session()
+
+        self.assertTrue(session.press(now=0.0))
+        session.append_pcm([1, 2, 3])
+        # The firmware repeats the key-down while the button is held.
+        self.assertFalse(session.press(now=0.2))
+        session.append_pcm([4, 5])
+        self.assertTrue(session.release(now=1.0))
+        self._wait_for_injections(1)
+
+        self.assertEqual(session.session_count, 1)
+        self.assertEqual(len(self.transcribed), 1)
+        # The repeated key-down neither dropped nor restarted the buffer.
+        self.assertEqual(self._sample_count(self.transcribed[0]), 5)
+        self.assertEqual(self.injected, ["hello"])
+
+    def test_guard_g1_keeps_the_hold_of_the_first_key_down(self) -> None:
+        session = self._session(min_hold_ms=400)
+
+        session.press(now=0.0)
+        session.append_pcm([1, 2, 3])
+        session.press(now=0.3)
+        # The hold is measured from the first key-down, so this release is
+        # long enough even though the last key-down was recent.
+        session.release(now=0.45)
+
+        self.assertEqual(len(self.transcribed), 1)
+
+    def test_guard_g2_drops_a_hold_shorter_than_the_minimum(self) -> None:
+        session = self._session()
+
+        session.press(now=0.0)
+        session.append_pcm([1, 2, 3])
+        session.release(now=0.2)
+
+        self.assertEqual(self.transcribed, [])
+        self.assertEqual(self.injected, [])
+
+    def test_guard_g3_ignores_a_press_inside_the_release_debounce(self) -> None:
+        session = self._session()
+
+        session.press(now=0.0)
+        session.append_pcm([1, 2, 3])
+        session.release(now=1.0)
+        self._wait_for_injections(1)
+        self.assertEqual(len(self.injected), 1)
+
+        # The button bounced right after the release.
+        self.assertFalse(session.press(now=1.1))
+        session.append_pcm([7, 8])
+        session.release(now=1.2)
+
+        self.assertEqual(len(self.transcribed), 1)
+        self.assertEqual(len(self.injected), 1)
+        self.assertEqual(session.session_count, 1)
+
+    def test_guard_g4_contains_an_asr_failure(self) -> None:
+        session = self._session()
+        self.transcribe_error = VoiceAsrError("server unreachable")
+
+        session.press(now=0.0)
+        session.append_pcm([1, 2, 3])
+        # The failure must not escape the release.
+        session.release(now=1.0)
+        self._wait_for_transcriptions(1)
+        time.sleep(0.05)
+
+        self.assertEqual(self.injected, [])
+        # The session survives, so the next press still works.
+        self.transcribe_error = None
+        session.press(now=2.0)
+        session.append_pcm([4, 5])
+        session.release(now=3.0)
+        self._wait_for_injections(1)
+
+        self.assertEqual(self.injected, ["hello"])
+
+    def test_guard_g5_does_not_type_an_empty_transcript(self) -> None:
+        session = self._session()
+        self.transcript = "   \n\t "
+
+        session.press(now=0.0)
+        session.append_pcm([1, 2, 3])
+        session.release(now=1.0)
+        self._wait_for_transcriptions(1)
+        time.sleep(0.05)
+
+        self.assertEqual(len(self.transcribed), 1)
+        self.assertEqual(self.injected, [])
+
+    def test_guard_g6_releases_without_waiting_for_the_asr_server(self) -> None:
+        session = self._session()
+        self.transcribe_delay = 0.6
+
+        session.press(now=0.0)
+        session.append_pcm([1, 2, 3])
+
+        started = time.monotonic()
+        session.release(now=1.0)
+        elapsed = time.monotonic() - started
+
+        # The release returns immediately and the ASR runs on another thread.
+        self.assertLess(elapsed, 0.2)
+        self.assertNotEqual(self.transcribe_threads[0], threading.get_ident())
+        self._wait_for_injections(1)
+        self.assertEqual(self.injected, ["hello"])
+
+    def test_guard_g7_release_is_idempotent(self) -> None:
+        session = self._session()
+
+        session.press(now=0.0)
+        session.append_pcm([1, 2, 3])
+        self.assertTrue(session.release(now=1.0))
+        self.assertFalse(session.release(now=1.1))
+        self._wait_for_injections(1)
+        time.sleep(0.05)
+
+        self.assertEqual(len(self.transcribed), 1)
+        self.assertEqual(self.injected, ["hello"])
+
+    def test_text_mode_off_keeps_the_cable_path_only(self) -> None:
+        session = self._session(text_mode=False)
+
+        session.press(now=0.0)
+        session.append_pcm([1, 2, 3])
+        session.release(now=1.0)
+        time.sleep(0.05)
+
+        self.assertEqual(self.transcribed, [])
+        self.assertEqual(self.injected, [])
+
+    def test_repeated_request_does_not_open_a_second_session(self) -> None:
+        session = self._session()
+
+        self.assertTrue(session.press(now=0.0))
+        self.assertFalse(session.press(now=0.05))
+        self.assertFalse(session.ensure_started(now=0.1))
+        self.assertEqual(session.session_count, 1)
+
+    def test_transcript_is_typed_with_the_shared_text_injection(self) -> None:
+        from unittest import mock
+
+        from bridges import raw_input_bridge
+
+        session = VoiceSession(
+            VoiceSessionSettings(text_mode=True),
+            transcribe=self._transcribe,
+        )
+
+        def record(text: str) -> None:
+            self.injected.append(text)
+
+        with mock.patch.object(
+            raw_input_bridge, "send_text", side_effect=record
+        ) as send_text:
+            session.press(now=0.0)
+            session.append_pcm([1, 2, 3])
+            session.release(now=1.0)
+            self._wait_for_injections(1)
+
+        send_text.assert_called_once_with("hello")
+        self.assertEqual(self.injected, ["hello"])
+
+    def test_empty_transcript_is_not_typed_with_the_shared_text_injection(self) -> None:
+        from unittest import mock
+
+        from bridges import raw_input_bridge
+
+        self.transcript = "  "
+        session = VoiceSession(
+            VoiceSessionSettings(text_mode=True),
+            transcribe=self._transcribe,
+        )
+
+        with mock.patch.object(raw_input_bridge, "send_text") as send_text:
+            session.press(now=0.0)
+            session.append_pcm([1, 2, 3])
+            session.release(now=1.0)
+            self._wait_for_transcriptions(1)
+            time.sleep(0.05)
+
+        send_text.assert_not_called()
+
+    def test_settings_come_from_the_shared_configuration(self) -> None:
+        from bridges.xiaomi import xiaomi_config
+
+        config = xiaomi_config.default_config()
+        config["voice"]["text_mode"] = True
+        config["voice"]["asr_url"] = "http://127.0.0.1:9100/asr"
+
+        settings = VoiceSessionSettings.from_config(config)
+
+        self.assertTrue(settings.text_mode)
+        self.assertEqual(settings.asr_url, "http://127.0.0.1:9100/asr")
+        self.assertEqual(settings.asr_language, "ja")
+        self.assertEqual(settings.asr_timeout, 30.0)
+        self.assertEqual(settings.min_hold_ms, 400)
+        self.assertEqual(settings.release_debounce_ms, 250)
+
+
+if __name__ == "__main__":
+    unittest.main()

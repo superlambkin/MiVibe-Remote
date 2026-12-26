@@ -66,6 +66,7 @@ from .xiaomi_config import (
     voice_hotkey_from_configs,
 )
 from .hid_report_tap import XiaomiHidReportTap
+from .voice_session import VoiceSession, VoiceSessionSettings
 from bridges.audio_client import PCM_PORT, ROUTER_HOST
 
 
@@ -1331,6 +1332,7 @@ async def bridge_once(
     voice_shortcut_enabled: bool,
     voice_hotkey: str,
     voice_trigger_mode: str,
+    voice_settings: VoiceSessionSettings,
     stop_event: asyncio.Event,
     action_guard: XiaomiTvActionGate,
     special_keys: XiaomiSpecialKeyHook,
@@ -1350,6 +1352,7 @@ async def bridge_once(
     session_id: int | None = None
     mic_opened = False
     voice_shortcut = VoiceShortcut(voice_hotkey, voice_shortcut_enabled)
+    voice_session = VoiceSession(voice_settings)
 
     try:
         service, chars = await discover_atvv(device)
@@ -1404,6 +1407,34 @@ async def bridge_once(
         session_drop_start = output.dropped_chunks
         last_mic_off_at: float | None = None
 
+        def reset_decoder() -> None:
+            """Drop the encoder state of the previous microphone hold."""
+
+            nonlocal pending_sync
+            pending.clear()
+            decoder.reset(0, 0)
+            pending_sync = None
+
+        def reset_voice_session() -> None:
+            """Start one clean recording session for a microphone press.
+
+            The remote restarts its encoder for every physical hold, so the
+            decoder and the router buffer must be cleared exactly once per
+            session.  A repeated key-down must not run this again (guard G1).
+
+            RC003 restarts its encoder at predictor/index 0 for each physical
+            HTT session but sends no AUDIO_SYNC packet.  Without this
+            empirical reset, the second button press inherits the first
+            session's state and saturates at DC.
+            """
+
+            nonlocal session_sent_start, session_drop_start
+            reset_decoder()
+            output.clear()
+            session_stats.reset()
+            session_sent_start = output.sent_packets
+            session_drop_start = output.dropped_chunks
+
         while not stop_event.is_set():
             try:
                 channel, payload = await asyncio.wait_for(events.get(), timeout=0.5)
@@ -1427,26 +1458,29 @@ async def bridge_once(
                     )
                     if sample_rate != 16000:
                         raise RuntimeError("this bridge currently requires ATVV 16 kHz audio")
+                    voice_session.set_sample_rate(sample_rate)
                 elif opcode == 0x08:
                     special_keys.mark_voice_signal()
-                    await write_command(tx, bytes((0x0C, 0x00)), "MIC_OPEN")
-                    mic_opened = True
+                    if voice_session.press():
+                        reset_voice_session()
+                        await write_command(tx, bytes((0x0C, 0x00)), "MIC_OPEN")
+                        mic_opened = True
+                    else:
+                        # G1/G3: a repeated or bouncing request must not open
+                        # a second recording session.
+                        print(
+                            "XIAOMI VOICE request_ignored reason=repeat_or_bounce",
+                            flush=True,
+                        )
                 elif opcode == 0x04:
                     special_keys.mark_voice_signal()
                     streaming = True
                     last_mic_off_at = None
                     session_id = payload[3] if len(payload) >= 4 else None
-                    pending.clear()
-                    # RC003 restarts its encoder at predictor/index 0 for each
-                    # physical HTT session but sends no AUDIO_SYNC packet.
-                    # Without this empirical reset, the second button press
-                    # inherits the first session's state and saturates at DC.
-                    decoder.reset(0, 0)
-                    pending_sync = None
-                    output.clear()
-                    session_stats.reset()
-                    session_sent_start = output.sent_packets
-                    session_drop_start = output.dropped_chunks
+                    if voice_session.ensure_started():
+                        # The firmware skipped the key-down, so this start
+                        # still has to clear the encoder state.
+                        reset_voice_session()
                     if voice_trigger_mode == "toggle" and voice_shortcut.enabled:
                         voice_shortcut.tap()
                         print("VOICE TOGGLE START", flush=True)
@@ -1465,6 +1499,9 @@ async def bridge_once(
                         print("VOICE TOGGLE STOP submit=true", flush=True)
                     else:
                         voice_shortcut.release()
+                    # The recorded audio is handed to a worker thread, so the
+                    # bridge loop never waits for the ASR server (guard G6).
+                    voice_session.release()
                     session_result = session_stats.summary(sample_rate)
                     last_mic_off_at = time.monotonic()
                     print(
@@ -1506,6 +1543,10 @@ async def bridge_once(
                 session_sent_start = output.sent_packets
                 session_drop_start = output.dropped_chunks
                 output.clear()
+                if voice_session.ensure_started():
+                    # The firmware skipped the key-down, so this start still
+                    # has to clear the encoder state.
+                    reset_decoder()
                 print("MIC ON session=implicit_audio_race", flush=True)
             pending.extend(payload)
             while len(pending) >= frame_size:
@@ -1517,6 +1558,7 @@ async def bridge_once(
                 samples = decoder.decode_bytes(frame)
                 samples = postprocess(samples, gain_db)
                 session_stats.add(samples)
+                voice_session.append_pcm(samples)
                 output.push_16k(samples)
                 frames_seen += 1
                 if frames_seen in (1, 10) or frames_seen % 200 == 0:
@@ -1531,6 +1573,7 @@ async def bridge_once(
     finally:
         special_keys.reset_direct_hid_state()
         voice_shortcut.release()
+        voice_session.abort()
         if mic_opened and service is not None:
             try:
                 close_id = session_id or 0
@@ -1563,6 +1606,7 @@ async def run(
     args: argparse.Namespace,
     action_guard: XiaomiTvActionGate,
     special_keys: XiaomiSpecialKeyHook,
+    voice_settings: VoiceSessionSettings,
 ) -> int:
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -1594,6 +1638,7 @@ async def run(
                 not args.no_voice_shortcut,
                 args.voice_hotkey,
                 args.voice_trigger_mode,
+                voice_settings,
                 stop_event,
                 action_guard,
                 special_keys,
@@ -1725,8 +1770,18 @@ def main(argv: list[str] | None = None) -> int:
     # Arm TV once the key-mapping paths are installed. Voice GATT may connect,
     # disconnect or be unavailable without disabling any configured button.
     action_guard.mark_ready()
+    voice_settings = VoiceSessionSettings.from_config(config)
+    if voice_settings.text_mode:
+        print(
+            f"XIAOMI VOICE TEXT MODE asr_url={voice_settings.asr_url} "
+            f"language={voice_settings.asr_language} "
+            f"timeout={voice_settings.asr_timeout:.0f}s "
+            f"min_hold_ms={voice_settings.min_hold_ms} "
+            f"release_debounce_ms={voice_settings.release_debounce_ms}",
+            flush=True,
+        )
     try:
-        return asyncio.run(run(args, action_guard, special_keys))
+        return asyncio.run(run(args, action_guard, special_keys, voice_settings))
     except KeyboardInterrupt:
         return 130
     finally:
