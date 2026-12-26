@@ -79,6 +79,10 @@ RI_MOUSE_HWHEEL = 0x0800
 
 INPUT_KEYBOARD = 1
 INPUT_MOUSE = 0
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
 MOUSEEVENTF_WHEEL = 0x0800
 WHEEL_DELTA = 120
 KEYEVENTF_EXTENDEDKEY = 0x0001
@@ -244,6 +248,9 @@ user32.GetRawInputDeviceList.restype = wintypes.UINT
 
 user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.SendInput.restype = wintypes.UINT
+
+user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+user32.SetCursorPos.restype = wintypes.BOOL
 
 user32.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
 user32.MapVirtualKeyW.restype = wintypes.UINT
@@ -541,6 +548,26 @@ def send_mouse_wheel(delta: int) -> None:
     sent = user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
     if sent != 1:
         raise OSError(last_error_message("SendInput mouse wheel failed"))
+
+
+def send_click(x: int, y: int, button: str = "left") -> None:
+    """Move the cursor to an absolute screen point and click it once."""
+    name = str(button).strip().lower()
+    if name == "left":
+        down_flag, up_flag = MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP
+    elif name == "right":
+        down_flag, up_flag = MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP
+    else:
+        raise ValueError(f"Unknown mouse button: {button}")
+    if not user32.SetCursorPos(int(x), int(y)):
+        raise OSError(last_error_message("SetCursorPos failed"))
+    inputs = (INPUT * 2)(
+        INPUT(INPUT_MOUSE, INPUT_UNION(mi=MOUSEINPUT(0, 0, 0, down_flag, 0, 0))),
+        INPUT(INPUT_MOUSE, INPUT_UNION(mi=MOUSEINPUT(0, 0, 0, up_flag, 0, 0))),
+    )
+    sent = user32.SendInput(2, inputs, ctypes.sizeof(INPUT))
+    if sent != 2:
+        raise OSError(last_error_message("SendInput mouse click failed"))
 
 
 def send_hotkey(keys: list[str], hold_ms: int = 70) -> None:
@@ -1287,6 +1314,12 @@ class T1Bridge:
             send_hotkey(action.get("keys", []), int(action.get("hold_ms", 70)))
         elif kind == "mouse_wheel":
             send_mouse_wheel(int(action.get("delta", 0)))
+        elif kind == "click":
+            send_click(
+                int(action.get("x", 0)),
+                int(action.get("y", 0)),
+                str(action.get("button", "left")),
+            )
         elif kind == "hotkey_down":
             state_id = str(action.get("state_id") or json.dumps(action.get("keys", [])))
             audio_source = str(action.get("audio_source") or "").strip()

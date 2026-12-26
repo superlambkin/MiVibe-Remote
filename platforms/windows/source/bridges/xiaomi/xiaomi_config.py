@@ -1,5 +1,21 @@
 #!/usr/bin/env python3
-"""Shared per-user configuration for the Xiaomi remote bridge."""
+"""Shared per-user configuration for the Xiaomi remote bridge.
+
+Button mappings are stored as a list of action dictionaries.  The supported
+action shapes are::
+
+    {"type": "hotkey", "keys": ["ctrl", "c"]}
+    {"type": "key", "key": "enter"}
+    {"type": "text", "text": "hello"}
+    {"type": "command", "args": ["notepad.exe"], "label": "记事本"}
+    {"type": "preset_cycle", "label": "循环切换预设"}
+    {"type": "mouse_wheel", "delta": 120, "label": "鼠标滚轮上"}
+    {"type": "click", "x": 1696, "y": 975, "button": "left", "label": "点击 (1696, 975)"}
+
+``click`` moves the pointer to the absolute screen coordinate and sends one
+left (or right) mouse button press/release pair, so it can press on-screen
+buttons such as the chat quick replies.
+"""
 
 from __future__ import annotations
 
@@ -183,14 +199,17 @@ BUTTON_ALIASES = {
 }
 
 
+# The click coordinates below were measured on a 1920x1200 display with
+# Obsidian maximized.  They are environment dependent; the settings window can
+# capture a fresh position with "当前鼠标位置设为点击".
 DEFAULT_BUTTON_BINDINGS = {
     "power": [{"type": "hotkey", "keys": ["esc"]}],
     "mic": [{"type": "hotkey", "keys": list(DEFAULT_VOICE_HOTKEY)}],
-    "up": [{"type": "hotkey", "keys": ["up"]}],
-    "left": [{"type": "hotkey", "keys": ["left"]}],
+    "up": [{"type": "click", "x": 1890, "y": 470, "button": "left", "label": "点击 (1890, 470)"}],
+    "left": [{"type": "click", "x": 1717, "y": 975, "button": "left", "label": "点击 (1717, 975)"}],
     "ok": [{"type": "hotkey", "keys": ["enter"]}],
-    "right": [{"type": "hotkey", "keys": ["right"]}],
-    "down": [{"type": "hotkey", "keys": ["down"]}],
+    "right": [{"type": "click", "x": 1696, "y": 975, "button": "left", "label": "点击 (1696, 975)"}],
+    "down": [{"type": "click", "x": 1890, "y": 542, "button": "left", "label": "点击 (1890, 542)"}],
     "back": [{"type": "hotkey", "keys": ["backspace"], "hold_ms": 20}],
     "volume_up": [{"type": "hotkey", "keys": ["volume_up"]}],
     "home": [{"type": "hotkey", "keys": ["leftwin", "d"]}],

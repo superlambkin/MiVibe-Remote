@@ -235,6 +235,15 @@ def format_action(actions) -> str:
         return "循环切换预设"
     if action_type == "mouse_wheel":
         return "鼠标滚轮上" if int(action.get("delta", 0)) > 0 else "鼠标滚轮下"
+    if action_type == "click":
+        try:
+            x = int(action.get("x", 0))
+            y = int(action.get("y", 0))
+        except (TypeError, ValueError):
+            return "点击（坐标无效）"
+        button = str(action.get("button", "left")).strip().lower()
+        side = "左" if button == "left" else "右"
+        return f"点击 ({x}, {y}) / {side}"
     return action_type
 
 
@@ -314,6 +323,24 @@ def claim_settings_instance(hub_port: int) -> socket.socket | None:
         ) from exc
     server.settimeout(0.5)
     return server
+
+
+class CursorPoint(ctypes.Structure):
+    _fields_ = [
+        ("x", wintypes.LONG),
+        ("y", wintypes.LONG),
+    ]
+
+
+def get_cursor_position() -> tuple[int, int]:
+    """Read the current cursor position in virtual screen coordinates."""
+    user32 = ctypes.windll.user32
+    user32.GetCursorPos.argtypes = [ctypes.POINTER(CursorPoint)]
+    user32.GetCursorPos.restype = wintypes.BOOL
+    point = CursorPoint()
+    if not user32.GetCursorPos(ctypes.byref(point)):
+        raise OSError("读取鼠标位置失败")
+    return int(point.x), int(point.y)
 
 
 class KbdLlHookStruct(ctypes.Structure):
@@ -1128,6 +1155,31 @@ class XiaomiSettingsWindow:
             style="Quiet.TButton",
         ).pack(side="left", padx=(8, 0))
 
+        click_row = tk.Frame(right_card, bg=CARD)
+        click_row.pack(fill="x", pady=(8, 0))
+        tk.Label(
+            click_row,
+            text="屏幕点击",
+            bg=CARD,
+            fg=MUTED,
+            font=("Microsoft YaHei UI", 9),
+        ).pack(side="left")
+        ttk.Button(
+            click_row,
+            text="当前鼠标位置设为点击",
+            command=self.set_selected_to_click,
+            style="Quiet.TButton",
+        ).pack(side="left", padx=(10, 0))
+        tk.Label(
+            right_card,
+            text="先把鼠标停在目标位置，再用 Tab 选中上面的按钮并按空格，即可记录该坐标。",
+            bg=CARD,
+            fg=MUTED,
+            font=("Microsoft YaHei UI", 8),
+            wraplength=510,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 0))
+
         key_buttons = tk.Frame(right_card, bg=CARD)
         key_buttons.pack(fill="x", pady=(13, 0))
         ttk.Button(
@@ -1733,11 +1785,13 @@ class XiaomiSettingsWindow:
         self.selected_label_var.set(label)
         self.current_mapping_var.set(mapping)
         self.result_mapping_var.set(mapping)
-        self.encoding_var.set(
-            "Windows 原生鼠标滚轮事件"
-            if action and action.get("type") == "mouse_wheel"
-            else capture_encoding(action.get("capture") if action else None)
-        )
+        if action and action.get("type") == "mouse_wheel":
+            encoding = "Windows 原生鼠标滚轮事件"
+        elif action and action.get("type") == "click":
+            encoding = "Windows 原生鼠标点击事件（屏幕绝对坐标）"
+        else:
+            encoding = capture_encoding(action.get("capture") if action else None)
+        self.encoding_var.set(encoding)
         self.manual_var.set(
             "+".join(action.get("keys", []))
             if action and action.get("type") == "hotkey"
@@ -1883,6 +1937,29 @@ class XiaomiSettingsWindow:
         self.save_status_var.set(
             f"{BUTTON_LABELS[self.selected_id]} 已设为"
             f"{'鼠标滚轮上' if delta > 0 else '鼠标滚轮下'}，保存后生效"
+        )
+        self.select_button(self.selected_id)
+
+    def set_selected_to_click(self) -> None:
+        """Store a coordinate click action using the current cursor position."""
+        try:
+            x, y = get_cursor_position()
+        except OSError as exc:
+            messagebox.showerror(APP_NAME, f"无法读取鼠标位置：{exc}")
+            return
+        self.working_bindings[self.selected_id] = [
+            {
+                "type": "click",
+                "x": x,
+                "y": y,
+                "button": "left",
+                "label": f"点击 ({x}, {y})",
+            }
+        ]
+        if self.selected_id == "mic":
+            self.voice_enabled.set(False)
+        self.save_status_var.set(
+            f"{BUTTON_LABELS[self.selected_id]} 已设为点击 ({x}, {y})，保存后生效"
         )
         self.select_button(self.selected_id)
 

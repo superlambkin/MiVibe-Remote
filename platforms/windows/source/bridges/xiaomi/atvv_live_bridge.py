@@ -499,6 +499,12 @@ class XiaomiSpecialKeyHook:
                         delta = int(action.get("delta", 0))
                         core.send_mouse_wheel(delta)
                         log_keys = [f"wheel:{delta}"]
+                    elif action_type == "click":
+                        x = int(action.get("x", 0))
+                        y = int(action.get("y", 0))
+                        button = str(action.get("button", "left"))
+                        core.send_click(x, y, button)
+                        log_keys = [f"click:{x},{y}:{button}"]
                     else:
                         print(
                             f"XIAOMI MAPPING unsupported_action={action_type} key={name}",
