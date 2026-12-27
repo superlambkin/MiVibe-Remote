@@ -363,6 +363,8 @@ class WebApp:
             os._exit(0)
 
     def run(self) -> None:
+        # The bridge sends its notices to this port, so both have to agree.
+        os.environ["REMOTE_BRIDGE_XIAOMI_CONTROL_PORT"] = str(CONTROL_PORT)
         load_config(CONFIG_PATH)
         self.workers.start()
         self.control.start()

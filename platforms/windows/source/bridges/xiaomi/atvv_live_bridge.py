@@ -1771,6 +1771,7 @@ def main(argv: list[str] | None = None) -> int:
     def cycle_runtime_preset() -> str:
         # The window owns the choice, so the bridge only asks for it.  The
         # profile is applied there and the bridge is restarted afterwards.
+        print("XIAOMI PRESET SWITCH REQUEST", flush=True)
         notify_control("SHOW:preset")
         return str(config.get("active_preset", ""))
 
@@ -1806,6 +1807,7 @@ def main(argv: list[str] | None = None) -> int:
     # disconnect or be unavailable without disabling any configured button.
     action_guard.mark_ready()
     voice_settings = VoiceSessionSettings.from_config(config)
+    print(f"XIAOMI CONTROL PORT {XIAOMI_CONTROL_PORT}", flush=True)
     if voice_settings.text_mode:
         print(
             f"XIAOMI VOICE TEXT MODE asr_url={voice_settings.asr_url} "
