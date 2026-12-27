@@ -34,7 +34,7 @@ winrt_datas, winrt_binaries, winrt_hiddenimports = collect_all(
     "winrt", include_py_files=False
 )
 
-ui_dist = source.parent.parent / "ui" / "dist"
+ui_dist = source.parent / "ui" / "dist"
 if not (ui_dist / "index.html").is_file():
     raise SystemExit(
         "Missing the built front end. Run npm run build in platforms/windows/ui."
