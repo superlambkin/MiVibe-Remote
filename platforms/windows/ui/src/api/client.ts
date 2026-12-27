@@ -257,10 +257,13 @@ export const api = {
     if (MOCK_MODE) {
       return { bindings };
     }
-    return request<{ bindings: KeyBindings }>("/api/bindings", {
-      method: "POST",
-      body: JSON.stringify({ bindings }),
-    });
+    return request<{ bindings: KeyBindings; bridge_pid?: number | null }>(
+      "/api/bindings",
+      {
+        method: "POST",
+        body: JSON.stringify({ bindings }),
+      }
+    );
   },
   testAction: async (button: string) => {
     if (MOCK_MODE) {

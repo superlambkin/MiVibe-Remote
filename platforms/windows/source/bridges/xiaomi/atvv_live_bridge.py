@@ -824,6 +824,9 @@ class XiaomiSpecialKeyHook:
                         "XIAOMI SPECIAL KEY mic firmware_f5_suppressed",
                         flush=True,
                     )
+                    # The microphone arrives as a firmware key, so the window
+                    # is told about it here as well.
+                    notify_control("KEY:mic:0x0074")
                 return 1
             return self._call_next(code, wparam, lparam)
 

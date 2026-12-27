@@ -204,7 +204,8 @@ def _save_config(context: ApiContext, payload: dict) -> dict:
         except ValueError as exc:
             raise ApiError(400, str(exc)) from None
     _write_json(context.config_path, merged)
-    return {"config": merged}
+    pid = _restart_bridge(context)
+    return {"config": merged, "bridge_pid": pid}
 
 
 def _save_bindings(context: ApiContext, payload: dict) -> dict:
@@ -214,7 +215,10 @@ def _save_bindings(context: ApiContext, payload: dict) -> dict:
     current = _read_json(context.keys_path)
     current.update(bindings)
     _write_json(context.keys_path, current)
-    return {"bindings": current}
+    # The bridge reads the mapping when it starts, so it has to pick the new
+    # one up right away.
+    pid = _restart_bridge(context)
+    return {"bindings": current, "bridge_pid": pid}
 
 
 def _test_action(context: ApiContext, payload: dict) -> dict:
@@ -386,6 +390,17 @@ def _custom_preset_payload(keys: dict) -> list[dict]:
         for preset_id, details in custom.items()
         if isinstance(details, dict)
     ]
+
+def _restart_bridge(context: ApiContext) -> int | None:
+    """Let the bridge pick up a new configuration right away."""
+
+    if context.restart_bridge is None:
+        return None
+    try:
+        return int(context.restart_bridge())
+    except Exception as exc:  # noqa: BLE001 - the save already succeeded
+        print(f"bridge restart after the save failed: {exc}", flush=True)
+        return None
 
 
 def _create_preset(context: ApiContext, name: str) -> dict:

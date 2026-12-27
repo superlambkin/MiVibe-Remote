@@ -150,9 +150,14 @@ export function ButtonsSection({
   const save = async () => {
     setBusy(true);
     try {
-      await api.saveBindings(bindings);
+      const result = await api.saveBindings(bindings);
       setDirty(false);
-      notify(t("buttons.saved"), "ok");
+      notify(
+        result.bridge_pid
+          ? `${t("buttons.saved")} · ${t("buttons.restarted")}`
+          : t("buttons.saved"),
+        "ok"
+      );
     } catch (error) {
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
     } finally {
