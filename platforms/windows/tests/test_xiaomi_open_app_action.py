@@ -44,7 +44,7 @@ class OpenAppActionTests(unittest.TestCase):
 
     def test_non_exe_file_is_rejected(self) -> None:
         with self.assertRaises(ValueError):
-            build_open_app_action(r"C:\Users\me\notes.txt")
+            build_open_app_action(r"D:\Apps\notes.txt")
 
 
 if __name__ == "__main__":
