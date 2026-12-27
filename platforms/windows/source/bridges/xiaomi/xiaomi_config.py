@@ -668,7 +668,29 @@ def default_keys_config() -> dict:
 
 
 def _read_json(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+    """Read a configuration file and survive a broken one.
+
+    A configuration that cannot be parsed is moved aside, so the
+    application starts with the defaults instead of refusing to run.
+    """
+
+    try:
+        raw = path.read_text(encoding="utf-8-sig")
+    except OSError:
+        return {}
+    if not raw.strip():
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        try:
+            backup = path.with_name(f"{path.name}.broken")
+            os.replace(path, backup)
+            print(f"the configuration was unreadable and was moved to {backup}", flush=True)
+        except OSError:
+            pass
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
 
 
 def _write_json(path: Path, data: dict) -> None:
@@ -678,7 +700,10 @@ def _write_json(path: Path, data: dict) -> None:
         f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
     )
     try:
-        temporary.write_text(payload, encoding="utf-8")
+        with temporary.open("w", encoding="utf-8") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(temporary, path)
     finally:
         try:

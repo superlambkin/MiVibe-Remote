@@ -362,12 +362,32 @@ class WebApp:
                     pass
             os._exit(0)
 
+    def _startup_profile(self) -> str:
+        """Return the profile that the start script asked for."""
+
+        return str(os.environ.get("MIVIBE_STARTUP_PROFILE", "") or "").strip()
+
+    def _apply_startup_profile(self) -> str:
+        """Activate the profile that was selected at the start."""
+
+        target = self._startup_profile()
+        if not target:
+            return ""
+        try:
+            applied = self._apply_preset(target)
+        except Exception as exc:  # noqa: BLE001 - the start must go on
+            _log(f"startup profile {target} failed: {type(exc).__name__}: {exc}")
+            return ""
+        _log(f"startup profile applied {applied}")
+        return applied
+
     def run(self) -> None:
         # The bridge sends its notices to this port, so both have to agree.
         os.environ["REMOTE_BRIDGE_XIAOMI_CONTROL_PORT"] = str(CONTROL_PORT)
         load_config(CONFIG_PATH)
         self.workers.start()
         self.control.start()
+        self._apply_startup_profile()
 
         port = find_free_port()
         self.server = UiServer(self._context(), port=port).start()
