@@ -15,7 +15,7 @@ import socket
 import threading
 from typing import Callable
 
-from .web_api import ApiContext, handle_request
+from .web_api import ApiContext, _event_stream, handle_request
 
 
 DEFAULT_PORT = 47321
@@ -59,11 +59,27 @@ class _Handler(SimpleHTTPRequestHandler):
             pass
 
     def do_GET(self) -> None:  # noqa: N802 - stdlib name
+        if self.path.split("?", 1)[0] == "/api/events":
+            self._serve_events()
+            return
         if self.path.split("?", 1)[0].startswith("/api/"):
             status, body = handle_request(self, self.context)
             self._send(status, body, "application/json; charset=utf-8")
             return
         self._serve_static()
+
+    def _serve_events(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        try:
+            for chunk in _event_stream(self.context):
+                self.wfile.write(chunk.encode("utf-8"))
+                self.wfile.flush()
+        except (OSError, BrokenPipeError):
+            pass
 
     def do_POST(self) -> None:  # noqa: N802 - stdlib name
         status, body = handle_request(self, self.context)

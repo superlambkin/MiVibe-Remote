@@ -9,6 +9,7 @@ import { StatusSection } from "./sections/StatusSection";
 import { HelpSection } from "./sections/HelpSection";
 import { PresetPicker } from "./sections/PresetPicker";
 import { KeyMonitor } from "./sections/KeyMonitor";
+import { useAppEvents } from "./components/useAppEvents";
 
 type SectionId =
   | "buttons"
@@ -157,6 +158,15 @@ function Shell() {
     setSection("buttons");
   };
 
+  // The remote asks for a profile, so every window opens the picker.
+  useAppEvents(
+    () => undefined,
+    () => {
+      window.location.hash = "preset-picker";
+      setSection("buttons");
+    }
+  );
+
   const status = state?.status ?? {};
 
   const strip = [
@@ -200,7 +210,7 @@ function Shell() {
         </nav>
 
         <div className="rail__foot">
-          <div>MyMiVibeRemote 0.1.21</div>
+          <div>MyMiVibeRemote 0.2.0</div>
           <div>GPL-3.0 · fork of wyuzhi/MiVibe-Remote</div>
         </div>
       </aside>

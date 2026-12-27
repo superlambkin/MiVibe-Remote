@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
+import { useAppEvents } from "../components/useAppEvents";
 
 export interface KeyEvent {
   name: string;
@@ -17,6 +18,25 @@ export interface KeyEvent {
 export function KeyMonitor() {
   const { t } = useI18n();
   const [keys, setKeys] = useState<KeyEvent[]>([]);
+
+  // The stream pushes every key as it arrives, so the list is live.
+  useAppEvents(
+    (event) => {
+      const name = event.name;
+      if (!name) return;
+      setKeys((current) =>
+        [
+          {
+            name,
+            usage: event.usage ?? "",
+            at: event.at ?? "",
+          },
+          ...current,
+        ].slice(0, 20)
+      );
+    },
+    () => undefined
+  );
 
   useEffect(() => {
     let alive = true;

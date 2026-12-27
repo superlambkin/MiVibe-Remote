@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import copy
 import json
+import queue
+import threading
 from pathlib import Path
 import traceback
 from typing import Any, Callable, Mapping
@@ -30,6 +32,39 @@ from .mivibe_doctor import (
 
 
 JSON_HEADERS = "application/json; charset=utf-8"
+
+
+
+class EventHub:
+    """Broadcast the notices of the bridge to every open window.
+
+    The application can be shown in its own window and in a browser at the
+    same time, so the events go to all of them.
+    """
+
+    def __init__(self) -> None:
+        self.subscribers: list[queue.Queue[dict]] = []
+        self.lock = threading.Lock()
+
+    def subscribe(self) -> queue.Queue[dict]:
+        channel: queue.Queue[dict] = queue.Queue(maxsize=64)
+        with self.lock:
+            self.subscribers.append(channel)
+        return channel
+
+    def unsubscribe(self, channel: queue.Queue[dict]) -> None:
+        with self.lock:
+            if channel in self.subscribers:
+                self.subscribers.remove(channel)
+
+    def publish(self, event: dict) -> None:
+        with self.lock:
+            channels = list(self.subscribers)
+        for channel in channels:
+            try:
+                channel.put_nowait(event)
+            except queue.Full:
+                pass
 
 
 class ApiError(Exception):
@@ -55,6 +90,7 @@ class ApiContext:
     apply_preset: Callable[[str], str] | None = None
     cycle_preset: Callable[[], str] | None = None
     recent_keys: Callable[[], list[dict]] | None = None
+    events: "EventHub | None" = None
     run_power_action: Callable[[], str] | None = None
     available_presets: Callable[[], list[str]] | None = None
     autostart_value_name: str = autostart_module.DEFAULT_VALUE_NAME
@@ -380,6 +416,25 @@ def _delete_preset(context: ApiContext, preset: str) -> dict:
         _write_json(context.config_path, config)
     _write_json(context.keys_path, keys)
     return {"id": preset, "presets": _custom_preset_payload(keys)}
+
+def _event_stream(context: ApiContext):
+    """Stream the notices of the bridge to the window (server sent events)."""
+
+    hub = context.events
+    if hub is None:
+        return
+    channel = hub.subscribe()
+    try:
+        yield "retry: 1000\n\n"
+        while True:
+            try:
+                event = channel.get(timeout=1.0)
+            except queue.Empty:
+                yield ": keep alive\n\n"
+                continue
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+    finally:
+        hub.unsubscribe(channel)
 
 
 def handle_request(request, context: ApiContext) -> tuple[int, bytes]:

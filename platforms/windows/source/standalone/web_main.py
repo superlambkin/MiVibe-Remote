@@ -16,7 +16,7 @@ import time
 import webview
 
 from .mivibe_doctor import render_report, run_doctor_checks
-from .web_api import ApiContext
+from .web_api import ApiContext, EventHub
 from .web_server import UiServer, find_free_port
 
 from bridges.xiaomi.xiaomi_config import APPDATA, CONFIG_PATH, KEYS_CONFIG_PATH, load_config
@@ -33,7 +33,7 @@ from bridges.xiaomi.xiaomi_config import (
 
 LOG_DIR = APPDATA / "logs"
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.1.21"
+APP_VERSION = "0.2.0"
 
 
 def _log(message: str) -> None:
@@ -168,16 +168,21 @@ class ControlListener:
                 parts = message.split(":")
                 name = parts[1] if len(parts) > 1 else ""
                 usage = parts[2] if len(parts) > 2 else ""
+                event_time = time.strftime("%H:%M:%S")
                 self.keys.insert(
                     0,
                     {
                         "name": name,
                         "usage": usage,
-                        "at": time.strftime("%H:%M:%S"),
+                        "at": event_time,
                     },
                 )
                 del self.keys[20:]
+                self.app.events.publish(
+                    {"type": "key", "name": name, "usage": usage, "at": event_time}
+                )
             elif message == "SHOW:preset":
+                self.app.events.publish({"type": "show-picker"})
                 self.app.open_preset_picker()
 
     def recent(self, count: int = 20) -> list[dict]:
@@ -193,6 +198,7 @@ class WebApp:
         self.picker = None
         self.server: UiServer | None = None
         self.control = ControlListener(self)
+        self.events = EventHub()
 
     # -- api -----------------------------------------------------------
     def _apply_preset(self, preset: str) -> str:
@@ -241,6 +247,7 @@ class WebApp:
             cycle_preset=self._cycle_preset,
             run_power_action=self._run_power_action,
             recent_keys=self.control.recent,
+            events=self.events,
             available_presets=lambda: list(
                 available_preset_order(load_keys_config(KEYS_CONFIG_PATH))
             ),
@@ -329,6 +336,7 @@ class WebApp:
         try:
             self.window.load_url(f"{self.server.url}#preset-picker")
             self.window.show()
+            _log("profile picker shown")
         except Exception as exc:  # noqa: BLE001 - the picker is optional
             _log(f"profile picker failed: {type(exc).__name__}: {exc}")
 
