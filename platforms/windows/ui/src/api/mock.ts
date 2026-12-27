@@ -74,6 +74,9 @@ const SAMPLE_DOCTOR: DoctorReport = {
   items: [
     {
       name: "Bluetooth アダプタ",
+      key: "bluetooth",
+      detail_key: "doctor.detail.bluetooth.on",
+      params: { state: "ON" },
       status: "ok",
       detail: "Bluetooth ラジオは ON です",
       hint: "",
@@ -81,6 +84,9 @@ const SAMPLE_DOCTOR: DoctorReport = {
     },
     {
       name: "リモコンのペアリング",
+      key: "pairing",
+      detail_key: "doctor.detail.pairing.ok",
+      params: { address: "E8:55:40:F7:A2:7B", device: "小米蓝牙语音遥控器" },
       status: "ok",
       detail: "E8:55:40:F7:A2:7B はペアリング済み（小米蓝牙语音遥控器）",
       hint: "",
@@ -88,6 +94,9 @@ const SAMPLE_DOCTOR: DoctorReport = {
     },
     {
       name: "ATVV 到達",
+      key: "atvv",
+      detail_key: "doctor.detail.atvv.ok",
+      params: {},
       status: "ok",
       detail: "ATVV サービスに到達しました",
       hint: "",
@@ -95,6 +104,9 @@ const SAMPLE_DOCTOR: DoctorReport = {
     },
     {
       name: "MyWhisperServer",
+      key: "asr",
+      detail_key: "doctor.detail.asr.ok",
+      params: { url: "http://127.0.0.1:9000/health" },
       status: "ok",
       detail: "ASR は応答しています（http://127.0.0.1:9000/health）",
       hint: "",
@@ -102,6 +114,9 @@ const SAMPLE_DOCTOR: DoctorReport = {
     },
     {
       name: "注入権限",
+      key: "privilege",
+      detail_key: "doctor.detail.privilege.normal",
+      params: {},
       status: "warn",
       detail: "一般権限で実行されています",
       hint: "mivibe.bat admin で管理者起動すると UAC を 1 回で済みます",
@@ -109,6 +124,9 @@ const SAMPLE_DOCTOR: DoctorReport = {
     },
     {
       name: "設定妥当性",
+      key: "config",
+      detail_key: "doctor.detail.config.summary",
+      params: { address: "E8:55:40:F7:A2:7B" },
       status: "ok",
       detail:
         "address=E8:55:40:F7:A2:7B text_mode=True asr=http://127.0.0.1:9000/asr language=ja min_hold_ms=1000",

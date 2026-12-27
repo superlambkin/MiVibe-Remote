@@ -37,9 +37,34 @@ NAME_ASR = "MyWhisperServer"
 NAME_PRIVILEGE = "注入権限"
 NAME_CONFIG = "設定妥当性"
 
+# Stable keys so a front end can translate the check names.
+CHECK_KEYS = {
+    NAME_BLUETOOTH: "bluetooth",
+    NAME_PAIRING: "pairing",
+    NAME_ATVV: "atvv",
+    NAME_ASR: "asr",
+    NAME_PRIVILEGE: "privilege",
+    NAME_CONFIG: "config",
+}
+
 DEFAULT_ASR_URL = "http://127.0.0.1:9000/asr"
 _RADIO_TIMEOUT_S = 5.0
 _ATVV_TIMEOUT_S = 8.0
+
+# The hints are fixed sentences, so a table maps them to translatable keys.
+HINT_KEYS = {
+    "Bluetooth サービスが停止している可能性があります": "doctor.hint.bluetooth.service",
+    "Bluetooth 設定を確認してください": "doctor.hint.pairing.settings",
+    "winrt 投影が Windows 11 版か確認してください（10.0.28000 以降）": "doctor.hint.atvv.winrt",
+    "リモコンの電源を入れて再試行してください": "doctor.hint.atvv.power",
+    "リモコンのファームウェアと GATT Tables を確認してください": "doctor.hint.atvv.firmware",
+    "MyWhisperServer のログを確認してください": "doctor.hint.asr.log",
+    "mivibe.bat asr で MyWhisperServer を起動してください": "doctor.hint.asr.start",
+    "MyWhisperServer の起動完了を待って再確認してください": "doctor.hint.asr.wait",
+    "mivibe.bat admin で管理者起動すると UAC を 1 回で済みます": "doctor.hint.privilege.admin",
+    "設定 UI でリモコンをペアリングしてください": "doctor.hint.config.pair",
+    "音声設定は既定値で動作します": "doctor.hint.config.defaults",
+}
 
 
 @dataclass(frozen=True)
@@ -48,6 +73,10 @@ class CheckResult:
     status: str
     detail: str
     hint: str = ""
+    # The front end translates the detail from these, so the same check can
+    # be reported in Japanese, Chinese or English.
+    detail_key: str = ""
+    params: tuple[tuple[str, object], ...] = ()
 
 
 def _appdata_config_path() -> Path:
@@ -128,6 +157,8 @@ def check_bluetooth_radio() -> CheckResult:
             name=NAME_BLUETOOTH,
             status=STATUS_FAIL,
             detail=f"Bluetooth ラジオを確認できませんでした: {exc}",
+            detail_key="doctor.detail.bluetooth.error",
+            params=(("error", str(exc)),),
             hint="Bluetooth サービスが停止している可能性があります",
         )
 
@@ -136,6 +167,7 @@ def check_bluetooth_radio() -> CheckResult:
             name=NAME_BLUETOOTH,
             status=STATUS_FAIL,
             detail="Bluetooth ラジオが見つかりません",
+            detail_key="doctor.detail.bluetooth.missing",
             hint="Bluetooth ハードウェアが接続されているか確認してください",
         )
     state = getattr(radio, "state", None)
@@ -153,11 +185,15 @@ def check_bluetooth_radio() -> CheckResult:
             name=NAME_BLUETOOTH,
             status=STATUS_OK,
             detail=f"Bluetooth ラジオは {state_name} です",
+            detail_key="doctor.detail.bluetooth.on",
+            params=(("state", state_name),),
         )
     return CheckResult(
         name=NAME_BLUETOOTH,
         status=STATUS_WARN,
         detail=f"Bluetooth ラジオの状態は {state_name} です",
+        detail_key="doctor.detail.bluetooth.state",
+        params=(("state", state_name),),
         hint="Windows の設定で Bluetooth をオンにしてください",
     )
 
@@ -212,12 +248,16 @@ def check_remote_paired(address: str | None) -> CheckResult:
             name=NAME_PAIRING,
             status=STATUS_FAIL,
             detail=f"{address} のペアリング情報がありません",
+            detail_key="doctor.detail.pairing.missing",
+            params=(("address", address),),
             hint="Windows の Bluetooth 設定でリモコンをペアリングし直してください",
         )
     return CheckResult(
         name=NAME_PAIRING,
         status=STATUS_OK,
         detail=f"{address} はペアリング済み（{device.name}）",
+        detail_key="doctor.detail.pairing.ok",
+        params=(("address", address), ("device", device.name)),
     )
 
 
@@ -266,12 +306,14 @@ def check_atvv_reachable(address: str | None) -> CheckResult:
             name=NAME_ATVV,
             status=STATUS_WARN,
             detail="ATVV サービスが見つかりません",
+            detail_key="doctor.detail.atvv.missing",
             hint="リモコンのファームウェアと GATT Tables を確認してください",
         )
     return CheckResult(
         name=NAME_ATVV,
         status=STATUS_OK,
         detail="ATVV サービスに到達しました",
+        detail_key="doctor.detail.atvv.ok",
     )
 
 
@@ -317,7 +359,9 @@ def check_asr_health(url: str) -> CheckResult:
             detail=f"ASR の health が {code} を返しました（{health}）",
             hint="MyWhisperServer の起動完了を待って再確認してください",
         )
-    return CheckResult(name=NAME_ASR, status=STATUS_OK, detail=f"ASR は応答しています（{health}）")
+    return CheckResult(name=NAME_ASR, status=STATUS_OK, detail=f"ASR は応答しています（{health}）",
+        detail_key="doctor.detail.asr.ok",
+        params=(("url", health),))
 
 
 def check_injection_privilege(is_admin: bool | None = None) -> CheckResult:
@@ -337,11 +381,13 @@ def check_injection_privilege(is_admin: bool | None = None) -> CheckResult:
             name=NAME_PRIVILEGE,
             status=STATUS_OK,
             detail="管理者権限で実行されています",
+            detail_key="doctor.detail.privilege.admin",
         )
     return CheckResult(
         name=NAME_PRIVILEGE,
         status=STATUS_WARN,
         detail="一般権限で実行されています",
+            detail_key="doctor.detail.privilege.normal",
         hint="mivibe.bat admin で管理者起動すると UAC を 1 回で済みます",
     )
 

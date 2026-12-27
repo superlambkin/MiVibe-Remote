@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
 
 export function DoctorSection() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [report, setReport] = useState<DoctorReport | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -25,6 +25,24 @@ export function DoctorSection() {
 
   const toneOf = (status: string) =>
     status === "ok" ? "ok" : status === "warn" ? "warn" : "fail";
+
+  // The check details arrive with a key and its parameters, so the report
+  // reads in the language of the window.
+  const hintOf = (item: DoctorReport["items"][number]) => {
+    if (!item.hint_key) return item.hint;
+    const template = t(item.hint_key as Parameters<typeof t>[0]);
+    if (!template || template === item.hint_key) return item.hint;
+    return template;
+  };
+  const detailOf = (item: DoctorReport["items"][number]) => {
+    if (!item.detail_key) return item.detail;
+    const template = t(item.detail_key as Parameters<typeof t>[0]);
+    if (!template || template === item.detail_key) return item.detail;
+    return Object.entries(item.params ?? {}).reduce(
+      (text, [key, value]) => text.replace(`{${key}}`, String(value)),
+      template
+    );
+  };
 
   return (
     <Card
@@ -49,13 +67,15 @@ export function DoctorSection() {
                     : t("doctor.fail")}
                 </Pill>
                 <div className="doctor__name" style={{ marginTop: 7 }}>
-                  {item.name}
+                  {t(
+                    `doctor.${item.key}` as Parameters<typeof t>[0]
+                  ) ?? item.name}
                 </div>
               </div>
               <div>
-                <div className="doctor__detail">{item.detail}</div>
+                <div className="doctor__detail">{detailOf(item)}</div>
                 {item.hint ? (
-                  <div className="doctor__hint">{item.hint}</div>
+                  <div className="doctor__hint">{hintOf(item)}</div>
                 ) : null}
               </div>
             </div>

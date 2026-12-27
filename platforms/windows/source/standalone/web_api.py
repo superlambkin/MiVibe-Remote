@@ -16,6 +16,8 @@ from typing import Any, Callable, Mapping
 
 from . import autostart as autostart_module
 from .mivibe_doctor import (
+    CHECK_KEYS,
+    HINT_KEYS,
     STATUS_FAIL,
     STATUS_OK,
     STATUS_WARN,
@@ -125,9 +127,13 @@ def _doctor_payload() -> dict:
         "items": [
             {
                 "name": item.name,
+                "key": CHECK_KEYS.get(item.name, item.name),
                 "status": item.status,
                 "detail": item.detail,
+                "detail_key": item.detail_key,
+                "params": {key: value for key, value in item.params},
                 "hint": item.hint,
+                "hint_key": HINT_KEYS.get(item.hint, ""),
                 "line": render_check_line(item),
             }
             for item in results

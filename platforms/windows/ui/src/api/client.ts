@@ -66,6 +66,10 @@ export interface AppState {
 
 export interface DoctorItem {
   name: string;
+  key: string;
+  detail_key: string;
+  hint_key: string;
+  params: Record<string, unknown>;
   status: "ok" | "warn" | "fail";
   detail: string;
   hint: string;
