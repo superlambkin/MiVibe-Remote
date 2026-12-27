@@ -204,8 +204,7 @@ def _save_config(context: ApiContext, payload: dict) -> dict:
         except ValueError as exc:
             raise ApiError(400, str(exc)) from None
     _write_json(context.config_path, merged)
-    pid = _restart_bridge(context)
-    return {"config": merged, "bridge_pid": pid}
+    return {"config": merged}
 
 
 def _save_bindings(context: ApiContext, payload: dict) -> dict:
@@ -215,10 +214,9 @@ def _save_bindings(context: ApiContext, payload: dict) -> dict:
     current = _read_json(context.keys_path)
     current.update(bindings)
     _write_json(context.keys_path, current)
-    # The bridge reads the mapping when it starts, so it has to pick the new
-    # one up right away.
-    pid = _restart_bridge(context)
-    return {"bindings": current, "bridge_pid": pid}
+    # The bridge reads the mapping when it starts, so the restart is a
+    # separate action the user asks for.
+    return {"bindings": current}
 
 
 def _test_action(context: ApiContext, payload: dict) -> dict:

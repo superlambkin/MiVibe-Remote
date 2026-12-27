@@ -56,6 +56,20 @@ export function ButtonsSection({
   const assignments = bindings.button_bindings ?? {};
   const current = assignments[selected]?.[0];
 
+  // What is stored right now, so the user can see the saved mapping.
+  const savedRows = useMemo(
+    () =>
+      REMOTE_BUTTONS.map((button) => {
+        const action = assignments[button.id]?.[0];
+        return {
+          id: button.id,
+          label: button.label,
+          action: action ? describe(action, "") : "",
+        };
+      }).filter((row) => row.action !== ""),
+    [assignments]
+  );
+
   const update = useCallback(
     (actions: MappingAction[]) => {
       onBindingsChange({
@@ -147,17 +161,24 @@ export function ButtonsSection({
     }
   };
 
+  const restartBridge = async () => {
+    setBusy(true);
+    try {
+      const result = await api.restartBridge();
+      notify(`${t("buttons.restarted")} · pid ${result.pid}`, "ok");
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const save = async () => {
     setBusy(true);
     try {
-      const result = await api.saveBindings(bindings);
+      await api.saveBindings(bindings);
       setDirty(false);
-      notify(
-        result.bridge_pid
-          ? `${t("buttons.saved")} · ${t("buttons.restarted")}`
-          : t("buttons.saved"),
-        "ok"
-      );
+      notify(t("buttons.saved"), "ok");
     } catch (error) {
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
     } finally {
@@ -346,6 +367,25 @@ export function ButtonsSection({
           >
             {t("buttons.save")}
           </button>
+          <button className="btn" onClick={restartBridge} disabled={busy}>
+            {t("buttons.restartBridge")}
+          </button>
+        </div>
+
+        <div className="savedlist">
+          <p className="field__label">{t("buttons.savedList")}</p>
+          {savedRows.length > 0 ? (
+            <div className="savedlist__rows">
+              {savedRows.map((row) => (
+                <div className="savedlist__row" key={row.id}>
+                  <span className="savedlist__button">{row.label}</span>
+                  <span className="savedlist__action mono">{row.action}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">{t("buttons.savedEmpty")}</p>
+          )}
         </div>
       </Card>
       </div>

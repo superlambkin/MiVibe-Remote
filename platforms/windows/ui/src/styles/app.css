@@ -1112,3 +1112,43 @@
 .monitor__row--latest .monitor__name {
   color: var(--amber);
 }
+
+/* the mappings that are stored right now */
+.savedlist {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-faint);
+}
+
+.savedlist__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 8px;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.savedlist__row {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--ink-850);
+  font-size: 12.5px;
+}
+
+.savedlist__row:hover {
+  background: var(--ink-800);
+}
+
+.savedlist__button {
+  color: var(--text-dim);
+}
+
+.savedlist__action {
+  color: var(--text);
+  word-break: break-all;
+}
