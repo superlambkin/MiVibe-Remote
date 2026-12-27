@@ -31,23 +31,20 @@ interface RemoteProps {
 /**
  * The remote drawn after the aluminium device.
  *
- * Every key is a flattened oval, the dial is a wide ellipse with a smaller
- * ellipse in the middle, and the volume rocker is one tall oval split in
- * two.  The proportions follow the device: two oval keys on top, the dial,
- * then a two column grid where the right column holds the volume rocker
- * and the TV key.
+ * The keys are round: two round keys on top, the large circular dial with
+ * its four arrows and a round key in the middle, then two columns of round
+ * keys, and the maker marks below them.
  */
 export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
   const isAssigned = (id: string) => (bindings[id]?.length ?? 0) > 0;
 
-  const ovalKey = (
+  const roundKey = (
     id: string,
     cx: number,
     cy: number,
-    rx: number,
-    ry: number,
+    radius: number,
     glyph: string,
-    fontSize = 15
+    fontSize = 16
   ) => {
     const active = selected === id;
     const assigned = isAssigned(id);
@@ -55,13 +52,22 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
       <g
         key={id}
         className={`remote__key${active ? " remote__key--selected" : ""}`}
+        role="button"
+        tabIndex={0}
+        aria-label={id}
+        aria-pressed={active}
         onClick={() => onSelect(id)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onSelect(id);
+          }
+        }}
       >
-        <ellipse
+        <circle
           cx={cx}
           cy={cy}
-          rx={rx}
-          ry={ry}
+          r={radius}
           fill={active ? "var(--amber)" : "var(--remote-key)"}
           stroke={active ? "var(--amber)" : "var(--remote-key-edge)"}
           strokeWidth={active ? 1.8 : 1}
@@ -78,8 +84,8 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
         </text>
         {assigned && !active ? (
           <circle
-            cx={cx + rx * 0.66}
-            cy={cy - ry * 0.62}
+            cx={cx + radius * 0.66}
+            cy={cy - radius * 0.66}
             r={3.2}
             fill="var(--amber)"
           />
@@ -88,23 +94,28 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
     );
   };
 
-  const dialArrow = (
-    id: string,
-    x: number,
-    y: number,
-    glyph: string
-  ) => {
+  const dialArrow = (id: string, x: number, y: number, glyph: string) => {
     const active = selected === id;
     return (
       <g
         key={id}
         className={`remote__key${active ? " remote__key--selected" : ""}`}
+        role="button"
+        tabIndex={0}
+        aria-label={id}
+        aria-pressed={active}
         onClick={() => onSelect(id)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onSelect(id);
+          }
+        }}
       >
         <circle
           cx={x}
           cy={y}
-          r={13}
+          r={14}
           fill="transparent"
           stroke={active ? "var(--amber)" : "transparent"}
           strokeWidth={1.4}
@@ -122,63 +133,10 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
     );
   };
 
-  const volumeRocker = () => {
-    const activeUp = selected === "volume_up";
-    const activeDown = selected === "volume_down";
-    const active = activeUp || activeDown;
-    return (
-      <g className="remote__key">
-        <ellipse
-          cx={205}
-          cy={322}
-          rx={35}
-          ry={65}
-          fill="var(--remote-dial)"
-          stroke={active ? "var(--amber)" : "var(--remote-dial-edge)"}
-          strokeWidth={active ? 1.8 : 1}
-        />
-        <line
-          x1={174}
-          y1={322}
-          x2={236}
-          y2={322}
-          stroke="rgba(200,214,232,0.22)"
-          strokeWidth={1}
-        />
-        <text
-          x={205}
-          y={299}
-          textAnchor="middle"
-          fontSize={17}
-          fill={activeUp ? "var(--amber)" : "rgba(200,214,232,0.62)"}
-          onClick={(event) => {
-            event.stopPropagation();
-            onSelect("volume_up");
-          }}
-        >
-          +
-        </text>
-        <text
-          x={205}
-          y={357}
-          textAnchor="middle"
-          fontSize={17}
-          fill={activeDown ? "var(--amber)" : "rgba(200,214,232,0.62)"}
-          onClick={(event) => {
-            event.stopPropagation();
-            onSelect("volume_down");
-          }}
-        >
-          −
-        </text>
-      </g>
-    );
-  };
-
   return (
     <svg
       className="remote__svg"
-      viewBox="0 0 300 690"
+      viewBox="0 0 300 640"
       role="img"
       aria-label="remote"
     >
@@ -208,7 +166,7 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
           x={26}
           y={8}
           width={248}
-          height={672}
+          height={624}
           rx={112}
           fill="url(#remoteBody)"
           stroke="var(--remote-body-edge)"
@@ -216,44 +174,52 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
         />
       </g>
 
-      {/* the two oval keys on top */}
-      {ovalKey("power", 100, 62, 38, 19, "⏻", 16)}
-      {ovalKey("mic", 200, 62, 38, 19, "◉", 15)}
+      {/* the two round keys on top */}
+      {roundKey("power", 100, 58, 24, "⏻", 17)}
+      {roundKey("mic", 200, 58, 24, "◉", 16)}
 
-      {/* the wide dial with its four arrows */}
-      <ellipse
+      {/* the circular dial with its four arrows */}
+      <circle
         cx={150}
-        cy={176}
-        rx={116}
-        ry={50}
+        cy={172}
+        r={78}
         fill="url(#remoteDial)"
         stroke="var(--remote-dial-edge)"
         strokeWidth={1}
       />
-      {dialArrow("up", 150, 142, "▲")}
-      {dialArrow("down", 150, 210, "▼")}
-      {dialArrow("left", 52, 190, "◀")}
-      {dialArrow("right", 248, 190, "▶")}
+      {dialArrow("up", 150, 108, "▲")}
+      {dialArrow("down", 150, 236, "▼")}
+      {dialArrow("left", 86, 172, "◀")}
+      {dialArrow("right", 214, 172, "▶")}
       <g
         className={`remote__key${
           selected === "ok" ? " remote__key--selected" : ""
         }`}
+        role="button"
+        tabIndex={0}
+        aria-label="ok"
+        aria-pressed={selected === "ok"}
         onClick={() => onSelect("ok")}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onSelect("ok");
+          }
+        }}
       >
-        <ellipse
+        <circle
           cx={150}
-          cy={176}
-          rx={66}
-          ry={27}
+          cy={172}
+          r={38}
           fill={selected === "ok" ? "var(--amber)" : "#1b2330"}
           stroke={selected === "ok" ? "var(--amber)" : "var(--remote-dial-edge)"}
           strokeWidth={selected === "ok" ? 1.8 : 1}
         />
         <text
           x={150}
-          y={181}
+          y={177}
           textAnchor="middle"
-          fontSize={13}
+          fontSize={14}
           fontFamily="var(--font-display)"
           fill={selected === "ok" ? "#1a1206" : "rgba(200,214,232,0.75)"}
         >
@@ -261,18 +227,19 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
         </text>
       </g>
 
-      {/* the two column grid: back / home / menu and the volume rocker / TV */}
-      {ovalKey("back", 95, 288, 38, 19, "‹", 17)}
-      {ovalKey("home", 95, 350, 38, 19, "⌂", 15)}
-      {ovalKey("menu", 95, 412, 38, 19, "☰", 14)}
-      {volumeRocker()}
-      {ovalKey("tv", 205, 412, 38, 19, "TV", 12)}
+      {/* two columns of round keys */}
+      {roundKey("back", 95, 300, 26, "‹", 19)}
+      {roundKey("home", 95, 366, 26, "⌂", 17)}
+      {roundKey("menu", 95, 432, 26, "☰", 16)}
+      {roundKey("volume_up", 205, 300, 26, "+", 19)}
+      {roundKey("volume_down", 205, 366, 26, "−", 19)}
+      {roundKey("tv", 205, 432, 26, "TV", 12)}
 
       {/* the maker marks */}
       <g opacity={0.4}>
         <rect
           x={142}
-          y={482}
+          y={502}
           width={16}
           height={16}
           rx={3}
@@ -281,7 +248,7 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
           strokeWidth={1.2}
         />
         <path
-          d="M147 485 q4 3 0 7 M153 485 q-4 3 0 7"
+          d="M147 505 q4 3 0 7 M153 505 q-4 3 0 7"
           stroke="var(--remote-label)"
           strokeWidth={1.2}
           fill="none"
@@ -289,7 +256,7 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
       </g>
       <text
         x={150}
-        y={566}
+        y={580}
         textAnchor="middle"
         fontSize={24}
         letterSpacing={4}

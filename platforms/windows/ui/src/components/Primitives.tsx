@@ -95,6 +95,12 @@ export function Toast({
   tone: "ok" | "error";
 }) {
   return (
-    <div className={`toast${tone === "error" ? " toast--error" : ""}`}>{message}</div>
+    <div
+      className={`toast${tone === "error" ? " toast--error" : ""}`}
+      role={tone === "error" ? "alert" : "status"}
+      aria-live={tone === "error" ? "assertive" : "polite"}
+    >
+      {message}
+    </div>
   );
 }

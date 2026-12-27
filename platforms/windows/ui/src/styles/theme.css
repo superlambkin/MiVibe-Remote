@@ -27,7 +27,7 @@
   /* type */
   --text: #e9eef6;
   --text-dim: #9aa8bb;
-  --text-faint: #61708a;
+  --text-faint: #7a889e;
 
   /* signal colours */
   --amber: #f0a35e;
@@ -67,6 +67,12 @@
   --radius-lg: 16px;
   --rail-width: 216px;
 
+  /* layering */
+  --z-sticky: 10;
+  --z-raised: 20;
+  --z-overlay: 30;
+  --z-toast: 50;
+
   /* motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
@@ -89,7 +95,7 @@
 
   --text: #131a24;
   --text-dim: #4d5a6b;
-  --text-faint: #8593a6;
+  --text-faint: #5c6878;
 
   --amber: #b96f22;
   --amber-soft: rgba(185, 111, 34, 0.12);

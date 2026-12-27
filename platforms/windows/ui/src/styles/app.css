@@ -178,7 +178,7 @@
   border: 0;
   background: transparent;
   color: var(--text-faint);
-  padding: 4px 12px;
+  padding: 6px 13px;
   border-radius: 999px;
   cursor: pointer;
   font-size: 12px;
@@ -206,8 +206,8 @@
 }
 
 .themeswitch__button {
-  width: 32px;
-  height: 26px;
+  width: 34px;
+  height: 30px;
   display: grid;
   place-items: center;
   border: 0;
@@ -404,7 +404,6 @@
 .btn:hover:not(:disabled) {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
   border-color: var(--line-strong);
-  transform: translateY(-1px);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
 }
 
@@ -764,4 +763,50 @@
 
 .mono {
   font-family: var(--font-mono);
+}
+
+/* ---------------------------------------------------------------- a11y */
+
+/* Every interactive element shows a focus ring for keyboard users. */
+.rail__item:focus-visible,
+.btn:focus-visible,
+.actions__button:focus-visible,
+.remote__chip:focus-visible,
+.langswitch__button:focus-visible,
+.themeswitch__button:focus-visible,
+.remote__key:focus-visible,
+.toggle:focus-visible,
+.input:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.remote__key {
+  cursor: pointer;
+}
+
+.remote__key:focus-visible {
+  outline-offset: 4px;
+}
+
+.toggle {
+  cursor: pointer;
+}
+
+/* The toast is announced by the screen reader. */
+.toast {
+  z-index: var(--z-toast);
+}
+
+/* The motion is a courtesy, not a requirement. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
