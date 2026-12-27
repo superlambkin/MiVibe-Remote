@@ -7,13 +7,22 @@ import { SettingsSection } from "./sections/SettingsSection";
 import { DoctorSection } from "./sections/DoctorSection";
 import { StatusSection } from "./sections/StatusSection";
 import { HelpSection } from "./sections/HelpSection";
+import { PresetPicker } from "./sections/PresetPicker";
+import { KeyMonitor } from "./sections/KeyMonitor";
 
-type SectionId = "buttons" | "settings" | "doctor" | "status" | "help";
+type SectionId =
+  | "buttons"
+  | "settings"
+  | "doctor"
+  | "monitor"
+  | "status"
+  | "help";
 
 const SECTION_IDS: SectionId[] = [
   "buttons",
   "settings",
   "doctor",
+  "monitor",
   "status",
   "help",
 ];
@@ -37,6 +46,7 @@ function readStoredTheme(): Theme {
 function sectionFromHash(): SectionId {
   const raw = window.location.hash.replace("#", "").trim();
   if (raw === "about") return "help";
+  if (raw === "preset-picker") return "buttons";
   return (SECTION_IDS as string[]).includes(raw) ? (raw as SectionId) : "buttons";
 }
 
@@ -44,8 +54,9 @@ const SECTION_GLYPHS: Record<SectionId, string> = {
   buttons: "01",
   settings: "02",
   doctor: "03",
-  status: "04",
-  help: "05",
+  monitor: "04",
+  status: "05",
+  help: "06",
 };
 
 interface ToastState {
@@ -110,6 +121,7 @@ function Shell() {
           ["buttons", t("nav.buttons")],
           ["settings", t("nav.settings")],
           ["doctor", t("nav.doctor")],
+          ["monitor", t("nav.monitor")],
           ["status", t("nav.status")],
           ["help", t("nav.about")],
         ] as [SectionId, string][]
@@ -121,6 +133,7 @@ function Shell() {
     buttons: t("nav.buttons"),
     settings: t("nav.settings"),
     doctor: t("nav.doctor"),
+    monitor: t("nav.monitor"),
     status: t("nav.status"),
     help: t("nav.about"),
   };
@@ -129,9 +142,36 @@ function Shell() {
     buttons: t("buttons.hint"),
     settings: t("app.subtitle"),
     doctor: t("doctor.hint"),
+    monitor: t("monitor.hint"),
     status: t("status.title"),
     help: t("help.editHint"),
   };
+
+  // the profile picker opens in its own window
+  const isPicker =
+    typeof window !== "undefined" &&
+    window.location.hash.replace("#", "").trim() === "preset-picker";
+
+  const status = state?.status ?? {};
+
+  const strip = [
+    { label: t("status.bridge"), alive: Boolean(status.bridge_alive) },
+    { label: t("status.audio"), alive: Boolean(status.audio_alive) },
+    { label: t("status.tap"), alive: true },
+    {
+      label: t("preset.active"),
+      alive: true,
+      text: String(state?.config?.active_preset ?? "—"),
+    },
+  ];
+
+  if (isPicker) {
+    return (
+      <div className="picker__shell">
+        <PresetPicker />
+      </div>
+    );
+  }
 
   return (
     <div className="app">
@@ -221,6 +261,17 @@ function Shell() {
           </div>
         </header>
 
+        <div className="strip">
+          {strip.map((item) => (
+            <div className="strip__item" key={item.label}>
+              <span className="strip__label">{item.label}</span>
+              <span className={`strip__value${item.alive ? "" : " strip__value--off"}`}>
+                {item.text ?? (item.alive ? t("status.running") : t("status.stopped"))}
+              </span>
+            </div>
+          ))}
+        </div>
+
         <div className="content">
           <div className="content__inner" key={section}>
             {section === "buttons" ? (
@@ -248,6 +299,7 @@ function Shell() {
               />
             ) : null}
             {section === "doctor" ? <DoctorSection /> : null}
+            {section === "monitor" ? <KeyMonitor /> : null}
             {section === "status" ? <StatusSection state={state} /> : null}
             {section === "help" ? (
               <HelpSection

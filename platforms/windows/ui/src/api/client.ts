@@ -115,6 +115,12 @@ export const MOCK_MODE =
 const MOCK_AUTOSTART_COMMAND =
   '"D:\\AI-Agent\\MiVibeRemote\\platforms\\windows\\.venv\\Scripts\\pythonw.exe" "D:\\AI-Agent\\MiVibeRemote\\platforms\\windows\\source\\standalone\\web_main.py" --minimized';
 
+export interface KeyEvent {
+  name: string;
+  usage: string;
+  at: string;
+}
+
 export interface CustomPreset {
   id: string;
   name: string;
@@ -147,17 +153,33 @@ export const api = {
     }
     return request<PresetInfo>("/api/presets");
   },
-  activatePreset: async (preset: string) => {
+  activatePreset: async (preset: string, launch = false) => {
     if (MOCK_MODE) {
       const { mockState } = await import("./mock");
       const state = mockState();
       state.config.active_preset = preset;
-      return { preset, presets: [] };
+      return { preset, presets: [], launched: launch ? "Obsidian.exe" : "" };
     }
-    return request<{ preset: string; presets: string[] }>("/api/preset/activate", {
+    return request<{
+      preset: string;
+      presets: string[];
+      launched?: string;
+    }>("/api/preset/activate", {
       method: "POST",
-      body: JSON.stringify({ preset }),
+      body: JSON.stringify({ preset, launch }),
     });
+  },
+  lastKeys: async () => {
+    if (MOCK_MODE) {
+      return {
+        keys: [
+          { name: "up", usage: "0x0052", at: "21:04:12" },
+          { name: "ok", usage: "0x0028", at: "21:04:09" },
+          { name: "volume_up", usage: "0x0080", at: "21:04:05" },
+        ],
+      };
+    }
+    return request<{ keys: KeyEvent[] }>("/api/lastkeys");
   },
   createPreset: async (name: string) => {
     if (MOCK_MODE) {

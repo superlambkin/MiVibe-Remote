@@ -121,13 +121,78 @@ class Workers:
             }
 
 
+
+class ControlListener:
+    """Listen for the notices the bridge sends to the window.
+
+    ``KEY:<name>:<usage>`` arrives while a button is pressed and feeds the
+    key monitor.  ``SHOW:preset`` opens the profile picker.
+    """
+
+    def __init__(self, app: "WebApp") -> None:
+        self.app = app
+        self.socket: socket.socket | None = None
+        self.thread: threading.Thread | None = None
+        self.stop_event = threading.Event()
+        self.keys: list[dict] = []
+
+    def start(self) -> None:
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.socket.bind(("127.0.0.1", CONTROL_PORT))
+        self.socket.settimeout(0.5)
+        self.thread = threading.Thread(
+            target=self._serve, name="mivibe-control", daemon=True
+        )
+        self.thread.start()
+
+    def stop(self) -> None:
+        self.stop_event.set()
+        if self.socket is not None:
+            try:
+                self.socket.close()
+            except OSError:
+                pass
+
+    def _serve(self) -> None:
+        while not self.stop_event.is_set():
+            if self.socket is None:
+                return
+            try:
+                payload, _peer = self.socket.recvfrom(1024)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            message = payload.decode("utf-8", errors="replace").strip()
+            if message.startswith("KEY:"):
+                parts = message.split(":")
+                name = parts[1] if len(parts) > 1 else ""
+                usage = parts[2] if len(parts) > 2 else ""
+                self.keys.insert(
+                    0,
+                    {
+                        "name": name,
+                        "usage": usage,
+                        "at": time.strftime("%H:%M:%S"),
+                    },
+                )
+                del self.keys[20:]
+            elif message == "SHOW:preset":
+                self.app.open_preset_picker()
+
+    def recent(self, count: int = 20) -> list[dict]:
+        return self.keys[:count]
+
+
 class WebApp:
     """The tray application with the React window."""
 
     def __init__(self) -> None:
         self.workers = Workers()
         self.window = None
+        self.picker = None
         self.server: UiServer | None = None
+        self.control = ControlListener(self)
 
     # -- api -----------------------------------------------------------
     def _apply_preset(self, preset: str) -> str:
@@ -140,6 +205,17 @@ class WebApp:
         save_keys_config(keys, KEYS_CONFIG_PATH)
         _log(f"preset activated {applied}")
         return applied
+
+    def _run_power_action(self) -> str:
+        """Start the application the new profile maps to the power key."""
+
+        keys = load_keys_config(KEYS_CONFIG_PATH)
+        actions = (keys.get("button_bindings") or {}).get("power") or []
+        if not actions:
+            return "power mapping is empty"
+        summary = run_action(actions)
+        _log(f"power action after the switch: {summary}")
+        return summary
 
     def _cycle_preset(self) -> str:
         """Move to the next profile and store the bindings of the current one."""
@@ -158,11 +234,14 @@ class WebApp:
             keys_path=KEYS_CONFIG_PATH,
             log_dir=LOG_DIR,
             worker_status=self.workers.status,
+            recent_keys=lambda: self.control.recent(),
             restart_bridge=self.workers.restart_bridge,
             pick_file=self.pick_file,
             run_action=self._run_action,
             apply_preset=self._apply_preset,
             cycle_preset=self._cycle_preset,
+            run_power_action=self._run_power_action,
+            recent_keys=self.control.recent,
             available_presets=lambda: list(
                 available_preset_order(load_keys_config(KEYS_CONFIG_PATH))
             ),
@@ -239,6 +318,26 @@ class WebApp:
         threading.Thread(target=icon.run, name="mivibe-tray", daemon=True).start()
 
     # -- window --------------------------------------------------------
+    def open_preset_picker(self) -> None:
+        """Open the profile picker in a small window of its own."""
+
+        if self.server is None:
+            return
+        try:
+            import webview
+
+            self.picker = webview.create_window(
+                "MyMiVibeRemote - 配置文件",
+                f"{self.server.url}#preset-picker",
+                width=460,
+                height=520,
+                always_on_top=True,
+                background_color="#0b0e14",
+            )
+            webview.start(self.picker)
+        except Exception as exc:  # noqa: BLE001 - the picker is optional
+            _log(f"profile picker failed: {type(exc).__name__}: {exc}")
+
     def open(self, section: str) -> None:
         if self.window is None:
             return
@@ -264,6 +363,7 @@ class WebApp:
     def run(self) -> None:
         load_config(CONFIG_PATH)
         self.workers.start()
+        self.control.start()
 
         port = find_free_port()
         self.server = UiServer(self._context(), port=port).start()

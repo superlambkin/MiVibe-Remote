@@ -219,6 +219,10 @@ export function ButtonsSection({
           </>
         ) : null}
 
+        {current?.type === "preset_cycle" ? (
+          <div className="mapping__note">{t("preset.switchNote")}</div>
+        ) : null}
+
         <p className="field__label" style={{ marginTop: 16 }}>
           {t("buttons.action")}
         </p>

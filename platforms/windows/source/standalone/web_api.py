@@ -54,6 +54,8 @@ class ApiContext:
     run_action: Callable[[Any], str] | None = None
     apply_preset: Callable[[str], str] | None = None
     cycle_preset: Callable[[], str] | None = None
+    recent_keys: Callable[[], list[dict]] | None = None
+    run_power_action: Callable[[], str] | None = None
     available_presets: Callable[[], list[str]] | None = None
     autostart_value_name: str = autostart_module.DEFAULT_VALUE_NAME
     autostart_command: Callable[[], str] = autostart_module.pythonw_autostart_command
@@ -256,6 +258,27 @@ def _activate_preset(context: ApiContext, preset: str) -> dict:
         raise ApiError(500, f"プロファイルの切り替えに失敗しました: {exc}") from None
     return {"preset": applied, "presets": _preset_list(context)}
 
+def _activate_preset(context: ApiContext, preset: str, launch: bool = False) -> dict:
+    """Switch the profile and optionally start the application of the new one."""
+
+    data = _activate_preset_only(context, preset)
+    if launch and context.run_power_action is not None:
+        try:
+            data["launched"] = context.run_power_action()
+        except Exception as exc:  # noqa: BLE001 - reported to the client
+            raise ApiError(500, f"起動に失敗しました: {exc}") from None
+    return data
+
+
+def _activate_preset_only(context: ApiContext, preset: str) -> dict:
+    if context.apply_preset is None:
+        raise ApiError(503, "プロファイルの切り替えは利用できません")
+    try:
+        applied = context.apply_preset(preset)
+    except Exception as exc:  # noqa: BLE001 - reported to the client
+        raise ApiError(500, f"プロファイルの切り替えに失敗しました: {exc}") from None
+    return {"preset": applied, "presets": _preset_list(context)}
+
 
 def _follow_foreground(context: ApiContext) -> dict:
     app = detect_foreground()
@@ -371,7 +394,18 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
         elif path == "/api/doctor" and method == "GET":
             payload = {"ok": True, "data": _doctor_payload()}
         elif path == "/api/preset/activate" and method == "POST":
-            payload = {"ok": True, "data": _activate_preset(context, str(_read_body(request).get("preset") or ""))}
+            body = _read_body(request)
+            payload = {
+                "ok": True,
+                "data": _activate_preset(
+                    context,
+                    str(body.get("preset") or ""),
+                    bool(body.get("launch")),
+                ),
+            }
+        elif path == "/api/lastkeys" and method == "GET":
+            keys = context.recent_keys() if context.recent_keys else []
+            payload = {"ok": True, "data": {"keys": keys}}
         elif path == "/api/foreground" and method == "GET":
             payload = {"ok": True, "data": _follow_foreground(context)}
         elif path == "/api/presets" and method == "GET":

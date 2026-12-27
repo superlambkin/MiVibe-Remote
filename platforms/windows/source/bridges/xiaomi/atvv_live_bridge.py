@@ -288,6 +288,21 @@ class KbdLlHookStruct(ctypes.Structure):
     ]
 
 
+
+def notify_control(message: str) -> None:
+    """Send a short notice to the application that owns the window.
+
+    The application listens on the control port and answers with the
+    profile picker or the key monitor.
+    """
+
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.sendto(message.encode("utf-8"), ("127.0.0.1", XIAOMI_CONTROL_PORT))
+    except OSError:
+        pass
+
+
 class XiaomiSpecialKeyHook:
     """Run configured Xiaomi actions and suppress only correlated originals."""
 
@@ -762,6 +777,7 @@ class XiaomiSpecialKeyHook:
                     f"mapped={str(triggered).lower()}",
                     flush=True,
                 )
+                notify_control(f"KEY:{name}:0x{usage:04X}")
             else:
                 print(
                     f"XIAOMI HID DIRECT key={name} usage=0x{usage:04X} "
@@ -1753,19 +1769,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     action_guard = XiaomiTvActionGate(config.get("tv_action_ready_delay", 2.0))
     def cycle_runtime_preset() -> str:
-        preset = cycle_preset_configuration(config, keys_config)
-        save_config(config, config_path)
-        save_keys_config(keys_config, KEYS_CONFIG_PATH)
-        special_keys.button_bindings = keys_config.get("button_bindings", {})
-        try:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
-                client.sendto(
-                    b"RESTART:xiaomi",
-                    ("127.0.0.1", XIAOMI_CONTROL_PORT),
-                )
-        except OSError:
-            pass
-        return preset
+        # The window owns the choice, so the bridge only asks for it.  The
+        # profile is applied there and the bridge is restarted afterwards.
+        notify_control("SHOW:preset")
+        return str(config.get("active_preset", ""))
 
     special_keys = XiaomiSpecialKeyHook(
         action_guard,
