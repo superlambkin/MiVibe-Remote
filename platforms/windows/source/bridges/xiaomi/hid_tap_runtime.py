@@ -26,7 +26,13 @@ GADGET_DLL_SHA256 = (
 )
 GADGET_CONFIG_NAME = "RemoteBridgeHidTap.config"
 GADGET_SCRIPT_NAME = "xiaomi_hid_gadget.js"
-HID_TAP_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_HID_TAP_PORT", "30684"))
+# Single source of truth for the HID tap port.  The Gadget keeps the port
+# that was baked into its config at injection time, so the application and
+# the probe tools must agree on this value.
+HID_TAP_PORT_DEFAULT = 30684
+HID_TAP_PORT = int(
+    os.environ.get("REMOTE_BRIDGE_XIAOMI_HID_TAP_PORT", str(HID_TAP_PORT_DEFAULT))
+)
 
 BTHLE_ENUM_KEY = r"SYSTEM\CurrentControlSet\Enum\BTHLEDevice"
 HID_SERVICE_PREFIX = "{00001812-0000-1000-8000-00805f9b34fb}"

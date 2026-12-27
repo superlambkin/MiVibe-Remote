@@ -65,6 +65,7 @@ def evaluate_environment(
     audio_devices: Iterable[Mapping[str, object]],
     platform_name: str,
     platform_release: str,
+    source_mode: bool = False,
 ) -> list[EnvironmentCheckItem]:
     results: list[EnvironmentCheckItem] = []
 
@@ -100,37 +101,70 @@ def evaluate_environment(
         missing.append("播放端 CABLE Input")
     if not cable_output:
         missing.append("录音端 CABLE Output")
+    text_mode = bool((config.get("voice") or {}).get("text_mode"))
+    if cable_ready:
+        cable_status = "pass"
+        cable_detail = "CABLE Input 与 CABLE Output 均已识别"
+        cable_action = ""
+    elif text_mode:
+        cable_status = "warn"
+        cable_detail = "缺少：" + "、".join(missing) + "（text_mode 已启用，文本注入路径可用）"
+        cable_action = "需要虚拟麦克风时再安装；文本注入路径无需 VB-CABLE。"
+    else:
+        cable_status = "fail"
+        cable_detail = "缺少：" + "、".join(missing)
+        cable_action = "点击“安装/修复语音驱动”，完成官方安装窗口后重启 Windows。"
     results.append(EnvironmentCheckItem(
         key="vb_cable",
         title="VB-CABLE 语音驱动",
-        status="pass" if cable_ready else "fail",
-        detail="CABLE Input 与 CABLE Output 均已识别" if cable_ready else "缺少：" + "、".join(missing),
-        action="点击“安装/修复语音驱动”，完成官方安装窗口后重启 Windows。" if not cable_ready else "",
+        status=cable_status,
+        detail=cable_detail,
+        action=cable_action,
     ))
 
     bridge_alive = bool(worker_status.get("bridge_alive"))
     audio_alive = bool(worker_status.get("audio_alive"))
     workers_ready = bridge_alive and audio_alive
+    if workers_ready:
+        workers_status = "pass"
+        workers_detail = "按键桥接与音频路由均在运行"
+        workers_action = ""
+    elif text_mode and bridge_alive:
+        workers_status = "warn"
+        workers_detail = "按键桥接=运行，音频路由=停止（text_mode 已启用，文本注入路径可用）"
+        workers_action = "需要虚拟麦克风时再安装 VB-CABLE；文本注入路径无需音频路由。"
+    else:
+        workers_status = "fail"
+        workers_detail = f"按键桥接={'运行' if bridge_alive else '停止'}，音频路由={'运行' if audio_alive else '停止'}"
+        workers_action = "点击“重启桥接”；若仍失败，请打开日志。"
     results.append(EnvironmentCheckItem(
         key="workers",
         title="后台桥接",
-        status="pass" if workers_ready else "fail",
-        detail=(
-            "按键桥接与音频路由均在运行"
-            if workers_ready
-            else f"按键桥接={'运行' if bridge_alive else '停止'}，音频路由={'运行' if audio_alive else '停止'}"
-        ),
-        action="点击“重启桥接”；若仍失败，请打开日志。" if not workers_ready else "",
+        status=workers_status,
+        detail=workers_detail,
+        action=workers_action,
     ))
 
     support_script = app_dir / "support" / "configure-xiaomi-audio.ps1"
     script_ready = support_script.is_file()
+    if script_ready:
+        repair_status = "pass"
+        repair_detail = "官方驱动检查脚本完整"
+        repair_action = ""
+    elif source_mode:
+        repair_status = "warn"
+        repair_detail = "源码运行模式无需官方驱动修复脚本"
+        repair_action = "需要修复驱动时使用安装包版本。"
+    else:
+        repair_status = "fail"
+        repair_detail = "安装目录缺少修复脚本"
+        repair_action = "重新安装完整的 MiVibe Remote 安装包。"
     results.append(EnvironmentCheckItem(
         key="repair_tool",
         title="修复工具",
-        status="pass" if script_ready else "fail",
-        detail="官方驱动检查脚本完整" if script_ready else "安装目录缺少修复脚本",
-        action="重新安装完整的 MiVibe Remote 安装包。" if not script_ready else "",
+        status=repair_status,
+        detail=repair_detail,
+        action=repair_action,
     ))
 
     bridge_log = _read_recent_log(log_dir / "bridge.log")
@@ -158,6 +192,7 @@ def run_environment_check(
     log_dir: Path,
     worker_status: Mapping[str, object],
     audio_query: Callable[[], Iterable[Mapping[str, object]]] | None = None,
+    source_mode: bool = False,
 ) -> list[EnvironmentCheckItem]:
     if audio_query is None:
         import sounddevice as sd
@@ -185,6 +220,7 @@ def run_environment_check(
         audio_devices=devices,
         platform_name=platform.system(),
         platform_release=platform.release(),
+        source_mode=source_mode,
     )
     if audio_error is not None:
         results.insert(2, audio_error)

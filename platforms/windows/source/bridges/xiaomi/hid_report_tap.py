@@ -146,6 +146,21 @@ def find_rc003_hidogatt_host_pid() -> int | None:
     return None
 
 
+def describe_host_state(pid: int | None) -> str:
+    """Describe what the HID tap is waiting for.
+
+    The tap used to wait for the RC003 service silently, which made a
+    missing host indistinguishable from a stuck injection.
+    """
+
+    if pid is None:
+        return (
+            "XIAOMI HID TAP waiting_for_rc003_host "
+            "(no RC003 HID-over-GATT service instance in WUDFHost)"
+        )
+    return f"XIAOMI HID TAP attaching_to_rc003_host pid={pid}"
+
+
 class XiaomiHidReportTap:
     """Keep a focused report hook attached and emit selected key edges."""
 
@@ -352,9 +367,14 @@ class XiaomiHidReportTap:
         """Serve the small x64 Gadget socket and request one UAC injection."""
 
         injection_attempted_pid: int | None = None
+        last_wait_log: float | None = None
         while not self.stop_event.is_set():
             pid = find_rc003_hidogatt_host_pid()
             if pid is None:
+                now = time.monotonic()
+                if last_wait_log is None or now - last_wait_log >= 30.0:
+                    last_wait_log = now
+                    print(describe_host_state(None), flush=True)
                 self.stop_event.wait(self.retry_delay)
                 continue
             if pid != injection_attempted_pid:

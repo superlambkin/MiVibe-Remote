@@ -29,7 +29,15 @@ os.environ.setdefault("REMOTE_BRIDGE_XIAOMI_RUNTIME_ID", APP_ID)
 os.environ.setdefault("REMOTE_BRIDGE_XIAOMI_VERSION", APP_VERSION)
 os.environ.setdefault("REMOTE_BRIDGE_PCM_PORT", "31680")
 os.environ.setdefault("REMOTE_BRIDGE_AUDIO_CONTROL_PORT", "31681")
-os.environ.setdefault("REMOTE_BRIDGE_XIAOMI_HID_TAP_PORT", "31684")
+# The HID tap port must match the one the Gadget config was written with at
+# injection time, so it comes from the shared runtime module (30684) instead
+# of a second literal.  A mismatch leaves the bridge waiting on a dead port.
+from bridges.xiaomi import hid_tap_runtime as _hid_tap_runtime  # noqa: E402
+
+os.environ.setdefault(
+    "REMOTE_BRIDGE_XIAOMI_HID_TAP_PORT",
+    str(_hid_tap_runtime.HID_TAP_PORT),
+)
 os.environ.setdefault("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", str(CONTROL_PORT))
 os.environ.setdefault("REMOTE_BRIDGE_RAW_INPUT_NAME", "Xiaomi Remote")
 os.environ.setdefault("REMOTE_BRIDGE_RAW_INPUT_ID", "XiaomiRemoteRawInput")
@@ -38,7 +46,7 @@ os.environ.setdefault("REMOTE_BRIDGE_RAW_INPUT_OWNER", "xiaomi-mapping")
 from PIL import Image, ImageDraw
 import pystray
 
-from runtime_launcher import role_command
+from runtime_launcher import is_frozen, role_command
 from bridges.xiaomi.xiaomi_config import APPDATA, CONFIG_PATH, load_config
 from standalone.about_info import AUTHOR_LINE
 from standalone.about_window import AboutWindow
@@ -550,6 +558,7 @@ class XiaomiApp:
             config_path=CONFIG_PATH,
             log_dir=LOG_DIR,
             worker_status=self.workers.status(),
+            source_mode=not is_frozen(),
         )
 
     def show_environment_check(self) -> None:

@@ -72,6 +72,7 @@ from bridges.audio_client import PCM_PORT, ROUTER_HOST
 
 _MUTEX_HANDLE = None
 _RUNTIME_LOG = None
+ROUTER_HANDSHAKE_ATTEMPTS = 80
 XIAOMI_CONTROL_PORT = int(
     os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "28690")
 )
@@ -1258,39 +1259,58 @@ class VoicePcmStats:
         }
 
 
+def describe_audio_output(available: bool) -> str:
+    """Describe the voice path for the bridge log line.
+
+    The CABLE output is optional: the ASR text injection path collects the
+    decoded PCM inside this process, so a missing VB-CABLE device degrades
+    the bridge to text-only instead of stopping it.
+    """
+
+    if available:
+        return "audio router ready (CABLE output enabled)"
+    return "audio router unavailable (CABLE Input missing) - continuing in text-only voice mode"
+
+
 class UdpPcmOutput:
     """Upsample PCM and feed the hub-owned central audio router."""
 
     def __init__(self) -> None:
         self._previous = 0
         self._have_previous = False
+        self._closed = False
         self.sent_packets = 0
         self.dropped_chunks = 0
         self.underflows = 0
         self.sample_rate = 48000
         self.peer = (ROUTER_HOST, PCM_PORT)
+        self.available = False
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.socket.settimeout(0.15)
-        for _ in range(80):
+        for _ in range(ROUTER_HANDSHAKE_ATTEMPTS):
             try:
                 self.socket.sendto(b"PING", self.peer)
                 response, _ = self.socket.recvfrom(64)
                 if response == b"PONG":
+                    self.available = True
                     break
             except (socket.timeout, OSError):
                 time.sleep(0.05)
-        else:
-            self.close()
-            raise TimeoutError("central audio router did not become ready")
+        if not self.available:
+            print(f"AUDIO ROUTER UNAVAILABLE: {describe_audio_output(False)}", flush=True)
 
     def clear(self) -> None:
         self._have_previous = False
+        if not self.available or self._closed:
+            return
         try:
             self.socket.sendto(b"CLEAR", self.peer)
         except OSError:
             pass
 
     def end_session(self) -> None:
+        if not self.available or self._closed:
+            return
         try:
             self.socket.sendto(b"END", self.peer)
         except OSError:
@@ -1298,6 +1318,9 @@ class UdpPcmOutput:
 
     def push_16k(self, samples: list[int]) -> None:
         if not samples:
+            return
+        if not self.available or self._closed:
+            self.dropped_chunks += 1
             return
         output = [0] * (len(samples) * 3)
         previous = self._previous if self._have_previous else samples[0]
@@ -1319,11 +1342,15 @@ class UdpPcmOutput:
             self.dropped_chunks += 1
 
     def close(self) -> None:
-        try:
-            self.socket.sendto(b"CLEAR", self.peer)
-        except OSError:
-            pass
+        if self._closed:
+            return
+        if self.available:
+            try:
+                self.socket.sendto(b"CLEAR", self.peer)
+            except OSError:
+                pass
         self.socket.close()
+        self._closed = True
 
 
 async def bridge_once(
@@ -1390,7 +1417,8 @@ async def bridge_once(
         output = UdpPcmOutput()
         print(
             f"READY remote={device.name} audio_router={ROUTER_HOST}:{PCM_PORT} "
-            f"rate={output.sample_rate}; press and hold the remote microphone button",
+            f"rate={output.sample_rate}; {describe_audio_output(output.available)}; "
+            "press and hold the remote microphone button",
             flush=True,
         )
         await write_command(tx, GET_CAPS_V10, "GET_CAPS")

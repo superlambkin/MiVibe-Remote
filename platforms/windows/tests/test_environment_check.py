@@ -72,6 +72,66 @@ class EnvironmentCheckTests(unittest.TestCase):
         self.assertIn("CABLE Output", cable.detail)
         self.assertIn("安装/修复语音驱动", cable.action)
 
+    def test_text_mode_reports_dead_audio_router_as_warning(self) -> None:
+        temporary, root, config, logs = self._fixture()
+        self.addCleanup(temporary.cleanup)
+        config.write_text(
+            json.dumps({"voice": {"text_mode": True}}), encoding="utf-8"
+        )
+        results = evaluate_environment(
+            app_dir=root,
+            config_path=config,
+            log_dir=logs,
+            worker_status={"bridge_alive": True, "audio_alive": False},
+            audio_devices=[],
+            platform_name="Windows",
+            platform_release="11",
+        )
+
+        workers = next(item for item in results if item.key == "workers")
+        self.assertEqual(workers.status, "warn")
+        self.assertIn("text_mode", workers.detail)
+
+    def test_virtual_mic_mode_still_reports_dead_audio_router_as_failure(self) -> None:
+        temporary, root, config, logs = self._fixture()
+        self.addCleanup(temporary.cleanup)
+        config.write_text(
+            json.dumps({"voice": {"text_mode": False}}), encoding="utf-8"
+        )
+        results = evaluate_environment(
+            app_dir=root,
+            config_path=config,
+            log_dir=logs,
+            worker_status={"bridge_alive": True, "audio_alive": False},
+            audio_devices=[],
+            platform_name="Windows",
+            platform_release="11",
+        )
+
+        workers = next(item for item in results if item.key == "workers")
+        self.assertEqual(workers.status, "fail")
+
+    def test_source_mode_reports_missing_repair_script_as_warning(self) -> None:
+        temporary, root, config, logs = self._fixture()
+        self.addCleanup(temporary.cleanup)
+        (root / "support" / "configure-xiaomi-audio.ps1").unlink()
+        results = evaluate_environment(
+            app_dir=root,
+            config_path=config,
+            log_dir=logs,
+            worker_status={"bridge_alive": True, "audio_alive": True},
+            audio_devices=[
+                {"name": "CABLE Input (VB-Audio Virtual Cable)", "max_output_channels": 2},
+                {"name": "CABLE Output (VB-Audio Virtual Cable)", "max_input_channels": 2},
+            ],
+            platform_name="Windows",
+            platform_release="11",
+            source_mode=True,
+        )
+
+        repair = next(item for item in results if item.key == "repair_tool")
+        self.assertEqual(repair.status, "warn")
+
 
 if __name__ == "__main__":
     unittest.main()
