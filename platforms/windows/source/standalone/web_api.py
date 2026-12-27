@@ -90,6 +90,7 @@ class ApiContext:
     apply_preset: Callable[[str], str] | None = None
     cycle_preset: Callable[[], str] | None = None
     recent_keys: Callable[[], list[dict]] | None = None
+    foreground_app: Callable[[], Any] | None = None
     events: "EventHub | None" = None
     run_power_action: Callable[[], str] | None = None
     available_presets: Callable[[], list[str]] | None = None
@@ -357,7 +358,8 @@ def _activate_preset_only(context: ApiContext, preset: str) -> dict:
 
 
 def _follow_foreground(context: ApiContext) -> dict:
-    app = detect_foreground()
+    detector = context.foreground_app or detect_foreground
+    app = detector()
     if app is None:
         raise ApiError(503, "フォアグラウンドのアプリを取得できませんでした")
     config = _read_json(context.config_path)

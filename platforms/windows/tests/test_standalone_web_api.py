@@ -35,6 +35,13 @@ class _Body:
         return self._data
 
 
+class _Foreground:
+    def __init__(self, process: str, title: str) -> None:
+        self.process = process
+        self.title = title
+        self.executable = f"C:\\Program Files\\{process}"
+
+
 def _context(temporary: str, calls: list | None = None) -> ApiContext:
     root = Path(temporary)
     config_path = root / "xiaomi.json"
@@ -63,6 +70,7 @@ def _context(temporary: str, calls: list | None = None) -> ApiContext:
         log_dir=log_dir,
         worker_status=lambda: {"bridge_alive": True, "audio_alive": False},
         run_action=run_action,
+        foreground_app=lambda: _Foreground("Obsidian.exe", "Obsidian"),
         apply_preset=lambda preset: applied.append(preset) or preset,
         cycle_preset=lambda: 'codex',
         available_presets=lambda: ["codex", "workbuddy", "wechat", "qianwen"],
@@ -204,7 +212,7 @@ class RequestHandlingTests(unittest.TestCase):
         status, payload = self._call("GET", "/api/foreground")
 
         self.assertEqual(status, 200)
-        self.assertIn("process", payload["data"])
+        self.assertEqual(payload["data"]["process"], "Obsidian.exe")
         self.assertIn("presets", payload["data"])
 
     def test_a_custom_profile_can_be_created(self) -> None:
