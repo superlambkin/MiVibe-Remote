@@ -22,3 +22,7 @@ config.json
 keys_config.json
 mivibe-update-private*
 .update-signing/
+
+# POC_027A local run artefacts
+platforms/windows/.*_log.txt
+platforms/windows/.elev_test.txt
