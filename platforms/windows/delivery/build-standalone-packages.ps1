@@ -289,7 +289,7 @@ $results = foreach ($productDefinition in $selectedProducts) {
     Bytes = $setup.Length
     SHA256 = $setupHash
     Checksum = $checksumPath
-    ExecutableAuthenticode = (Get-AuthenticodeSignature -LiteralPath (Join-Path $Dist $productDefinition.Folder $productDefinition.Exe)).Status.ToString()
+    ExecutableAuthenticode = (Get-AuthenticodeSignature -LiteralPath (Join-Path (Join-Path $Dist $productDefinition.Folder) $productDefinition.Exe)).Status.ToString()
     SetupAuthenticode = $setupSignature.Status.ToString()
   }
 }
