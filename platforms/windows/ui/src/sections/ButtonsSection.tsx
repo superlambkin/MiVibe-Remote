@@ -1,9 +1,14 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type KeyBindings, type MappingAction } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
 import { PresetSwitcher } from "./PresetSwitcher";
 import { REMOTE_BUTTONS, RemoteMap } from "../components/RemoteMap";
+import {
+  MODIFIER_CODES,
+  describeTokens,
+  keyTokensFromCode,
+} from "../components/keyRecorder";
 
 interface ButtonsSectionProps {
   bindings: KeyBindings;
@@ -18,7 +23,7 @@ function describe(action: MappingAction | undefined, cycleLabel: string): string
   if (!action) return "";
   switch (action.type) {
     case "hotkey":
-      return (action.keys ?? []).join(" + ").toUpperCase();
+      return describeTokens(action.keys ?? []);
     case "key":
       return String(action.key ?? "");
     case "text":
@@ -48,22 +53,71 @@ export function ButtonsSection({
   const [selected, setSelected] = useState("power");
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  // The modifiers are remembered while they are held, so the left and the
+  // right side of the keyboard stay apart.
+  const heldModifiers = useRef<string[]>([]);
 
   const assignments = bindings.button_bindings ?? {};
   const current = assignments[selected]?.[0];
+
+  const update = useCallback(
+    (actions: MappingAction[]) => {
+      onBindingsChange({
+        ...bindings,
+        button_bindings: { ...assignments, [selected]: actions },
+      });
+      setDirty(true);
+    },
+    [bindings, assignments, selected, onBindingsChange]
+  );
+
+  // While recording, the next key press of the physical keyboard becomes
+  // the shortcut of the selected button.
+  const recordShortcut = useCallback(
+    (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const held = heldModifiers.current;
+      if (MODIFIER_CODES.includes(event.code)) {
+        if (!held.includes(event.code)) held.push(event.code);
+        return;
+      }
+      const tokens = keyTokensFromCode([...held, event.code]);
+      held.length = 0;
+      if (tokens.length === 0) return;
+      update([
+        {
+          type: "hotkey",
+          keys: tokens,
+          label: describeTokens(tokens),
+        },
+      ]);
+      setCapturing(false);
+    },
+    [update]
+  );
+
+  const releaseModifier = useCallback((event: KeyboardEvent) => {
+    const held = heldModifiers.current;
+    const index = held.indexOf(event.code);
+    if (index >= 0) held.splice(index, 1);
+  }, []);
+
+  useEffect(() => {
+    if (!capturing) return;
+    window.addEventListener("keydown", recordShortcut, true);
+    window.addEventListener("keyup", releaseModifier, true);
+    return () => {
+      window.removeEventListener("keydown", recordShortcut, true);
+      window.removeEventListener("keyup", releaseModifier, true);
+    };
+  }, [capturing, recordShortcut, releaseModifier]);
 
   const appPath = useMemo(() => {
     if (!current || current.type !== "command") return "";
     return current.args?.[0] ?? "";
   }, [current]);
-
-  const update = (actions: MappingAction[]) => {
-    onBindingsChange({
-      ...bindings,
-      button_bindings: { ...assignments, [selected]: actions },
-    });
-    setDirty(true);
-  };
 
   const pickProgram = async () => {
     setBusy(true);
@@ -183,6 +237,14 @@ export function ButtonsSection({
             }
           >
             {t("buttons.hotkey")}
+          </button>
+          <button
+            className={`actions__button${
+              capturing ? " actions__button--active" : ""
+            }`}
+            onClick={() => setCapturing((value) => !value)}
+          >
+            {capturing ? t("buttons.recording") : t("buttons.record")}
           </button>
           <button
             className={`actions__button${

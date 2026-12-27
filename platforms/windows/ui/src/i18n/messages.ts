@@ -33,6 +33,8 @@ export const ja = {
   "buttons.path": "程序路径",
   "buttons.empty": "未设置",
   "buttons.voiceInput": "语音输入",
+  "buttons.record": "按键录入",
+  "buttons.recording": "请按键…",
 
   "settings.title": "设置",
   "settings.general": "通用",
@@ -157,6 +159,8 @@ export const zh: Record<keyof typeof ja, string> = {
   "buttons.path": "程序路径",
   "buttons.empty": "未设置",
   "buttons.voiceInput": "语音输入",
+  "buttons.record": "按键录入",
+  "buttons.recording": "请按键…",
 
   "settings.title": "设置",
   "settings.general": "通用",
@@ -281,6 +285,8 @@ export const en: Record<keyof typeof ja, string> = {
   "buttons.path": "Program path",
   "buttons.empty": "Not set",
   "buttons.voiceInput": "Voice input",
+  "buttons.record": "Record keys",
+  "buttons.recording": "Press a key…",
 
   "settings.title": "Settings",
   "settings.general": "General",
