@@ -810,3 +810,49 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ------------------------------------------------------- custom profiles */
+
+.preset__entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 2px 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.preset__name {
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 12.5px;
+  transition: color 150ms var(--ease-out);
+}
+
+.preset__name:hover {
+  color: var(--text);
+}
+
+.preset__tool {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: color 150ms var(--ease-out), background 150ms var(--ease-out);
+}
+
+.preset__tool:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}

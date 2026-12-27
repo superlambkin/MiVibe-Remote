@@ -115,9 +115,15 @@ export const MOCK_MODE =
 const MOCK_AUTOSTART_COMMAND =
   '"D:\\AI-Agent\\MiVibeRemote\\platforms\\windows\\.venv\\Scripts\\pythonw.exe" "D:\\AI-Agent\\MiVibeRemote\\platforms\\windows\\source\\standalone\\web_main.py" --minimized';
 
+export interface CustomPreset {
+  id: string;
+  name: string;
+}
+
 export interface PresetInfo {
   presets: string[];
   active: string;
+  custom?: CustomPreset[];
 }
 
 export interface ForegroundInfo {
@@ -136,6 +142,7 @@ export const api = {
       return {
         presets: ["codex", "workbuddy", "wechat", "qianwen", "obsidian"],
         active: String(state.config.active_preset ?? "codex"),
+        custom: [{ id: "obsidian", name: "Obsidian" }],
       };
     }
     return request<PresetInfo>("/api/presets");
@@ -151,6 +158,33 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ preset }),
     });
+  },
+  createPreset: async (name: string) => {
+    if (MOCK_MODE) {
+      return { id: `custom_${name}`, name, presets: [] };
+    }
+    return request<{ id: string; name: string; presets: CustomPreset[] }>(
+      "/api/preset/create",
+      { method: "POST", body: JSON.stringify({ name }) }
+    );
+  },
+  renamePreset: async (preset: string, name: string) => {
+    if (MOCK_MODE) {
+      return { id: preset, name, presets: [] };
+    }
+    return request<{ id: string; name: string; presets: CustomPreset[] }>(
+      "/api/preset/rename",
+      { method: "POST", body: JSON.stringify({ preset, name }) }
+    );
+  },
+  deletePreset: async (preset: string) => {
+    if (MOCK_MODE) {
+      return { id: preset, presets: [] };
+    }
+    return request<{ id: string; presets: CustomPreset[] }>(
+      "/api/preset/delete",
+      { method: "POST", body: JSON.stringify({ preset }) }
+    );
   },
   foreground: async (): Promise<ForegroundInfo> => {
     if (MOCK_MODE) {

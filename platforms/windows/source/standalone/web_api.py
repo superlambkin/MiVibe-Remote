@@ -9,6 +9,7 @@ a browser.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import copy
 import json
 from pathlib import Path
 import traceback
@@ -277,6 +278,86 @@ def _follow_foreground(context: ApiContext) -> dict:
             pass
     return data
 
+def _custom_preset_payload(keys: dict) -> list[dict]:
+    """Return the custom profiles with their display names."""
+
+    custom = keys.get("custom_presets")
+    if not isinstance(custom, dict):
+        return []
+    return [
+        {"id": preset_id, "name": str((details or {}).get("name") or preset_id)}
+        for preset_id, details in custom.items()
+        if isinstance(details, dict)
+    ]
+
+
+def _create_preset(context: ApiContext, name: str) -> dict:
+    import uuid
+
+    clean = str(name or "").strip()
+    if not clean:
+        raise ApiError(400, "プロファイル名を入力してください")
+    if len(clean) > 20:
+        raise ApiError(400, "プロファイル名は 20 文字以��にしてください")
+
+    keys = _read_json(context.keys_path)
+    custom = keys.get("custom_presets")
+    if not isinstance(custom, dict):
+        custom = {}
+        keys["custom_presets"] = custom
+    existing = {
+        str((details or {}).get("name", "")).casefold()
+        for details in custom.values()
+        if isinstance(details, dict)
+    }
+    if clean.casefold() in existing:
+        raise ApiError(400, "同名のプロファイルが既にあります")
+
+    config = _read_json(context.config_path)
+    preset_id = f"custom_{uuid.uuid4().hex[:12]}"
+    custom[preset_id] = {
+        "name": clean,
+        "voice_hotkey": str(config.get("voice_hotkey", "")),
+        "voice_trigger_mode": str(config.get("voice_trigger_mode", "hold")),
+        "voice_shortcut_enabled": bool(config.get("voice_shortcut_enabled", True)),
+        "button_bindings": copy.deepcopy(keys.get("button_bindings") or {}),
+    }
+    profiles = keys.setdefault("preset_bindings", {})
+    if isinstance(profiles, dict):
+        profiles[preset_id] = copy.deepcopy(keys.get("button_bindings") or {})
+    _write_json(context.keys_path, keys)
+    return {"id": preset_id, "name": clean, "presets": _custom_preset_payload(keys)}
+
+
+def _rename_preset(context: ApiContext, preset: str, name: str) -> dict:
+    clean = str(name or "").strip()
+    if not clean:
+        raise ApiError(400, "プロファイル名を入力してください")
+    keys = _read_json(context.keys_path)
+    custom = keys.get("custom_presets")
+    if not isinstance(custom, dict) or preset not in custom:
+        raise ApiError(404, "カスタムプロファイルが見つかりません")
+    custom[preset]["name"] = clean
+    _write_json(context.keys_path, keys)
+    return {"id": preset, "name": clean, "presets": _custom_preset_payload(keys)}
+
+
+def _delete_preset(context: ApiContext, preset: str) -> dict:
+    keys = _read_json(context.keys_path)
+    custom = keys.get("custom_presets")
+    if not isinstance(custom, dict) or preset not in custom:
+        raise ApiError(404, "カスタムプロファイルが見つかりません")
+    custom.pop(preset, None)
+    profiles = keys.get("preset_bindings")
+    if isinstance(profiles, dict):
+        profiles.pop(preset, None)
+    config = _read_json(context.config_path)
+    if str(config.get("active_preset", "")) == preset:
+        config["active_preset"] = "codex"
+        _write_json(context.config_path, config)
+    _write_json(context.keys_path, keys)
+    return {"id": preset, "presets": _custom_preset_payload(keys)}
+
 
 def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
     """Serve one API request and return the status code and payload."""
@@ -295,6 +376,18 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": _follow_foreground(context)}
         elif path == "/api/presets" and method == "GET":
             payload = {"ok": True, "data": {"presets": _preset_list(context), "active": _read_json(context.config_path).get("active_preset")}}
+        elif path == "/api/preset/create" and method == "POST":
+            body = _read_body(request)
+            payload = {"ok": True, "data": _create_preset(context, str(body.get("name") or ""))}
+        elif path == "/api/preset/rename" and method == "POST":
+            body = _read_body(request)
+            payload = {"ok": True, "data": _rename_preset(context, str(body.get("preset") or ""), str(body.get("name") or ""))}
+        elif path == "/api/preset/delete" and method == "POST":
+            body = _read_body(request)
+            payload = {"ok": True, "data": _delete_preset(context, str(body.get("preset") or ""))}
+        elif path == "/api/presets" and method == "GET":
+            keys = _read_json(context.keys_path)
+            payload = {"ok": True, "data": {"presets": _preset_list(context), "active": _read_json(context.config_path).get("active_preset"), "custom": _custom_preset_payload(keys)}}
         elif path == "/api/autostart" and method == "GET":
             payload = {"ok": True, "data": build_state(context)["autostart"]}
         elif path == "/api/autostart" and method == "POST":

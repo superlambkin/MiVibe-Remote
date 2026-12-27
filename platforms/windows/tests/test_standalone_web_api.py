@@ -207,6 +207,50 @@ class RequestHandlingTests(unittest.TestCase):
         self.assertIn("process", payload["data"])
         self.assertIn("presets", payload["data"])
 
+    def test_a_custom_profile_can_be_created(self) -> None:
+        body = json.dumps({"name": "Obsidian"}).encode("utf-8")
+        status, payload = self._call("POST", "/api/preset/create", body)
+
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["data"]["name"], "Obsidian")
+        self.assertTrue(payload["data"]["id"].startswith("custom_"))
+
+    def test_an_empty_profile_name_is_rejected(self) -> None:
+        body = json.dumps({"name": "  "}).encode("utf-8")
+        status, payload = self._call("POST", "/api/preset/create", body)
+        self.assertEqual(status, 400)
+
+    def test_a_custom_profile_can_be_renamed(self) -> None:
+        created = self._call(
+            "POST", "/api/preset/create", json.dumps({"name": "A"}).encode()
+        )[1]
+        preset = created["data"]["id"]
+
+        body = json.dumps({"preset": preset, "name": "B"}).encode("utf-8")
+        status, payload = self._call("POST", "/api/preset/rename", body)
+
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["data"]["name"], "B")
+
+    def test_a_custom_profile_can_be_deleted(self) -> None:
+        created = self._call(
+            "POST", "/api/preset/create", json.dumps({"name": "A"}).encode()
+        )[1]
+        preset = created["data"]["id"]
+
+        body = json.dumps({"preset": preset}).encode("utf-8")
+        status, payload = self._call("POST", "/api/preset/delete", body)
+
+        self.assertEqual(status, 200)
+        self.assertNotIn(
+            preset, [item["id"] for item in payload["data"]["presets"]]
+        )
+
+    def test_deleting_an_unknown_profile_is_rejected(self) -> None:
+        body = json.dumps({"preset": "nope"}).encode("utf-8")
+        status, _payload = self._call("POST", "/api/preset/delete", body)
+        self.assertEqual(status, 404)
+
 
 if __name__ == "__main__":
     unittest.main()
