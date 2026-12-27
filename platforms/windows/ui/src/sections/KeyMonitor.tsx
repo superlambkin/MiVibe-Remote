@@ -97,6 +97,16 @@ export function KeyMonitor() {
             {t("monitor.empty")}
           </p>
         )}
+
+        <div className="hintbox">
+          <span className="hintbox__mark" aria-hidden="true">
+            ⌘
+          </span>
+          <span className="hintbox__text">
+            <span className="hintbox__title">{t("monitor.bluetoothReset")}</span>
+            <span className="hintbox__hint">{t("monitor.bluetoothResetHint")}</span>
+          </span>
+        </div>
       </Card>
 
       <Card title={t("monitor.history")}>

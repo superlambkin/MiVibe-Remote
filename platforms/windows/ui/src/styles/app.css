@@ -1152,3 +1152,45 @@
   color: var(--text);
   word-break: break-all;
 }
+
+/* a hint that explains what to do with the remote itself */
+.hintbox {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 16px;
+  padding: 13px 15px;
+  border: 1px solid var(--line-faint);
+  border-left: 3px solid var(--sky);
+  border-radius: var(--radius-sm);
+  background: var(--sky-soft);
+}
+
+.hintbox__mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sky) 22%, transparent);
+  color: var(--sky);
+  font-size: 12px;
+}
+
+.hintbox__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hintbox__title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.hintbox__hint {
+  font-size: 12px;
+  color: var(--text-dim);
+  line-height: 1.6;
+}
