@@ -4,7 +4,9 @@ rem  MiVibe Remote (POC_027A) - command launcher
 rem
 rem  Usage:
 rem    mivibe.bat                -> start the app (tray)
+rem    mivibe.bat admin          -> start the app elevated (recommended)
 rem    mivibe.bat minimized      -> start the app minimized to tray
+rem    mivibe.bat reset          -> stop every stale MiVibe Remote process
 rem    mivibe.bat settings      -> open the settings window only
 rem    mivibe.bat check         -> preflight check (gadget / RC003 / ASR / config)
 rem    mivibe.bat probe [sec]   -> HID usage probe (approve the UAC prompt)
@@ -26,6 +28,8 @@ if not exist "%PY%" goto NOENV
 
 if "%~1"=="" goto APP
 if /i "%~1"=="app" goto APP
+if /i "%~1"=="admin" goto ADMIN
+if /i "%~1"=="reset" goto RESET
 if /i "%~1"=="minimized" goto MIN
 if /i "%~1"=="settings" goto SETTINGS
 if /i "%~1"=="check" goto CHECK
@@ -36,6 +40,18 @@ if /i "%~1"=="test" goto TEST
 if /i "%~1"=="asr" goto ASR
 if /i "%~1"=="logs" goto LOGS
 goto USAGE
+
+:ADMIN
+rem The HID tap injects into WUDFHost, so an elevated run avoids the
+rem separate UAC prompt for the injection helper.
+powershell -NoProfile -Command "Start-Process -FilePath '%PY%' -ArgumentList '-m','standalone.xiaomi_main' -WorkingDirectory '%~dp0source' -Verb RunAs"
+echo [mivibe] elevated launch requested (approve the UAC prompt)
+goto DONE
+
+:RESET
+powershell -NoProfile -Command "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','%~dp0scripts\cleanup_stale_processes.ps1' -Verb RunAs -Wait"
+echo [mivibe] stale process cleanup done
+goto DONE
 
 :APP
 cd /d "%~dp0source"
@@ -103,6 +119,8 @@ goto DONE
 echo [!] unknown command: %~1
 echo.
 echo     mivibe              start the app
+echo     mivibe admin        start the app elevated (recommended)
+echo     mivibe reset        stop every stale MiVibe Remote process
 echo     mivibe minimized    start the app in the tray
 echo     mivibe settings     open the settings window
 echo     mivibe check        preflight check
