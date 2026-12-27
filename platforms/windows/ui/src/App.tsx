@@ -7,7 +7,7 @@ import { SettingsSection } from "./sections/SettingsSection";
 import { DoctorSection } from "./sections/DoctorSection";
 import { StatusSection } from "./sections/StatusSection";
 import { HelpSection } from "./sections/HelpSection";
-import { PresetPicker } from "./sections/PresetPicker";
+import { ProfilePanel } from "./sections/ProfilePanel";
 import { KeyMonitor } from "./sections/KeyMonitor";
 import { useAppEvents } from "./components/useAppEvents";
 
@@ -148,22 +148,12 @@ function Shell() {
     help: t("help.editHint"),
   };
 
-  // the profile picker opens as a view on top of the running window
-  const isPicker =
-    typeof window !== "undefined" &&
-    window.location.hash.replace("#", "").trim() === "preset-picker";
-
-  const closePicker = () => {
-    window.location.hash = "buttons";
-    setSection("buttons");
-  };
-
-  // The remote asks for a profile, so every window opens the picker.
+  // The remote switches to the profile that the screen selected, so the
+  // window only has to report the change.
   useAppEvents(
     () => undefined,
     () => {
-      window.location.hash = "preset-picker";
-      setSection("buttons");
+      void loadState();
     }
   );
 
@@ -282,14 +272,19 @@ function Shell() {
         <div className="content">
           <div className="content__inner" key={section}>
             {section === "buttons" ? (
-              <ButtonsSection
-                bindings={bindings}
-                onBindingsChange={setBindings}
-                notify={notify}
-                activePreset={String(state?.config?.active_preset ?? "")}
-                onPresetChanged={() => void loadState()}
-                voiceHotkey={String(state?.config?.voice_hotkey ?? "rightalt")}
-              />
+              <>
+                <ProfilePanel
+                  active={String(state?.config?.active_preset ?? "")}
+                  onChanged={() => void loadState()}
+                  notify={notify}
+                />
+                <ButtonsSection
+                  bindings={bindings}
+                  onBindingsChange={setBindings}
+                  notify={notify}
+                  voiceHotkey={String(state?.config?.voice_hotkey ?? "rightalt")}
+                />
+              </>
             ) : null}
             {section === "settings" ? (
               <SettingsSection
@@ -322,15 +317,6 @@ function Shell() {
           </div>
         </div>
       </main>
-
-      {isPicker ? (
-        <div className="picker__shell" role="dialog" aria-modal="true">
-          <PresetPicker onClose={closePicker} />
-          <button className="picker__close" onClick={closePicker}>
-            {t("common.close")}
-          </button>
-        </div>
-      ) : null}
 
       {toast ? <Toast message={toast.message} tone={toast.tone} /> : null}
     </div>

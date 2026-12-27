@@ -284,6 +284,25 @@ def _preset_list(context: ApiContext) -> list[str]:
 
     return list(available_preset_order(keys))
 
+def _switch_target(context: ApiContext) -> dict:
+    """Return the profile the switch key activates."""
+
+    config = _read_json(context.config_path)
+    return {
+        "target": str(config.get("switch_target") or config.get("active_preset") or ""),
+        "launch": bool(config.get("switch_launch", False)),
+    }
+
+
+def _set_switch_target(context: ApiContext, payload: dict) -> dict:
+    config = _read_json(context.config_path)
+    target = str(payload.get("target") or "").strip()
+    if target:
+        config["switch_target"] = target
+    config["switch_launch"] = bool(payload.get("launch"))
+    _write_json(context.config_path, config)
+    return _switch_target(context)
+
 
 def _activate_preset(context: ApiContext, preset: str) -> dict:
     if context.apply_preset is None:
@@ -293,6 +312,25 @@ def _activate_preset(context: ApiContext, preset: str) -> dict:
     except Exception as exc:  # noqa: BLE001 - reported to the client
         raise ApiError(500, f"プロファイルの切り替えに失敗しました: {exc}") from None
     return {"preset": applied, "presets": _preset_list(context)}
+def _switch_target(context: ApiContext) -> dict:
+    """Return the profile the switch key activates."""
+
+    config = _read_json(context.config_path)
+    return {
+        "target": str(config.get("switch_target") or config.get("active_preset") or ""),
+        "launch": bool(config.get("switch_launch", False)),
+    }
+
+
+def _set_switch_target(context: ApiContext, payload: dict) -> dict:
+    config = _read_json(context.config_path)
+    target = str(payload.get("target") or "").strip()
+    if target:
+        config["switch_target"] = target
+    config["switch_launch"] = bool(payload.get("launch"))
+    _write_json(context.config_path, config)
+    return _switch_target(context)
+
 
 def _activate_preset(context: ApiContext, preset: str, launch: bool = False) -> dict:
     """Switch the profile and optionally start the application of the new one."""
@@ -458,6 +496,10 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                     bool(body.get("launch")),
                 ),
             }
+        elif path == "/api/switch-target" and method == "GET":
+            payload = {"ok": True, "data": _switch_target(context)}
+        elif path == "/api/switch-target" and method == "POST":
+            payload = {"ok": True, "data": _set_switch_target(context, _read_body(request))}
         elif path == "/api/lastkeys" and method == "GET":
             keys = context.recent_keys() if context.recent_keys else []
             payload = {"ok": True, "data": {"keys": keys}}

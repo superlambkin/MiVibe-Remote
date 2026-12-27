@@ -182,8 +182,8 @@ class ControlListener:
                     {"type": "key", "name": name, "usage": usage, "at": event_time}
                 )
             elif message == "SHOW:preset":
-                self.app.events.publish({"type": "show-picker"})
-                self.app.open_preset_picker()
+                applied = self.app.apply_switch_target()
+                _log(f"switch key applied the profile {applied}")
 
     def recent(self, count: int = 20) -> list[dict]:
         return self.keys[:count]
@@ -324,21 +324,21 @@ class WebApp:
         threading.Thread(target=icon.run, name="mivibe-tray", daemon=True).start()
 
     # -- window --------------------------------------------------------
-    def open_preset_picker(self) -> None:
-        """Show the profile picker on top of the running window.
+    def apply_switch_target(self) -> str:
+        """Activate the profile that the screen selected for the switch key."""
 
-        The window keeps a single web view, so the picker is a view of that
-        window instead of a second one.
-        """
-
-        if self.server is None or self.window is None:
-            return
-        try:
-            self.window.load_url(f"{self.server.url}#preset-picker")
-            self.window.show()
-            _log("profile picker shown")
-        except Exception as exc:  # noqa: BLE001 - the picker is optional
-            _log(f"profile picker failed: {type(exc).__name__}: {exc}")
+        config = load_config(CONFIG_PATH)
+        target = str(config.get("switch_target") or config.get("active_preset") or "")
+        if not target:
+            return ""
+        applied = self._apply_preset(target)
+        if bool(config.get("switch_launch", False)):
+            try:
+                self._run_power_action()
+            except Exception as exc:  # noqa: BLE001 - the launch is optional
+                _log(f"power action after the switch failed: {exc}")
+        self.events.publish({"type": "switched", "preset": applied})
+        return applied
 
     def open(self, section: str) -> None:
         if self.window is None:

@@ -169,6 +169,21 @@ export const api = {
       body: JSON.stringify({ preset, launch }),
     });
   },
+  switchTarget: async () => {
+    if (MOCK_MODE) {
+      return { target: "obsidian", launch: false };
+    }
+    return request<{ target: string; launch: boolean }>("/api/switch-target");
+  },
+  setSwitchTarget: async (target: string, launch: boolean) => {
+    if (MOCK_MODE) {
+      return { target, launch };
+    }
+    return request<{ target: string; launch: boolean }>("/api/switch-target", {
+      method: "POST",
+      body: JSON.stringify({ target, launch }),
+    });
+  },
   lastKeys: async () => {
     if (MOCK_MODE) {
       return {

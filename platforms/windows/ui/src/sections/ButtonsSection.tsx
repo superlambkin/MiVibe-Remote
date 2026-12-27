@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type KeyBindings, type MappingAction } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
-import { PresetSwitcher } from "./PresetSwitcher";
 import { REMOTE_BUTTONS, RemoteMap } from "../components/RemoteMap";
 import {
   MODIFIER_CODES,
@@ -14,8 +13,6 @@ interface ButtonsSectionProps {
   bindings: KeyBindings;
   onBindingsChange: (bindings: KeyBindings) => void;
   notify: (message: string, tone: "ok" | "error") => void;
-  activePreset?: string;
-  onPresetChanged?: () => void;
   voiceHotkey?: string;
 }
 
@@ -45,8 +42,6 @@ export function ButtonsSection({
   bindings,
   onBindingsChange,
   notify,
-  activePreset = "",
-  onPresetChanged,
   voiceHotkey = "rightalt",
 }: ButtonsSectionProps) {
   const { t } = useI18n();
@@ -167,10 +162,6 @@ export function ButtonsSection({
 
   return (
     <div>
-      <PresetSwitcher
-        active={activePreset}
-        onChanged={() => onPresetChanged?.()}
-      />
       <div className="grid grid--two">
       <Card title={t("buttons.title")} hint={t("buttons.hint")}>
         <div className="remote">

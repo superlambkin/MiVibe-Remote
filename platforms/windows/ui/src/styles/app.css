@@ -1080,3 +1080,26 @@
   color: var(--text);
   font-size: 12.5px;
 }
+
+/* --------------------------------------------------- switch target area */
+
+.switchtarget {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ink-850) 70%, transparent);
+}
+
+.switchtarget__head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.switchtarget__hint {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
