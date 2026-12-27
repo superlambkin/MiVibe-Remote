@@ -234,7 +234,6 @@ class WebApp:
             keys_path=KEYS_CONFIG_PATH,
             log_dir=LOG_DIR,
             worker_status=self.workers.status,
-            recent_keys=lambda: self.control.recent(),
             restart_bridge=self.workers.restart_bridge,
             pick_file=self.pick_file,
             run_action=self._run_action,
@@ -319,22 +318,17 @@ class WebApp:
 
     # -- window --------------------------------------------------------
     def open_preset_picker(self) -> None:
-        """Open the profile picker in a small window of its own."""
+        """Show the profile picker on top of the running window.
 
-        if self.server is None:
+        The window keeps a single web view, so the picker is a view of that
+        window instead of a second one.
+        """
+
+        if self.server is None or self.window is None:
             return
         try:
-            import webview
-
-            self.picker = webview.create_window(
-                "MyMiVibeRemote - 配置文件",
-                f"{self.server.url}#preset-picker",
-                width=460,
-                height=520,
-                always_on_top=True,
-                background_color="#0b0e14",
-            )
-            webview.start(self.picker)
+            self.window.load_url(f"{self.server.url}#preset-picker")
+            self.window.show()
         except Exception as exc:  # noqa: BLE001 - the picker is optional
             _log(f"profile picker failed: {type(exc).__name__}: {exc}")
 

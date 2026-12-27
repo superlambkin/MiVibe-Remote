@@ -903,10 +903,41 @@
 /* --------------------------------------------------------- picker window */
 
 .picker__shell {
-  height: 100%;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
   display: grid;
   place-items: center;
   padding: 24px;
+  background: color-mix(in srgb, var(--ink-950) 78%, transparent);
+  backdrop-filter: blur(6px);
+  animation: picker-in 200ms var(--ease-out) both;
+}
+
+.picker__close {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  border: 1px solid var(--line-soft);
+  background: var(--ink-800);
+  color: var(--text-dim);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.picker__close:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+@keyframes picker-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .picker {

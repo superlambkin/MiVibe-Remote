@@ -147,10 +147,15 @@ function Shell() {
     help: t("help.editHint"),
   };
 
-  // the profile picker opens in its own window
+  // the profile picker opens as a view on top of the running window
   const isPicker =
     typeof window !== "undefined" &&
     window.location.hash.replace("#", "").trim() === "preset-picker";
+
+  const closePicker = () => {
+    window.location.hash = "buttons";
+    setSection("buttons");
+  };
 
   const status = state?.status ?? {};
 
@@ -164,14 +169,6 @@ function Shell() {
       text: String(state?.config?.active_preset ?? "—"),
     },
   ];
-
-  if (isPicker) {
-    return (
-      <div className="picker__shell">
-        <PresetPicker />
-      </div>
-    );
-  }
 
   return (
     <div className="app">
@@ -315,6 +312,15 @@ function Shell() {
           </div>
         </div>
       </main>
+
+      {isPicker ? (
+        <div className="picker__shell" role="dialog" aria-modal="true">
+          <PresetPicker onClose={closePicker} />
+          <button className="picker__close" onClick={closePicker}>
+            {t("common.close")}
+          </button>
+        </div>
+      ) : null}
 
       {toast ? <Toast message={toast.message} tone={toast.tone} /> : null}
     </div>
