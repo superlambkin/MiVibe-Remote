@@ -22,7 +22,7 @@ from bridges.xiaomi.atvv_record import discover_atvv  # noqa: E402
 
 
 async def main() -> int:
-    address = sys.argv[1] if len(sys.argv) > 1 else "E8:55:40:F7:A2:7B"
+    address = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("MIVIBE_REMOTE_ADDRESS", "")
     parts = address.split(":")
     value = int("".join(parts), 16)
     print(f"probing address={address}", flush=True)

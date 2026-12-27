@@ -29,7 +29,7 @@ from bridges.xiaomi.atvv_record import VOICE_SERVICE_UUID  # noqa: E402
 
 
 async def main() -> int:
-    address = sys.argv[1] if len(sys.argv) > 1 else "E8:55:40:F7:A2:7B"
+    address = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("MIVIBE_REMOTE_ADDRESS", "")
     wanted = address.replace(":", "").lower()
     print(f"looking for {address} in the pairing ledger", flush=True)
 

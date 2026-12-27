@@ -39,7 +39,7 @@ from winrt.windows.devices.bluetooth.genericattributeprofile import (  # noqa: E
 
 
 async def main() -> int:
-    address = sys.argv[1] if len(sys.argv) > 1 else "E8:55:40:F7:A2:7B"
+    address = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("MIVIBE_REMOTE_ADDRESS", "")
     value = int(address.replace(":", ""), 16)
     device = await BluetoothLEDevice.from_bluetooth_address_async(value)
     if device is None:

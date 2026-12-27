@@ -67,7 +67,7 @@ class DoctorOrderTests(unittest.TestCase):
             return _ok(NAME_ASR)
 
         run_doctor_checks(
-            {"address": "E8:55:40:F7:A2:7B", "voice": {"asr_url": "http://x/asr"}},
+            {"address": "AA:BB:CC:DD:EE:FF", "voice": {"asr_url": "http://x/asr"}},
             radio_check=lambda: _ok(NAME_BLUETOOTH),
             pairing_check=pairing,
             atvv_check=lambda address: _ok(NAME_ATVV),
@@ -76,7 +76,7 @@ class DoctorOrderTests(unittest.TestCase):
             config_check=lambda: _ok(NAME_CONFIG),
         )
 
-        self.assertEqual(seen["address"], "E8:55:40:F7:A2:7B")
+        self.assertEqual(seen["address"], "AA:BB:CC:DD:EE:FF")
         self.assertEqual(seen["url"], "http://x/asr")
 
 
@@ -128,7 +128,7 @@ class ConfigValidityTests(unittest.TestCase):
     def test_complete_config_passes(self) -> None:
         result = check_config_validity(
             {
-                "address": "E8:55:40:F7:A2:7B",
+                "address": "AA:BB:CC:DD:EE:FF",
                 "voice": {
                     "text_mode": True,
                     "asr_url": "http://127.0.0.1:9000/asr",
@@ -144,13 +144,13 @@ class ConfigValidityTests(unittest.TestCase):
         self.assertEqual(result.status, STATUS_FAIL)
 
     def test_missing_voice_section_is_a_warning(self) -> None:
-        result = check_config_validity({"address": "E8:55:40:F7:A2:7B"})
+        result = check_config_validity({"address": "AA:BB:CC:DD:EE:FF"})
         self.assertEqual(result.status, STATUS_WARN)
 
     def test_text_mode_off_without_cable_hint_is_reported(self) -> None:
         result = check_config_validity(
             {
-                "address": "E8:55:40:F7:A2:7B",
+                "address": "AA:BB:CC:DD:EE:FF",
                 "voice": {"text_mode": False, "asr_url": "http://127.0.0.1:9000/asr"},
             }
         )
