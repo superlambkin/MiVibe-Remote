@@ -667,11 +667,17 @@ def default_keys_config() -> dict:
     }
 
 
+def _backup_path(path: Path) -> Path:
+    return path.with_name(f"{path.name}.backup")
+
+
 def _read_json(path: Path) -> dict:
     """Read a configuration file and survive a broken one.
 
-    A configuration that cannot be parsed is moved aside, so the
-    application starts with the defaults instead of refusing to run.
+    A configuration that cannot be parsed is recovered from the backup that
+    every save keeps.  When that fails as well the broken file is moved
+    aside, so the application starts with the defaults instead of
+    refusing to run.
     """
 
     try:
@@ -683,14 +689,41 @@ def _read_json(path: Path) -> dict:
     try:
         parsed = json.loads(raw)
     except (UnicodeDecodeError, json.JSONDecodeError):
+        return _recover_from_backup(path)
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _recover_from_backup(path: Path) -> dict:
+    """Restore a broken configuration file from its backup."""
+
+    backup = _backup_path(path)
+    recovered: dict = {}
+    try:
+        raw = backup.read_text(encoding="utf-8-sig")
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            recovered = parsed
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        recovered = {}
+
+    if recovered:
         try:
-            backup = path.with_name(f"{path.name}.broken")
-            os.replace(path, backup)
-            print(f"the configuration was unreadable and was moved to {backup}", flush=True)
+            _write_json(path, recovered)
+            print(
+                f"the configuration was unreadable and was restored from {backup}",
+                flush=True,
+            )
+            return recovered
         except OSError:
             pass
-        return {}
-    return parsed if isinstance(parsed, dict) else {}
+
+    try:
+        broken = path.with_name(f"{path.name}.broken")
+        os.replace(path, broken)
+        print(f"the configuration was unreadable and was moved to {broken}", flush=True)
+    except OSError:
+        pass
+    return {}
 
 
 def _write_json(path: Path, data: dict) -> None:
@@ -705,6 +738,29 @@ def _write_json(path: Path, data: dict) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+    # A copy of the last known good state, so a file that is damaged on
+    # disk can be restored instead of being lost.
+    _write_backup(path, payload)
+
+
+def _write_backup(path: Path, payload: str) -> None:
+    backup = _backup_path(path)
+    temporary = backup.with_name(
+        f".{backup.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    )
+    try:
+        with temporary.open("w", encoding="utf-8") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, backup)
+    except OSError:
+        pass
     finally:
         try:
             temporary.unlink(missing_ok=True)
