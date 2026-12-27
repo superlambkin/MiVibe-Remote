@@ -179,6 +179,24 @@ else {
 foreach ($productDefinition in $selectedProducts) {
   $productWork = Join-Path $Work $productDefinition.Id
   $null = New-Item -ItemType Directory -Force -Path $productWork
+  # The package carries the window, so the front end is built first.
+  $UiProject = Join-Path $Project "ui"
+  $UiDist = Join-Path $UiProject "dist\index.html"
+  if (Get-Command npm -ErrorAction SilentlyContinue) {
+    Write-Host "building the front end..."
+    Push-Location $UiProject
+    try {
+      & npm run build
+      if ($LASTEXITCODE -ne 0) { throw "the front end build failed: $LASTEXITCODE" }
+    }
+    finally {
+      Pop-Location
+    }
+  }
+  elseif (-not (Test-Path -LiteralPath $UiDist)) {
+    throw "npm was not found and the front end is not built. Run npm run build in ui."
+  }
+
   & $BuildPython -m PyInstaller `
     --noconfirm `
     --clean `
