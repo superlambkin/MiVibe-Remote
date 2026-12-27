@@ -46,11 +46,15 @@ os.environ.setdefault("REMOTE_BRIDGE_RAW_INPUT_OWNER", "xiaomi-mapping")
 from PIL import Image, ImageDraw
 import pystray
 
-from runtime_launcher import is_frozen, role_command
+from runtime_launcher import application_root, is_frozen, role_command
 from bridges.xiaomi.xiaomi_config import APPDATA, CONFIG_PATH, load_config
 from standalone.about_info import AUTHOR_LINE
 from standalone.about_window import AboutWindow
-from standalone.environment_check import EnvironmentCheckWindow, run_environment_check
+from standalone.environment_check import (
+    EnvironmentCheckWindow,
+    find_audio_repair_script,
+    run_environment_check,
+)
 from standalone.windows_update import MainThreadShutdownBridge, WinSparkleUpdater
 
 
@@ -554,7 +558,7 @@ class XiaomiApp:
 
     def _collect_environment_check(self):
         return run_environment_check(
-            app_dir=Path(sys.executable).resolve().parent,
+            app_dir=application_root(),
             config_path=CONFIG_PATH,
             log_dir=LOG_DIR,
             worker_status=self.workers.status(),
@@ -741,9 +745,14 @@ class XiaomiApp:
                 "语音驱动安装程序已在运行，请完成现有窗口后再试。",
             )
             return
-        script = Path(sys.executable).resolve().parent / "support" / "configure-xiaomi-audio.ps1"
-        if not script.is_file():
-            messagebox.showerror("MiVibe Remote", f"找不到语音驱动修复脚本：\n{script}")
+        script = find_audio_repair_script(application_root())
+        if script is None:
+            messagebox.showerror(
+                "MiVibe Remote",
+                "找不到语音驱动修复脚本。\n"
+                "请使用官方安装包安装 MiVibe Remote 后再执行修复，"
+                "或直接访问 VB-Audio 官网下载 CABLE。",
+            )
             return
         self.status_var.set("正在打开 VB-CABLE 官方安装程序")
         self.detail_var.set("请在官方安装窗口中点击 Install，完成后重启 Windows。")

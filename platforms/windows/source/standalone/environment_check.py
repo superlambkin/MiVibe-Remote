@@ -26,6 +26,30 @@ class EnvironmentCheckItem:
     action: str = ""
 
 
+AUDIO_REPAIR_SCRIPT_NAME = "configure-xiaomi-audio.ps1"
+
+
+def find_audio_repair_script(app_dir: Path) -> Path | None:
+    """Locate the VB-CABLE repair script for the current layout.
+
+    The packaged build installs it as ``<install dir>/support/<script>``.
+    The source tree keeps it under
+    ``platforms/windows/delivery/standalone/setup/<script>``, and the source
+    application root is the ``source`` directory, so the delivery folder is
+    one level up.
+    """
+
+    candidates = [
+        app_dir / "support" / AUDIO_REPAIR_SCRIPT_NAME,
+        app_dir.parent / "delivery" / "standalone" / "setup" / AUDIO_REPAIR_SCRIPT_NAME,
+        app_dir.parent / "delivery" / "setup" / AUDIO_REPAIR_SCRIPT_NAME,
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def _audio_endpoint_names(devices: Iterable[Mapping[str, object]]) -> tuple[set[str], set[str]]:
     render: set[str] = set()
     capture: set[str] = set()
@@ -145,8 +169,8 @@ def evaluate_environment(
         action=workers_action,
     ))
 
-    support_script = app_dir / "support" / "configure-xiaomi-audio.ps1"
-    script_ready = support_script.is_file()
+    support_script = find_audio_repair_script(app_dir)
+    script_ready = support_script is not None
     if script_ready:
         repair_status = "pass"
         repair_detail = "官方驱动检查脚本完整"
