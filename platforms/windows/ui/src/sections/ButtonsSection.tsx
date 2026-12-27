@@ -161,6 +161,33 @@ export function ButtonsSection({
     }
   };
 
+  const captureClickPoint = async () => {
+    setBusy(true);
+    notify(t("buttons.clickWaiting"), "ok");
+    try {
+      const point = await api.captureScreenPoint(10);
+      update([
+        {
+          type: "click",
+          x: point.x,
+          y: point.y,
+          button: "left",
+          label: t("buttons.click"),
+        },
+      ]);
+      notify(
+        point.captured
+          ? `${t("buttons.clickCaptured")} (${point.x}, ${point.y})`
+          : `${t("buttons.clickTimeout")} (${point.x}, ${point.y})`,
+        point.captured ? "ok" : "error"
+      );
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const restartBridge = async () => {
     setBusy(true);
     try {
@@ -271,17 +298,8 @@ export function ButtonsSection({
             className={`actions__button${
               current?.type === "click" ? " actions__button--active" : ""
             }`}
-            onClick={() =>
-              update([
-                {
-                  type: "click",
-                  x: current?.type === "click" ? current.x ?? 0 : 0,
-                  y: current?.type === "click" ? current.y ?? 0 : 0,
-                  button: "left",
-                  label: t("buttons.click"),
-                },
-              ])
-            }
+            onClick={captureClickPoint}
+            disabled={busy}
           >
             {t("buttons.click")}
           </button>

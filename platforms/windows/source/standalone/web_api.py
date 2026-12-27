@@ -18,6 +18,7 @@ import traceback
 from typing import Any, Callable, Mapping
 
 from standalone import autostart as autostart_module
+from standalone import screen_capture
 from standalone.foreground import detect_foreground, profile_for_process
 from standalone.mivibe_doctor import (
     CHECK_KEYS,
@@ -390,6 +391,20 @@ def _custom_preset_payload(keys: dict) -> list[dict]:
         for preset_id, details in custom.items()
         if isinstance(details, dict)
     ]
+def _capture_screen_point(context: ApiContext, payload: dict) -> dict:
+    """Wait for a click and return the position of the pointer."""
+
+    timeout = payload.get("timeout", screen_capture.DEFAULT_TIMEOUT_S)
+    try:
+        timeout = float(timeout)
+    except (TypeError, ValueError):
+        timeout = screen_capture.DEFAULT_TIMEOUT_S
+    timeout = max(1.0, min(30.0, timeout))
+    try:
+        return screen_capture.capture_click_position(timeout)
+    except OSError as exc:
+        raise ApiError(500, f"画面座標を取得できませんでした: {exc}") from None
+
 
 def _restart_bridge(context: ApiContext) -> int | None:
     """Let the bridge pick up a new configuration right away."""
@@ -515,6 +530,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                     bool(body.get("launch")),
                 ),
             }
+        elif path == "/api/screen/capture" and method == "POST":
+            payload = {"ok": True, "data": _capture_screen_point(context, _read_body(request))}
         elif path == "/api/switch-target" and method == "GET":
             payload = {"ok": True, "data": _switch_target(context)}
         elif path == "/api/switch-target" and method == "POST":

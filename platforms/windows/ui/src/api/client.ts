@@ -169,6 +169,15 @@ export const api = {
       body: JSON.stringify({ preset, launch }),
     });
   },
+  captureScreenPoint: async (timeout = 10) => {
+    if (MOCK_MODE) {
+      return { x: 1696, y: 975, captured: true };
+    }
+    return request<{ x: number; y: number; captured: boolean }>(
+      "/api/screen/capture",
+      { method: "POST", body: JSON.stringify({ timeout }) }
+    );
+  },
   switchTarget: async () => {
     if (MOCK_MODE) {
       return { target: "obsidian", launch: false };
