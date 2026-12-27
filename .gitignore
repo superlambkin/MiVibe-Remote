@@ -33,3 +33,4 @@ platforms/windows/ui/node_modules/
 
 # Mock build output
 platforms/windows/mock-ui/
+platforms/windows/ui/dist-single/
