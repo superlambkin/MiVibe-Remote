@@ -7,14 +7,14 @@ export const LANGUAGES: { id: Language; label: string; native: string }[] = [
 ];
 
 export const ja = {
-  "app.title": "MiVibe Remote",
+  "app.title": "MyMiVibeRemote",
   "app.subtitle": "小米蓝牙语音遥控器 2 Pro 制御",
 
   "nav.buttons": "按键",
   "nav.settings": "设置",
   "nav.doctor": "环境检查",
   "nav.status": "状态",
-  "nav.about": "关于",
+  "nav.about": "Help",
 
   "buttons.title": "按键映射",
   "buttons.hint": "点击遥控器上的按键，或从列表中选择。",
@@ -51,7 +51,7 @@ export const ja = {
   "settings.address": "遥控器 BLE 地址",
   "settings.paired": "已配对",
   "settings.autostart": "开机自动启动",
-  "settings.autostartHint": "Windows 登录后自动运行 MiVibe Remote（无需管理员权限）",
+  "settings.autostartHint": "Windows 登录后自动运行 MyMiVibeRemote（无需管理员权限）",
   "settings.restartBridge": "重启桥接",
   "settings.bridgeRestarted": "桥接已重启",
 
@@ -70,11 +70,16 @@ export const ja = {
   "status.stopped": "已停止",
   "status.logs": "日志",
 
-  "about.title": "关于",
+  "about.title": "关于 MyMiVibeRemote",
   "about.version": "版本",
   "about.upstream": "上游项目",
   "about.license": "许可证",
   "about.note": "React 前端由本地 Python 进程提供的 API 驱动。",
+
+  "help.edit": "编辑",
+  "help.editHint": "在这里确认版本并修改基本设置。",
+  "theme.dark": "暗色",
+  "theme.light": "亮色",
 
   "common.on": "开",
   "common.off": "关",
@@ -85,14 +90,14 @@ export const ja = {
 };
 
 export const zh: Record<keyof typeof ja, string> = {
-  "app.title": "MiVibe Remote",
+  "app.title": "MyMiVibeRemote",
   "app.subtitle": "小米蓝牙语音遥控器 2 Pro 控制",
 
   "nav.buttons": "按键",
   "nav.settings": "设置",
   "nav.doctor": "环境检查",
   "nav.status": "状态",
-  "nav.about": "关于",
+  "nav.about": "帮助",
 
   "buttons.title": "按键映射",
   "buttons.hint": "点击遥控器上的按键，或从列表中选择。",
@@ -129,7 +134,7 @@ export const zh: Record<keyof typeof ja, string> = {
   "settings.address": "遥控器 BLE 地址",
   "settings.paired": "已配对",
   "settings.autostart": "开机自动启动",
-  "settings.autostartHint": "Windows 登录后自动运行 MiVibe Remote（无需管理员权限）",
+  "settings.autostartHint": "Windows 登录后自动运行 MyMiVibeRemote（无需管理员权限）",
   "settings.restartBridge": "重启桥接",
   "settings.bridgeRestarted": "桥接已重启",
 
@@ -148,11 +153,16 @@ export const zh: Record<keyof typeof ja, string> = {
   "status.stopped": "已停止",
   "status.logs": "日志",
 
-  "about.title": "关于",
+  "about.title": "关于 MyMiVibeRemote",
   "about.version": "版本",
   "about.upstream": "上游项目",
   "about.license": "许可证",
   "about.note": "React 前端由本地 Python 进程提供的 API 驱动。",
+
+  "help.edit": "编辑",
+  "help.editHint": "在这里确认版本并修改基本设置。",
+  "theme.dark": "深色",
+  "theme.light": "浅色",
 
   "common.on": "开",
   "common.off": "关",
@@ -163,14 +173,14 @@ export const zh: Record<keyof typeof ja, string> = {
 };
 
 export const en: Record<keyof typeof ja, string> = {
-  "app.title": "MiVibe Remote",
+  "app.title": "MyMiVibeRemote",
   "app.subtitle": "Xiaomi Bluetooth Remote 2 Pro control",
 
   "nav.buttons": "Buttons",
   "nav.settings": "Settings",
   "nav.doctor": "Doctor",
   "nav.status": "Status",
-  "nav.about": "About",
+  "nav.about": "Help",
 
   "buttons.title": "Button mapping",
   "buttons.hint": "Pick a button on the remote or from the list.",
@@ -208,7 +218,7 @@ export const en: Record<keyof typeof ja, string> = {
   "settings.paired": "Paired",
   "settings.autostart": "Start with Windows",
   "settings.autostartHint":
-    "Runs MiVibe Remote after you log in to Windows (no administrator rights needed)",
+    "Runs MyMiVibeRemote after you log in to Windows (no administrator rights needed)",
   "settings.restartBridge": "Restart bridge",
   "settings.bridgeRestarted": "Bridge restarted",
 
@@ -227,11 +237,16 @@ export const en: Record<keyof typeof ja, string> = {
   "status.stopped": "Stopped",
   "status.logs": "Logs",
 
-  "about.title": "About",
+  "about.title": "About MyMiVibeRemote",
   "about.version": "Version",
   "about.upstream": "Upstream project",
   "about.license": "License",
   "about.note": "The React front end is driven by the API of the local Python process.",
+
+  "help.edit": "Edit",
+  "help.editHint": "Review the version and change the basic settings here.",
+  "theme.dark": "Dark",
+  "theme.light": "Light",
 
   "common.on": "On",
   "common.off": "Off",

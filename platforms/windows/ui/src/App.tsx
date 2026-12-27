@@ -6,20 +6,37 @@ import { ButtonsSection } from "./sections/ButtonsSection";
 import { SettingsSection } from "./sections/SettingsSection";
 import { DoctorSection } from "./sections/DoctorSection";
 import { StatusSection } from "./sections/StatusSection";
-import { AboutSection } from "./sections/AboutSection";
+import { HelpSection } from "./sections/HelpSection";
 
-type SectionId = "buttons" | "settings" | "doctor" | "status" | "about";
+type SectionId = "buttons" | "settings" | "doctor" | "status" | "help";
 
 const SECTION_IDS: SectionId[] = [
   "buttons",
   "settings",
   "doctor",
   "status",
-  "about",
+  "help",
 ];
+
+type Theme = "dark" | "light";
+
+const THEME_STORAGE_KEY = "mivibe.theme";
+
+function readStoredTheme(): Theme {
+  try {
+    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored === "dark" || stored === "light") {
+      return stored;
+    }
+  } catch {
+    // a browser without storage keeps the default theme
+  }
+  return "dark";
+}
 
 function sectionFromHash(): SectionId {
   const raw = window.location.hash.replace("#", "").trim();
+  if (raw === "about") return "help";
   return (SECTION_IDS as string[]).includes(raw) ? (raw as SectionId) : "buttons";
 }
 
@@ -28,7 +45,7 @@ const SECTION_GLYPHS: Record<SectionId, string> = {
   settings: "02",
   doctor: "03",
   status: "04",
-  about: "05",
+  help: "05",
 };
 
 interface ToastState {
@@ -39,9 +56,19 @@ interface ToastState {
 function Shell() {
   const { t, language, setLanguage } = useI18n();
   const [section, setSection] = useState<SectionId>(sectionFromHash);
+  const [theme, setTheme] = useState<Theme>(readStoredTheme);
   const [state, setState] = useState<AppState | null>(null);
   const [bindings, setBindings] = useState<KeyBindings>({});
   const [toast, setToast] = useState<ToastState | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // a browser without storage simply forgets the choice
+    }
+  }, [theme]);
 
   // the tray asks for a section through the address hash
   useEffect(() => {
@@ -84,7 +111,7 @@ function Shell() {
           ["settings", t("nav.settings")],
           ["doctor", t("nav.doctor")],
           ["status", t("nav.status")],
-          ["about", t("nav.about")],
+          ["help", t("nav.about")],
         ] as [SectionId, string][]
       ).map(([id, label]) => ({ id, label })),
     [t]
@@ -95,7 +122,7 @@ function Shell() {
     settings: t("nav.settings"),
     doctor: t("nav.doctor"),
     status: t("nav.status"),
-    about: t("nav.about"),
+    help: t("nav.about"),
   };
 
   const hints: Record<SectionId, string> = {
@@ -103,7 +130,7 @@ function Shell() {
     settings: t("app.subtitle"),
     doctor: t("doctor.hint"),
     status: t("status.title"),
-    about: t("about.note"),
+    help: t("help.editHint"),
   };
 
   return (
@@ -146,6 +173,26 @@ function Shell() {
           <h1 className="topbar__title">{titles[section]}</h1>
           <span className="topbar__hint">{hints[section]}</span>
           <span className="topbar__spacer" />
+          <div className="themeswitch">
+            <button
+              className={`themeswitch__button${
+                theme === "dark" ? " themeswitch__button--active" : ""
+              }`}
+              title={t("theme.dark")}
+              onClick={() => setTheme("dark")}
+            >
+              ☾
+            </button>
+            <button
+              className={`themeswitch__button${
+                theme === "light" ? " themeswitch__button--active" : ""
+              }`}
+              title={t("theme.light")}
+              onClick={() => setTheme("light")}
+            >
+              ☀
+            </button>
+          </div>
           <div className="langswitch">
             {LANGUAGES.map((item) => (
               <button
@@ -186,8 +233,16 @@ function Shell() {
             ) : null}
             {section === "doctor" ? <DoctorSection /> : null}
             {section === "status" ? <StatusSection state={state} /> : null}
-            {section === "about" ? (
-              <AboutSection config={state?.config ?? null} />
+            {section === "help" ? (
+              <HelpSection
+                config={state?.config ?? null}
+                onConfigChange={(config) =>
+                  setState((current) =>
+                    current ? { ...current, config } : current
+                  )
+                }
+                notify={notify}
+              />
             ) : null}
           </div>
         </div>

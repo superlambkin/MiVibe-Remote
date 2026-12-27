@@ -1,4 +1,4 @@
-"""Run MiVibe Remote with the React window (POC_027A).
+"""Run MyMiVibeRemote with the React window (POC_027A).
 
 The tray stays on pystray, the bridge and the voice path stay in Python and
 the window is the React front end served by the local API.  The web view
@@ -185,7 +185,7 @@ class WebApp:
             pystray.MenuItem("重启桥接", restart_bridge),
             pystray.MenuItem("退出", quit_app),
         )
-        icon = pystray.Icon("mivibe", icon=self._icon_image(), title="MiVibe Remote", menu=menu)
+        icon = pystray.Icon("mivibe", icon=self._icon_image(), title="MyMiVibeRemote", menu=menu)
         return icon
 
     @staticmethod
@@ -234,7 +234,7 @@ class WebApp:
         _log(f"ui server on {self.server.url}")
 
         self.window = webview.create_window(
-            "MiVibe Remote",
+            "MyMiVibeRemote",
             f"{self.server.url}#buttons",
             width=1280,
             height=860,

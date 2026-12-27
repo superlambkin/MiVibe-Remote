@@ -3,6 +3,9 @@
  * The window controls a physical remote control, so the visual language is
  * that of a measuring instrument: deep ink surfaces, one signal colour and
  * a numeric typeface for anything that reports a value.
+ *
+ * The palette has two readings of the same instrument: an ink reading for
+ * the dark room and a paper reading for the day desk.
  */
 
 :root {
@@ -36,6 +39,21 @@
   --sky: #74b4ff;
   --sky-soft: rgba(116, 180, 255, 0.13);
 
+  /* the remote body follows the aluminium of the real device */
+  --remote-body-a: #1d2431;
+  --remote-body-b: #0d1219;
+  --remote-body-edge: rgba(180, 198, 224, 0.28);
+  --remote-key: #232d3c;
+  --remote-key-edge: rgba(180, 198, 224, 0.22);
+  --remote-dial: #0c1118;
+  --remote-dial-edge: rgba(180, 198, 224, 0.24);
+  --remote-label: #93a2b6;
+
+  /* elevation */
+  --shadow-card: 0 18px 44px rgba(0, 0, 0, 0.42);
+  --shadow-float: 0 22px 60px rgba(0, 0, 0, 0.55);
+  --glow-amber: 0 0 22px rgba(240, 163, 94, 0.35);
+
   /* typography */
   --font-display: "Bahnschrift", "Bahnschrift SemiBold Condensed", "Segoe UI Variable Display",
     "Yu Gothic UI", "Microsoft YaHei UI", sans-serif;
@@ -52,6 +70,48 @@
   /* motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* the paper reading of the same instrument */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --ink-950: #eceef2;
+  --ink-900: #f5f6f8;
+  --ink-850: #fbfbfc;
+  --ink-800: #ffffff;
+  --ink-750: #f1f3f6;
+  --ink-700: #e3e7ee;
+
+  --line-faint: rgba(24, 36, 54, 0.08);
+  --line-soft: rgba(24, 36, 54, 0.14);
+  --line-strong: rgba(24, 36, 54, 0.24);
+
+  --text: #131a24;
+  --text-dim: #4d5a6b;
+  --text-faint: #8593a6;
+
+  --amber: #b96f22;
+  --amber-soft: rgba(185, 111, 34, 0.12);
+  --mint: #1f8f63;
+  --mint-soft: rgba(31, 143, 99, 0.12);
+  --coral: #c8432f;
+  --coral-soft: rgba(200, 67, 47, 0.12);
+  --sky: #2a6fc4;
+  --sky-soft: rgba(42, 111, 196, 0.12);
+
+  --remote-body-a: #fdfdfd;
+  --remote-body-b: #d8dce3;
+  --remote-body-edge: rgba(24, 36, 54, 0.24);
+  --remote-key: #ffffff;
+  --remote-key-edge: rgba(24, 36, 54, 0.2);
+  --remote-dial: #232a34;
+  --remote-dial-edge: rgba(24, 36, 54, 0.3);
+  --remote-label: #4d5a6b;
+
+  --shadow-card: 0 12px 30px rgba(24, 36, 54, 0.08);
+  --shadow-float: 0 18px 44px rgba(24, 36, 54, 0.14);
+  --glow-amber: 0 0 18px rgba(185, 111, 34, 0.28);
 }
 
 * {
@@ -98,6 +158,13 @@ button {
     linear-gradient(180deg, var(--ink-900), var(--ink-950));
 }
 
+:root[data-theme="light"] #root::before {
+  background:
+    radial-gradient(900px 520px at 12% -8%, rgba(185, 111, 34, 0.1), transparent 62%),
+    radial-gradient(760px 480px at 92% 8%, rgba(42, 111, 196, 0.07), transparent 60%),
+    linear-gradient(180deg, var(--ink-900), var(--ink-950));
+}
+
 #root::after {
   content: "";
   position: fixed;
@@ -109,6 +176,17 @@ button {
     0deg,
     rgba(255, 255, 255, 0.016) 0px,
     rgba(255, 255, 255, 0.016) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+:root[data-theme="light"] #root::after {
+  opacity: 0.5;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(24, 36, 54, 0.018) 0px,
+    rgba(24, 36, 54, 0.018) 1px,
     transparent 1px,
     transparent 3px
   );
