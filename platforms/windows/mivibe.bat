@@ -9,6 +9,7 @@ rem    mivibe.bat minimized      -> start the app minimized to tray
 rem    mivibe.bat reset          -> stop every stale MiVibe Remote process
 rem    mivibe.bat settings      -> open the settings window only
 rem    mivibe.bat check         -> preflight check (gadget / RC003 / ASR / config)
+rem    mivibe.bat doctor        -> six item environment diagnosis
 rem    mivibe.bat probe [sec]   -> HID usage probe (approve the UAC prompt)
 rem    mivibe.bat diag          -> Frida injection diagnostics (run as admin)
 rem    mivibe.bat bindings      -> apply the master key bindings
@@ -33,6 +34,7 @@ if /i "%~1"=="reset" goto RESET
 if /i "%~1"=="minimized" goto MIN
 if /i "%~1"=="settings" goto SETTINGS
 if /i "%~1"=="check" goto CHECK
+if /i "%~1"=="doctor" goto DOCTOR
 if /i "%~1"=="probe" goto PROBE
 if /i "%~1"=="diag" goto DIAG
 if /i "%~1"=="bindings" goto BIND
@@ -70,6 +72,11 @@ goto DONE
 
 :CHECK
 "%PY%" "%~dp0mivibe_preflight.py"
+goto DONE
+
+:DOCTOR
+cd /d "%~dp0source"
+"%PY%" -m standalone.mivibe_doctor %2
 goto DONE
 
 :PROBE
@@ -124,6 +131,7 @@ echo     mivibe reset        stop every stale MiVibe Remote process
 echo     mivibe minimized    start the app in the tray
 echo     mivibe settings     open the settings window
 echo     mivibe check        preflight check
+echo     mivibe doctor       six item environment diagnosis
 echo     mivibe probe        HID usage probe
 echo     mivibe diag         Frida injection diagnostics
 echo     mivibe bindings     apply the master key bindings

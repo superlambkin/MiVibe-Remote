@@ -1,0 +1,162 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import unittest
+
+
+SOURCE = Path(__file__).resolve().parents[1] / "source"
+sys.path.insert(0, str(SOURCE))
+
+from standalone.mivibe_doctor import (
+    NAME_ASR,
+    NAME_ATVV,
+    NAME_BLUETOOTH,
+    NAME_CONFIG,
+    NAME_PAIRING,
+    NAME_PRIVILEGE,
+    STATUS_FAIL,
+    STATUS_OK,
+    STATUS_WARN,
+    CheckResult,
+    check_config_validity,
+    exit_code_for,
+    run_doctor_checks,
+    results_to_json,
+)
+
+
+def _ok(name: str) -> CheckResult:
+    return CheckResult(name=name, status=STATUS_OK, detail="ok")
+
+
+class DoctorOrderTests(unittest.TestCase):
+    def test_six_checks_run_in_a_fixed_order(self) -> None:
+        results = run_doctor_checks(
+            {"voice": {"asr_url": "http://127.0.0.1:9000/asr"}, "address": "AA"},
+            radio_check=lambda: _ok(NAME_BLUETOOTH),
+            pairing_check=lambda address: _ok(NAME_PAIRING),
+            atvv_check=lambda address: _ok(NAME_ATVV),
+            health_check=lambda url: _ok(NAME_ASR),
+            privilege_check=lambda: _ok(NAME_PRIVILEGE),
+            config_check=lambda: _ok(NAME_CONFIG),
+        )
+
+        self.assertEqual(
+            [item.name for item in results],
+            [
+                NAME_BLUETOOTH,
+                NAME_PAIRING,
+                NAME_ATVV,
+                NAME_ASR,
+                NAME_PRIVILEGE,
+                NAME_CONFIG,
+            ],
+        )
+
+    def test_address_and_asr_url_reach_their_checks(self) -> None:
+        seen: dict[str, object] = {}
+
+        def pairing(address):
+            seen["address"] = address
+            return _ok(NAME_PAIRING)
+
+        def health(url):
+            seen["url"] = url
+            return _ok(NAME_ASR)
+
+        run_doctor_checks(
+            {"address": "E8:55:40:F7:A2:7B", "voice": {"asr_url": "http://x/asr"}},
+            radio_check=lambda: _ok(NAME_BLUETOOTH),
+            pairing_check=pairing,
+            atvv_check=lambda address: _ok(NAME_ATVV),
+            health_check=health,
+            privilege_check=lambda: _ok(NAME_PRIVILEGE),
+            config_check=lambda: _ok(NAME_CONFIG),
+        )
+
+        self.assertEqual(seen["address"], "E8:55:40:F7:A2:7B")
+        self.assertEqual(seen["url"], "http://x/asr")
+
+
+class DoctorResilienceTests(unittest.TestCase):
+    def test_a_raising_check_becomes_a_failure_and_the_rest_still_run(self) -> None:
+        def boom():
+            raise RuntimeError("radio exploded")
+
+        results = run_doctor_checks(
+            {},
+            radio_check=boom,
+            pairing_check=lambda address: _ok(NAME_PAIRING),
+            atvv_check=lambda address: _ok(NAME_ATVV),
+            health_check=lambda url: _ok(NAME_ASR),
+            privilege_check=lambda: _ok(NAME_PRIVILEGE),
+            config_check=lambda: _ok(NAME_CONFIG),
+        )
+
+        self.assertEqual(len(results), 6)
+        self.assertEqual(results[0].status, STATUS_FAIL)
+        self.assertIn("radio exploded", results[0].detail)
+        self.assertTrue(all(item.status == STATUS_OK for item in results[1:]))
+
+    def test_exit_code_fails_when_one_check_fails(self) -> None:
+        results = [
+            CheckResult(name="a", status=STATUS_OK, detail=""),
+            CheckResult(name="b", status=STATUS_FAIL, detail=""),
+        ]
+        self.assertEqual(exit_code_for(results), 1)
+
+    def test_exit_code_is_zero_for_warnings(self) -> None:
+        results = [
+            CheckResult(name="a", status=STATUS_OK, detail=""),
+            CheckResult(name="b", status=STATUS_WARN, detail=""),
+        ]
+        self.assertEqual(exit_code_for(results), 0)
+
+    def test_results_serialize_to_json(self) -> None:
+        payload = json.loads(
+            results_to_json(
+                [CheckResult(name="a", status=STATUS_OK, detail="ok", hint="")]
+            )
+        )
+        self.assertEqual(payload[0]["name"], "a")
+        self.assertEqual(payload[0]["status"], "ok")
+
+
+class ConfigValidityTests(unittest.TestCase):
+    def test_complete_config_passes(self) -> None:
+        result = check_config_validity(
+            {
+                "address": "E8:55:40:F7:A2:7B",
+                "voice": {
+                    "text_mode": True,
+                    "asr_url": "http://127.0.0.1:9000/asr",
+                    "asr_language": "ja",
+                    "min_hold_ms": 1000,
+                },
+            }
+        )
+        self.assertEqual(result.status, STATUS_OK)
+
+    def test_missing_address_is_a_failure(self) -> None:
+        result = check_config_validity({"voice": {"text_mode": True}})
+        self.assertEqual(result.status, STATUS_FAIL)
+
+    def test_missing_voice_section_is_a_warning(self) -> None:
+        result = check_config_validity({"address": "E8:55:40:F7:A2:7B"})
+        self.assertEqual(result.status, STATUS_WARN)
+
+    def test_text_mode_off_without_cable_hint_is_reported(self) -> None:
+        result = check_config_validity(
+            {
+                "address": "E8:55:40:F7:A2:7B",
+                "voice": {"text_mode": False, "asr_url": "http://127.0.0.1:9000/asr"},
+            }
+        )
+        self.assertEqual(result.status, STATUS_OK)
+        self.assertIn("text_mode", result.detail)
+
+
+if __name__ == "__main__":
+    unittest.main()
