@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
+import { RemoteMap } from "../components/RemoteMap";
 import { useAppEvents } from "../components/useAppEvents";
 
 export interface KeyEvent {
@@ -11,19 +12,43 @@ export interface KeyEvent {
 }
 
 /**
- * The key monitor.  It shows what the remote actually sent, so a broken
- * mapping can be told apart from a remote that does not talk to the
- * computer at all.
+ * The key monitor.  It shows what the remote actually sent, with the pressed
+ * key lit up on the drawing, so a broken mapping can be told apart from a
+ * remote that does not talk to the computer at all.
  */
 export function KeyMonitor() {
   const { t } = useI18n();
   const [keys, setKeys] = useState<KeyEvent[]>([]);
+  const [pressed, setPressed] = useState("");
+  const [bindings, setBindings] = useState<Record<string, unknown[]>>({});
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const state = await api.state();
+        if (alive) {
+          setBindings((state.bindings?.button_bindings ?? {}) as Record<
+            string,
+            unknown[]
+          >);
+        }
+      } catch {
+        if (alive) setBindings({});
+      }
+    };
+    void load();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // The stream pushes every key as it arrives, so the list is live.
   useAppEvents(
     (event) => {
       const name = event.name;
       if (!name) return;
+      setPressed(name);
       setKeys((current) =>
         [
           {
@@ -39,46 +64,61 @@ export function KeyMonitor() {
   );
 
   useEffect(() => {
-    let alive = true;
-    const poll = async () => {
-      try {
-        const info = await api.lastKeys();
-        if (alive) setKeys(info.keys);
-      } catch {
-        if (alive) setKeys([]);
-      }
-    };
-    void poll();
-    const timer = window.setInterval(poll, 700);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, []);
+    if (!pressed) return;
+    const timer = window.setTimeout(() => setPressed(""), 900);
+    return () => window.clearTimeout(timer);
+  }, [pressed]);
 
   return (
-    <Card
-      title={t("monitor.title")}
-      hint={t("monitor.hint")}
-      aside={
-        <Pill tone={keys.length > 0 ? "ok" : "idle"}>
-          {keys.length > 0 ? t("monitor.received") : t("monitor.waiting")}
-        </Pill>
-      }
-    >
-      {keys.length > 0 ? (
-        <div className="monitor">
-          {keys.map((key, index) => (
-            <div className="monitor__row" key={`${key.at}-${key.usage}-${index}`}>
-              <span className="monitor__name">{key.name}</span>
-              <span className="monitor__usage mono">{key.usage}</span>
-              <span className="monitor__at mono">{key.at}</span>
-            </div>
-          ))}
+    <div className="grid grid--two">
+      <Card
+        title={t("monitor.title")}
+        hint={t("monitor.hint")}
+        aside={
+          <Pill tone={keys.length > 0 ? "ok" : "idle"}>
+            {keys.length > 0 ? t("monitor.received") : t("monitor.waiting")}
+          </Pill>
+        }
+      >
+        <div className="remote">
+          <RemoteMap
+            selected={pressed}
+            bindings={bindings as never}
+            onSelect={(button) => setPressed(button)}
+          />
         </div>
-      ) : (
-        <p className="muted">{t("monitor.empty")}</p>
-      )}
-    </Card>
+        {pressed ? (
+          <div className="mapping__path" style={{ marginTop: 14 }}>
+            {pressed}
+            {keys[0]?.usage ? ` · ${keys[0].usage}` : ""}
+          </div>
+        ) : (
+          <p className="muted" style={{ marginTop: 14 }}>
+            {t("monitor.empty")}
+          </p>
+        )}
+      </Card>
+
+      <Card title={t("monitor.history")}>
+        {keys.length > 0 ? (
+          <div className="monitor">
+            {keys.map((key, index) => (
+              <div
+                className={`monitor__row${
+                  index === 0 ? " monitor__row--latest" : ""
+                }`}
+                key={`${key.at}-${key.usage}-${index}`}
+              >
+                <span className="monitor__name">{key.name}</span>
+                <span className="monitor__usage mono">{key.usage}</span>
+                <span className="monitor__at mono">{key.at}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="muted">{t("monitor.empty")}</p>
+        )}
+      </Card>
+    </div>
   );
 }

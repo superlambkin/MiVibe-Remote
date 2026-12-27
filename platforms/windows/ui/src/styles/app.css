@@ -1103,3 +1103,12 @@
   font-size: 11.5px;
   color: var(--text-faint);
 }
+
+/* the row of the key that just arrived */
+.monitor__row--latest {
+  background: var(--amber-soft);
+}
+
+.monitor__row--latest .monitor__name {
+  color: var(--amber);
+}
