@@ -4,6 +4,7 @@ rem  MiVibe Remote (POC_027A) - command launcher
 rem
 rem  Usage:
 rem    mivibe.bat                -> start the app (tray)
+rem    mivibe.bat ui             -> start the React window (tray + webview)
 rem    mivibe.bat admin          -> start the app elevated (recommended)
 rem    mivibe.bat minimized      -> start the app minimized to tray
 rem    mivibe.bat reset          -> stop every stale MiVibe Remote process
@@ -29,6 +30,7 @@ if not exist "%PY%" goto NOENV
 
 if "%~1"=="" goto APP
 if /i "%~1"=="app" goto APP
+if /i "%~1"=="ui" goto UI
 if /i "%~1"=="admin" goto ADMIN
 if /i "%~1"=="reset" goto RESET
 if /i "%~1"=="minimized" goto MIN
@@ -42,6 +44,11 @@ if /i "%~1"=="test" goto TEST
 if /i "%~1"=="asr" goto ASR
 if /i "%~1"=="logs" goto LOGS
 goto USAGE
+
+:UI
+cd /d "%~dp0source"
+"%PY%" -m standalone.web_main
+goto DONE
 
 :ADMIN
 rem The HID tap injects into WUDFHost, so an elevated run avoids the
@@ -126,6 +133,7 @@ goto DONE
 echo [!] unknown command: %~1
 echo.
 echo     mivibe              start the app
+echo     mivibe ui           start the React window (tray + webview)
 echo     mivibe admin        start the app elevated (recommended)
 echo     mivibe reset        stop every stale MiVibe Remote process
 echo     mivibe minimized    start the app in the tray

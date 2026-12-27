@@ -10,6 +10,19 @@ import { AboutSection } from "./sections/AboutSection";
 
 type SectionId = "buttons" | "settings" | "doctor" | "status" | "about";
 
+const SECTION_IDS: SectionId[] = [
+  "buttons",
+  "settings",
+  "doctor",
+  "status",
+  "about",
+];
+
+function sectionFromHash(): SectionId {
+  const raw = window.location.hash.replace("#", "").trim();
+  return (SECTION_IDS as string[]).includes(raw) ? (raw as SectionId) : "buttons";
+}
+
 const SECTION_GLYPHS: Record<SectionId, string> = {
   buttons: "01",
   settings: "02",
@@ -25,10 +38,17 @@ interface ToastState {
 
 function Shell() {
   const { t, language, setLanguage } = useI18n();
-  const [section, setSection] = useState<SectionId>("buttons");
+  const [section, setSection] = useState<SectionId>(sectionFromHash);
   const [state, setState] = useState<AppState | null>(null);
   const [bindings, setBindings] = useState<KeyBindings>({});
   const [toast, setToast] = useState<ToastState | null>(null);
+
+  // the tray asks for a section through the address hash
+  useEffect(() => {
+    const sync = () => setSection(sectionFromHash());
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
 
   const notify = useCallback((message: string, tone: "ok" | "error") => {
     setToast({ message, tone });
@@ -104,7 +124,10 @@ function Shell() {
               className={`rail__item${
                 section === item.id ? " rail__item--active" : ""
               }`}
-              onClick={() => setSection(item.id)}
+              onClick={() => {
+                setSection(item.id);
+                window.location.hash = item.id;
+              }}
             >
               <span className="rail__glyph">{SECTION_GLYPHS[item.id]}</span>
               <span>{item.label}</span>

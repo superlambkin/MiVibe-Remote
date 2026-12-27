@@ -1,0 +1,259 @@
+"""Run MiVibe Remote with the React window (POC_027A).
+
+The tray stays on pystray, the bridge and the voice path stay in Python and
+the window is the React front end served by the local API.  The web view
+owns the main thread, the tray runs beside it.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import socket
+import sys
+import threading
+import time
+import webview
+
+from .mivibe_doctor import render_report, run_doctor_checks
+from .web_api import ApiContext
+from .web_server import UiServer, find_free_port
+
+from bridges.xiaomi.xiaomi_config import APPDATA, CONFIG_PATH, KEYS_CONFIG_PATH, load_config
+from bridges.xiaomi.action_runner import run_action
+
+LOG_DIR = APPDATA / "logs"
+CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
+APP_VERSION = "0.1.21"
+
+
+def _log(message: str) -> None:
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    with (LOG_DIR / "host.log").open("a", encoding="utf-8") as stream:
+        stream.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n")
+
+
+class Workers:
+    """Start and supervise the audio router and the ATVV bridge."""
+
+    def __init__(self) -> None:
+        self.audio = None
+        self.bridge = None
+        self._lock = threading.RLock()
+
+    @staticmethod
+    def _spawn(role: str, arguments: list[str], log_path: Path):
+        from runtime_launcher import role_command
+
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        stream = log_path.open("a", encoding="utf-8")
+        environment = os.environ.copy()
+        environment["PYTHONUTF8"] = "1"
+        environment["PYTHONIOENCODING"] = "utf-8"
+        return __import__("subprocess").Popen(
+            role_command(role, arguments, unbuffered=True),
+            cwd=str(Path(sys.executable).resolve().parent),
+            stdout=stream,
+            stderr=__import__("subprocess").STDOUT,
+            env=environment,
+            creationflags=0x08000000 if os.name == "nt" else 0,
+        )
+
+    @staticmethod
+    def _stop(process) -> None:
+        if process is None or process.poll() is not None:
+            return
+        process.terminate()
+        try:
+            process.wait(timeout=3.0)
+        except Exception:
+            process.kill()
+
+    def start(self) -> None:
+        with self._lock:
+            self.stop()
+            self.audio = self._spawn(
+                "audio", ["--parent-pid", str(os.getpid())], LOG_DIR / "audio.log"
+            )
+            self.bridge = self._spawn(
+                "xiaomi-worker",
+                ["--config", str(CONFIG_PATH)],
+                LOG_DIR / "bridge.log",
+            )
+            _log(f"workers started audio={self.audio.pid} bridge={self.bridge.pid}")
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stop(self.bridge)
+            self._stop(self.audio)
+            self.bridge = None
+            self.audio = None
+
+    def restart_bridge(self) -> int:
+        with self._lock:
+            self._stop(self.bridge)
+            self.bridge = self._spawn(
+                "xiaomi-worker",
+                ["--config", str(CONFIG_PATH)],
+                LOG_DIR / "bridge.log",
+            )
+            pid = int(self.bridge.pid)
+            time.sleep(0.15)
+            _log(f"bridge restarted pid={pid}")
+            return pid
+
+    def status(self) -> dict:
+        with self._lock:
+            return {
+                "bridge_alive": self.bridge is not None and self.bridge.poll() is None,
+                "audio_alive": self.audio is not None and self.audio.poll() is None,
+                "bridge_code": self.bridge.poll() if self.bridge else None,
+                "audio_code": self.audio.poll() if self.audio else None,
+            }
+
+
+class WebApp:
+    """The tray application with the React window."""
+
+    def __init__(self) -> None:
+        self.workers = Workers()
+        self.window = None
+        self.server: UiServer | None = None
+
+    # -- api -----------------------------------------------------------
+    def _context(self) -> ApiContext:
+        return ApiContext(
+            config_path=CONFIG_PATH,
+            keys_path=KEYS_CONFIG_PATH,
+            log_dir=LOG_DIR,
+            worker_status=self.workers.status,
+            restart_bridge=self.workers.restart_bridge,
+            pick_file=self.pick_file,
+            run_action=self._run_action,
+        )
+
+    @staticmethod
+    def _run_action(actions) -> str:
+        return run_action(actions)
+
+    def pick_file(self) -> str | None:
+        if self.window is None:
+            return None
+        try:
+            chosen = self.window.create_file_dialog(
+                webview.OPEN_DIALOG,
+                allow_multiple=False,
+                file_types=("Executable (*.exe)", "All files (*.*)"),
+            )
+        except Exception as exc:  # noqa: BLE001 - the dialog may fail
+            _log(f"file dialog failed: {type(exc).__name__}: {exc}")
+            return None
+        if not chosen:
+            return None
+        return str(chosen[0])
+
+    # -- tray ----------------------------------------------------------
+    def _build_tray(self):
+        import pystray
+
+        def open_section(section: str):
+            self.open(section)
+
+        def restart_bridge(_icon, _item):
+            try:
+                self.workers.restart_bridge()
+            except Exception as exc:  # noqa: BLE001 - the tray never dies
+                _log(f"bridge restart failed: {exc}")
+
+        def show_doctor(_icon, _item):
+            try:
+                lines = render_report(run_doctor_checks())
+            except Exception:  # noqa: BLE001 - the tray never dies
+                lines = "doctor failed"
+            _log("doctor requested\n" + lines)
+
+        def quit_app(_icon, _item):
+            self.shutdown()
+
+        menu = pystray.Menu(
+            pystray.MenuItem(
+                "按键与语音设置", lambda: open_section("buttons"), default=True
+            ),
+            pystray.MenuItem("环境检查", lambda: open_section("doctor")),
+            pystray.MenuItem("状态", lambda: open_section("status")),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("重启桥接", restart_bridge),
+            pystray.MenuItem("退出", quit_app),
+        )
+        icon = pystray.Icon("mivibe", icon=self._icon_image(), title="MiVibe Remote", menu=menu)
+        return icon
+
+    @staticmethod
+    def _icon_image():
+        from PIL import Image, ImageDraw
+
+        image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        draw.rounded_rectangle((6, 6, 58, 58), radius=18, fill=(240, 163, 94, 255))
+        draw.ellipse((22, 22, 42, 42), fill=(26, 18, 6, 255))
+        return image
+
+    def _run_tray(self) -> None:
+        icon = self._build_tray()
+        threading.Thread(target=icon.run, name="mivibe-tray", daemon=True).start()
+
+    # -- window --------------------------------------------------------
+    def open(self, section: str) -> None:
+        if self.window is None:
+            return
+        try:
+            self.window.load_url(f"{self.server.url}#{section}")
+            self.window.show()
+        except Exception as exc:  # noqa: BLE001 - never break the tray
+            _log(f"window open failed: {type(exc).__name__}: {exc}")
+
+    def shutdown(self) -> None:
+        try:
+            self.workers.stop()
+        finally:
+            if self.server is not None:
+                self.server.stop()
+            if self.window is not None:
+                try:
+                    self.window.destroy()
+                except Exception:
+                    pass
+            os._exit(0)
+
+    def run(self) -> None:
+        load_config(CONFIG_PATH)
+        self.workers.start()
+
+        port = find_free_port()
+        self.server = UiServer(self._context(), port=port).start()
+        _log(f"ui server on {self.server.url}")
+
+        self.window = webview.create_window(
+            "MiVibe Remote",
+            f"{self.server.url}#buttons",
+            width=1280,
+            height=860,
+            min_size=(940, 620),
+            background_color="#070910",
+        )
+        self._run_tray()
+        webview.start(debug=False)
+
+
+def main(argv: list[str] | None = None) -> int:
+    app = WebApp()
+    try:
+        app.run()
+    except Exception as exc:  # noqa: BLE001 - report to the log
+        _log(f"fatal error: {type(exc).__name__}: {exc}")
+        raise
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
