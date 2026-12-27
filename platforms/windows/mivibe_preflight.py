@@ -63,6 +63,21 @@ def check_rc003() -> bool:
     return report("RC003 HID host", True, f"WUDFHost pid={pid}")
 
 
+def text_mode_enabled() -> bool:
+    """Whether the ASR text injection path is enabled in the live config."""
+
+    config_path = (
+        Path(os.environ.get("APPDATA", str(Path.home())))
+        / "MiVibeRemote"
+        / "xiaomi.json"
+    )
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return False
+    return bool((config.get("voice") or {}).get("text_mode"))
+
+
 def check_config() -> bool:
     appdata = Path(os.environ.get("APPDATA", str(Path.home()))) / "MiVibeRemote"
     config_path = appdata / "xiaomi.json"
@@ -90,6 +105,7 @@ def check_config() -> bool:
     else:
         report("key bindings file", False, f"missing: {keys_path}")
     report("key bindings file", bindings > 0, f"{bindings} bindings")
+    return text_mode and bindings > 0
 
 
 def check_asr() -> bool:
@@ -120,6 +136,15 @@ def check_cable() -> bool:
     has_cable = any("CABLE" in name.upper() for name in names)
     if has_cable:
         return report("VB-CABLE", True, "virtual microphone available")
+    if text_mode_enabled():
+        # The ASR text injection path needs no virtual microphone, so the
+        # missing driver is a warning rather than a blocker.
+        report(
+            "VB-CABLE",
+            True,
+            "not installed - the ASR text injection path is the one in use",
+        )
+        return True
     return report(
         "VB-CABLE",
         False,
