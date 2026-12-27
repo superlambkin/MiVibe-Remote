@@ -870,12 +870,12 @@ def load_keys_config(path: Path = KEYS_CONFIG_PATH) -> dict:
             continue
         preset_id = str(preset).strip()
         name = str(details.get("name", "")).strip()
-        if (
-            not preset_id
-            or not name
-            or not isinstance(profiles.get(preset_id), dict)
-        ):
+        if not preset_id or not name:
             continue
+        if not isinstance(profiles.get(preset_id), dict):
+            # An older schema rebuilt the profiles and lost the custom ones.
+            # The profile itself is kept, so it never disappears silently.
+            profiles[preset_id] = copy.deepcopy(bindings)
         try:
             voice_hotkey = "+".join(
                 hotkey_tokens(details.get("voice_hotkey", ""))

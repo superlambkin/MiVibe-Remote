@@ -422,6 +422,10 @@ def _create_preset(context: ApiContext, name: str) -> dict:
     profiles = keys.setdefault("preset_bindings", {})
     if isinstance(profiles, dict):
         profiles[preset_id] = copy.deepcopy(keys.get("button_bindings") or {})
+    # An old schema would make the next load drop the custom profiles again.
+    from bridges.xiaomi.xiaomi_config import MAPPING_SCHEMA_VERSION
+
+    keys["mapping_schema_version"] = MAPPING_SCHEMA_VERSION
     _write_json(context.keys_path, keys)
     return {"id": preset_id, "name": clean, "presets": _custom_preset_payload(keys)}
 
@@ -505,8 +509,6 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": {"keys": keys}}
         elif path == "/api/foreground" and method == "GET":
             payload = {"ok": True, "data": _follow_foreground(context)}
-        elif path == "/api/presets" and method == "GET":
-            payload = {"ok": True, "data": {"presets": _preset_list(context), "active": _read_json(context.config_path).get("active_preset")}}
         elif path == "/api/preset/create" and method == "POST":
             body = _read_body(request)
             payload = {"ok": True, "data": _create_preset(context, str(body.get("name") or ""))}

@@ -78,6 +78,20 @@ export function ProfilePanel({
       await api.deletePreset(preset.id);
     });
 
+  const create = () =>
+    run(async () => {
+      const name = window.prompt(t("preset.newName"), t("preset.newName"));
+      if (!name) return;
+      await api.createPreset(name);
+    });
+
+  const rename = (preset: CustomPreset) =>
+    run(async () => {
+      const name = window.prompt(t("preset.rename"), preset.name);
+      if (!name) return;
+      await api.renamePreset(preset.id, name);
+    });
+
   const nameOf = (id: string) =>
     custom.find((item) => item.id === id)?.name ?? id;
 
@@ -101,6 +115,9 @@ export function ProfilePanel({
             {nameOf(preset)}
           </button>
         ))}
+        <button className="btn btn--small" onClick={create} disabled={busy}>
+          {t("preset.create")}
+        </button>
         <button className="btn btn--small" onClick={() => void load()} disabled={busy}>
           {t("common.retry")}
         </button>
@@ -149,6 +166,14 @@ export function ProfilePanel({
                 disabled={busy}
               >
                 {preset.name}
+              </button>
+              <button
+                className="preset__tool"
+                onClick={() => rename(preset)}
+                disabled={busy}
+                title={t("preset.rename")}
+              >
+                ✎
               </button>
               <button
                 className="preset__tool"

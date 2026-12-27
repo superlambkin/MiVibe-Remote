@@ -95,6 +95,8 @@ def main() -> int:
     process_map["Obsidian.exe"] = PROFILE
 
     config["active_preset"] = PROFILE
+    # The schema decides whether the custom profiles survive the next load.
+    keys["mapping_schema_version"] = 3
     keys["button_bindings"] = copy.deepcopy(BUTTON_BINDINGS)
 
     config_path.write_text(
