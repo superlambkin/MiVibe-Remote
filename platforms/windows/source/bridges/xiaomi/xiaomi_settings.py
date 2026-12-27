@@ -28,6 +28,7 @@ from .xiaomi_config import (
     WORKBUDDY_VOICE_TRIGGER_MODE,
     WECHAT_VOICE_TRIGGER_MODE,
     apply_remote_identity,
+    apply_voice_text_settings,
     codex_button_bindings,
     custom_preset_definitions,
     hotkey_injection_method,
@@ -743,6 +744,26 @@ class XiaomiSettingsWindow:
         )
         self.gain_db = tk.StringVar(value=str(self.config.get("gain_db", 10.0)))
 
+        voice_config = self.config.get("voice") or {}
+        self.voice_text_mode = tk.BooleanVar(
+            value=bool(voice_config.get("text_mode", False))
+        )
+        self.voice_asr_url = tk.StringVar(
+            value=str(voice_config.get("asr_url", "http://127.0.0.1:9000/asr"))
+        )
+        self.voice_asr_language = tk.StringVar(
+            value=str(voice_config.get("asr_language", "ja"))
+        )
+        self.voice_asr_timeout = tk.StringVar(
+            value=str(voice_config.get("asr_timeout", 30.0))
+        )
+        self.voice_min_hold_ms = tk.StringVar(
+            value=str(voice_config.get("min_hold_ms", 1000))
+        )
+        self.voice_release_debounce_ms = tk.StringVar(
+            value=str(voice_config.get("release_debounce_ms", 250))
+        )
+
         self.capture = KeyboardShortcutCapture(
             self.root, self._capture_complete, self._capture_failed
         )
@@ -1267,6 +1288,74 @@ class XiaomiSettingsWindow:
             font=("Microsoft YaHei UI", 8),
         ).pack(side="left", padx=(20, 6))
         ttk.Entry(voice_row, textvariable=self.gain_db, width=7).pack(side="left")
+
+        text_row = tk.Frame(
+            right_card,
+            bg=SOFT_GRAY,
+            highlightbackground="#e7ecf3",
+            highlightthickness=1,
+            padx=14,
+            pady=12,
+        )
+        text_row.pack(fill="x", pady=(10, 0))
+        ttk.Checkbutton(
+            text_row,
+            text="语音转文字注入（无需安装 VB-CABLE）",
+            variable=self.voice_text_mode,
+            style="Voice.TCheckbutton",
+        ).pack(side="left")
+        tk.Label(
+            text_row,
+            text="ASR",
+            bg=SOFT_GRAY,
+            fg=MUTED,
+            font=("Microsoft YaHei UI", 8),
+        ).pack(side="left", padx=(20, 6))
+        ttk.Entry(text_row, textvariable=self.voice_asr_url, width=26).pack(side="left")
+        tk.Label(
+            text_row,
+            text="语言",
+            bg=SOFT_GRAY,
+            fg=MUTED,
+            font=("Microsoft YaHei UI", 8),
+        ).pack(side="left", padx=(16, 6))
+        ttk.Entry(text_row, textvariable=self.voice_asr_language, width=6).pack(side="left")
+
+        timing_row = tk.Frame(
+            right_card,
+            bg=SOFT_GRAY,
+            highlightbackground="#e7ecf3",
+            highlightthickness=1,
+            padx=14,
+            pady=12,
+        )
+        timing_row.pack(fill="x", pady=(10, 0))
+        tk.Label(
+            timing_row,
+            text="超时秒",
+            bg=SOFT_GRAY,
+            fg=MUTED,
+            font=("Microsoft YaHei UI", 8),
+        ).pack(side="left")
+        ttk.Entry(timing_row, textvariable=self.voice_asr_timeout, width=6).pack(side="left")
+        tk.Label(
+            timing_row,
+            text="最短保持 ms",
+            bg=SOFT_GRAY,
+            fg=MUTED,
+            font=("Microsoft YaHei UI", 8),
+        ).pack(side="left", padx=(16, 6))
+        ttk.Entry(timing_row, textvariable=self.voice_min_hold_ms, width=7).pack(side="left")
+        tk.Label(
+            timing_row,
+            text="释放防抖 ms",
+            bg=SOFT_GRAY,
+            fg=MUTED,
+            font=("Microsoft YaHei UI", 8),
+        ).pack(side="left", padx=(16, 6))
+        ttk.Entry(
+            timing_row, textvariable=self.voice_release_debounce_ms, width=7
+        ).pack(side="left")
 
         footer = tk.Frame(
             outer,
@@ -2205,6 +2294,18 @@ class XiaomiSettingsWindow:
             self.config["voice_hotkey"] = "+".join(mic_keys)
             self.config["active_preset"] = self.working_preset
             self.config["raw_mapping_enabled"] = True
+
+            apply_voice_text_settings(
+                self.config,
+                {
+                    "text_mode": self.voice_text_mode.get(),
+                    "asr_url": self.voice_asr_url.get(),
+                    "asr_language": self.voice_asr_language.get(),
+                    "asr_timeout": self.voice_asr_timeout.get(),
+                    "min_hold_ms": self.voice_min_hold_ms.get(),
+                    "release_debounce_ms": self.voice_release_debounce_ms.get(),
+                },
+            )
 
             self.keys_config["mapping_schema_version"] = MAPPING_SCHEMA_VERSION
             self._remember_working_preset()

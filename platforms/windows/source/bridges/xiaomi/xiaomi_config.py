@@ -532,6 +532,68 @@ def voice_settings(config: dict) -> dict:
     return settings
 
 
+def apply_voice_text_settings(config: dict, values: dict) -> dict:
+    """Write the text injection settings coming from the settings UI.
+
+    The UI collects the values as strings, so this helper normalises them
+    and rejects anything that would break the ASR call at runtime.  Values
+    that are not present keep the stored setting.
+
+    Raises:
+        ValueError: when a value cannot be used.
+    """
+
+    voice = dict(config.get("voice") or {})
+    defaults = VOICE_CONFIG_DEFAULTS
+
+    def _pick(key: str):
+        if key in values and values[key] is not None:
+            return values[key]
+        return voice.get(key, defaults[key])
+
+    asr_url = str(_pick("asr_url")).strip()
+    if not asr_url.startswith("http://") and not asr_url.startswith("https://"):
+        raise ValueError("ASR 地址必须以 http:// 或 https:// 开头")
+
+    asr_language = str(_pick("asr_language")).strip()
+    if not asr_language:
+        raise ValueError("识别语言不能为空")
+
+    try:
+        asr_timeout = float(_pick("asr_timeout"))
+    except (TypeError, ValueError):
+        raise ValueError("ASR 超时必须是数字") from None
+    if asr_timeout <= 0:
+        raise ValueError("ASR 超时必须大于 0")
+
+    try:
+        min_hold_ms = int(_pick("min_hold_ms"))
+    except (TypeError, ValueError):
+        raise ValueError("最短保持必须是整数毫秒") from None
+    if min_hold_ms < 0:
+        raise ValueError("最短保持不能为负数")
+
+    try:
+        release_debounce_ms = int(_pick("release_debounce_ms"))
+    except (TypeError, ValueError):
+        raise ValueError("释放防抖必须是整数毫秒") from None
+    if release_debounce_ms < 0:
+        raise ValueError("释放防抖不能为负数")
+
+    voice.update(
+        {
+            "text_mode": bool(_pick("text_mode")),
+            "asr_url": asr_url,
+            "asr_language": asr_language,
+            "asr_timeout": asr_timeout,
+            "min_hold_ms": min_hold_ms,
+            "release_debounce_ms": release_debounce_ms,
+        }
+    )
+    config["voice"] = voice
+    return config
+
+
 def default_config() -> dict:
     return {
         "version": APP_VERSION,
