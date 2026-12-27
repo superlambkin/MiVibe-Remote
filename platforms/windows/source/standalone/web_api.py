@@ -1,0 +1,270 @@
+"""Local HTTP API for the React settings window (POC_027A).
+
+The Python process keeps ownership of the configuration, the bridge and the
+voice path.  The React front end only talks to this API, so the same
+behaviour is available whether the window is opened from the tray or from
+a browser.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import json
+from pathlib import Path
+import traceback
+from typing import Any, Callable, Mapping
+
+from . import autostart as autostart_module
+from .mivibe_doctor import (
+    STATUS_FAIL,
+    STATUS_OK,
+    STATUS_WARN,
+    exit_code_for,
+    render_check_line,
+    run_doctor_checks,
+)
+
+
+JSON_HEADERS = "application/json; charset=utf-8"
+
+
+class ApiError(Exception):
+    """Raised when a request cannot be served."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+@dataclass
+class ApiContext:
+    """Everything the API needs to answer a request."""
+
+    config_path: Path
+    keys_path: Path
+    log_dir: Path
+    worker_status: Callable[[], Mapping[str, Any]] = lambda: {}
+    restart_bridge: Callable[[], int] | None = None
+    pick_file: Callable[[], str | None] | None = None
+    run_action: Callable[[Any], str] | None = None
+    autostart_value_name: str = autostart_module.DEFAULT_VALUE_NAME
+    autostart_command: Callable[[], str] = autostart_module.pythonw_autostart_command
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return {}
+
+
+def _write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+def _read_body(request) -> dict:
+    try:
+        length = int(request.headers.get("Content-Length", "0"))
+    except (TypeError, ValueError):
+        length = 0
+    raw = request.rfile.read(length) if length > 0 else b""
+    if not raw:
+        raise ApiError(400, "リクエストボディがありません")
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ApiError(400, f"JSON を解釈できません: {exc}") from None
+    if not isinstance(payload, dict):
+        raise ApiError(400, "リクエストボディはオブジェクトである必要があります")
+    return payload
+
+
+def build_state(context: ApiContext) -> dict:
+    """Collect everything the front end needs for one render."""
+
+    config = _read_json(context.config_path)
+    keys = _read_json(context.keys_path)
+    command = context.autostart_command()
+    return {
+        "config": config,
+        "bindings": keys,
+        "status": dict(context.worker_status()),
+        "autostart": {
+            "enabled": autostart_module.autostart_enabled(
+                autostart_module.read_run_values(context.autostart_value_name),
+                context.autostart_value_name,
+                command or None,
+            ),
+            "command": command,
+        },
+        "logs": _log_tail(context.log_dir),
+    }
+
+
+def _log_tail(log_dir: Path, lines: int = 80) -> list[dict]:
+    entries: list[dict] = []
+    if not log_dir.is_dir():
+        return entries
+    for path in sorted(log_dir.glob("*.log")):
+        try:
+            content = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        entries.append({"name": path.name, "lines": content[-lines:]})
+    return entries
+
+
+def _doctor_payload() -> dict:
+    results = run_doctor_checks()
+    return {
+        "items": [
+            {
+                "name": item.name,
+                "status": item.status,
+                "detail": item.detail,
+                "hint": item.hint,
+                "line": render_check_line(item),
+            }
+            for item in results
+        ],
+        "ok": sum(1 for item in results if item.status == STATUS_OK),
+        "warn": sum(1 for item in results if item.status == STATUS_WARN),
+        "fail": sum(1 for item in results if item.status == STATUS_FAIL),
+        "exit_code": exit_code_for(results),
+    }
+
+
+def _save_config(context: ApiContext, payload: dict) -> dict:
+    config = payload.get("config")
+    if not isinstance(config, dict):
+        raise ApiError(400, "config オブジェクトがありません")
+
+    from bridges.xiaomi.xiaomi_config import apply_voice_text_settings
+
+    current = _read_json(context.config_path)
+    merged = dict(current)
+    merged.update(config)
+    if "voice" in config:
+        try:
+            apply_voice_text_settings(merged, merged.get("voice") or {})
+        except ValueError as exc:
+            raise ApiError(400, str(exc)) from None
+    _write_json(context.config_path, merged)
+    return {"config": merged}
+
+
+def _save_bindings(context: ApiContext, payload: dict) -> dict:
+    bindings = payload.get("bindings")
+    if not isinstance(bindings, dict):
+        raise ApiError(400, "bindings オブジェクトがありません")
+    current = _read_json(context.keys_path)
+    current.update(bindings)
+    _write_json(context.keys_path, current)
+    return {"bindings": current}
+
+
+def _test_action(context: ApiContext, payload: dict) -> dict:
+    button = str(payload.get("button") or "").strip()
+    if not button:
+        raise ApiError(400, "button が指定されていません")
+    keys = _read_json(context.keys_path)
+    actions = (keys.get("button_bindings") or {}).get(button)
+    if not actions:
+        raise ApiError(400, f"{button} にマッピングがありません")
+    if context.run_action is None:
+        raise ApiError(503, "この操作は実行できません")
+    try:
+        summary = context.run_action(actions)
+    except ValueError as exc:
+        raise ApiError(400, str(exc)) from None
+    except OSError as exc:
+        raise ApiError(500, f"実行に失敗しました: {exc}") from None
+    return {"summary": summary}
+
+
+def _set_autostart(context: ApiContext, payload: dict) -> dict:
+    enabled = bool(payload.get("enabled"))
+    command = context.autostart_command()
+    try:
+        stored = autostart_module.set_autostart(
+            enabled,
+            _executable_of(command),
+            _arguments_of(command),
+            context.autostart_value_name,
+        )
+    except OSError as exc:
+        raise ApiError(500, f"自動起動の設定に失敗しました: {exc}") from None
+    return {"enabled": enabled, "command": stored}
+
+
+def _executable_of(command: str) -> str:
+    try:
+        path, _arguments = autostart_module.parse_run_value(command)
+    except ValueError:
+        return ""
+    return path
+
+
+def _arguments_of(command: str) -> list[str]:
+    try:
+        _path, arguments = autostart_module.parse_run_value(command)
+    except ValueError:
+        return []
+    return arguments
+
+
+def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
+    """Serve one API request and return the status code and payload."""
+
+    path = request.path.split("?", 1)[0]
+    method = request.command.upper()
+
+    try:
+        if path == "/api/state" and method == "GET":
+            payload = {"ok": True, "data": build_state(context)}
+        elif path == "/api/doctor" and method == "GET":
+            payload = {"ok": True, "data": _doctor_payload()}
+        elif path == "/api/autostart" and method == "GET":
+            payload = {"ok": True, "data": build_state(context)["autostart"]}
+        elif path == "/api/autostart" and method == "POST":
+            payload = {"ok": True, "data": _set_autostart(context, _read_body(request))}
+        elif path == "/api/config" and method == "POST":
+            payload = {"ok": True, "data": _save_config(context, _read_body(request))}
+        elif path == "/api/bindings" and method == "POST":
+            payload = {"ok": True, "data": _save_bindings(context, _read_body(request))}
+        elif path == "/api/action/test" and method == "POST":
+            payload = {"ok": True, "data": _test_action(context, _read_body(request))}
+        elif path == "/api/app/pick" and method == "POST":
+            if context.pick_file is None:
+                raise ApiError(503, "ファイル選択は利用できません")
+            chosen = context.pick_file()
+            payload = {"ok": True, "data": {"path": chosen or ""}}
+        elif path == "/api/bridge/restart" and method == "POST":
+            if context.restart_bridge is None:
+                raise ApiError(503, "ブリッジの再起動は利用できません")
+            try:
+                pid = context.restart_bridge()
+            except Exception as exc:  # noqa: BLE001 - reported to the client
+                raise ApiError(500, f"再起動に失敗しました: {exc}") from None
+            payload = {"ok": True, "data": {"pid": pid}}
+        elif path.startswith("/api/"):
+            raise ApiError(404, "未知の API です")
+        else:
+            raise ApiError(404, "未知のパスです")
+    except ApiError as exc:
+        return exc.status, json.dumps(
+            {"ok": False, "error": exc.message}, ensure_ascii=False
+        ).encode("utf-8")
+    except Exception as exc:  # noqa: BLE001 - the server never dies
+        traceback.print_exc()
+        return 500, json.dumps(
+            {"ok": False, "error": f"{type(exc).__name__}: {exc}"},
+            ensure_ascii=False,
+        ).encode("utf-8")
+
+    return 200, json.dumps(payload, ensure_ascii=False).encode("utf-8")

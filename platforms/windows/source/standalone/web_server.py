@@ -1,0 +1,142 @@
+"""Serve the React settings window from the Python process (POC_027A).
+
+The server binds to the loopback interface only and serves both the API
+and the built front end, so the window can be opened from the tray, from
+a browser or from the packaged application.
+"""
+
+from __future__ import annotations
+
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import socket
+import threading
+from typing import Callable
+
+from .web_api import ApiContext, handle_request
+
+
+DEFAULT_PORT = 47321
+STATIC_ROOT = Path(__file__).resolve().parents[2] / "ui" / "dist"
+
+
+def find_free_port(preferred: int = DEFAULT_PORT) -> int:
+    """Return the preferred port, or the next free one."""
+
+    for candidate in range(preferred, preferred + 20):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind(("127.0.0.1", candidate))
+            except OSError:
+                continue
+            return candidate
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+class _Handler(SimpleHTTPRequestHandler):
+    """Static files plus the JSON API."""
+
+    context: ApiContext
+    static_root: Path
+
+    def log_message(self, format: str, *args) -> None:  # noqa: A002 - stdlib name
+        pass
+
+    def _send(self, status: int, body: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except OSError:
+            pass
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib name
+        if self.path.split("?", 1)[0].startswith("/api/"):
+            status, body = handle_request(self, self.context)
+            self._send(status, body, "application/json; charset=utf-8")
+            return
+        self._serve_static()
+
+    def do_POST(self) -> None:  # noqa: N802 - stdlib name
+        status, body = handle_request(self, self.context)
+        self._send(status, body, "application/json; charset=utf-8")
+
+    def _serve_static(self) -> None:
+        root = self.static_root
+        if not root.is_dir():
+            self._send(
+                503,
+                b"<h1>UI not built</h1><p>Run npm run build in platforms/windows/ui</p>",
+                "text/html; charset=utf-8",
+            )
+            return
+        relative = self.path.split("?", 1)[0].lstrip("/") or "index.html"
+        target = (root / relative).resolve()
+        try:
+            target.relative_to(root.resolve())
+        except ValueError:
+            target = root / "index.html"
+        if target.is_dir():
+            target = target / "index.html"
+        if not target.is_file():
+            target = root / "index.html"
+        content_type = {
+            ".html": "text/html; charset=utf-8",
+            ".js": "text/javascript; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".json": "application/json; charset=utf-8",
+            ".svg": "image/svg+xml",
+            ".png": "image/png",
+            ".woff2": "font/woff2",
+        }.get(target.suffix, "application/octet-stream")
+        self._send(200, target.read_bytes(), content_type)
+
+
+class UiServer:
+    """Run the API and the front end on a background thread."""
+
+    def __init__(
+        self,
+        context: ApiContext,
+        port: int = DEFAULT_PORT,
+        static_root: Path | None = None,
+    ) -> None:
+        self.context = context
+        self.port = port
+        self.static_root = static_root or STATIC_ROOT
+        self._server: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/"
+
+    def start(self) -> "UiServer":
+        # The context and the static root differ per server instance, so the
+        # handler class is bound through a subclass instead of the class
+        # attributes of the shared base.
+        handler_class = type(
+            "_BoundUiHandler",
+            (_Handler,),
+            {"context": self.context, "static_root": self.static_root},
+        )
+        self._server = ThreadingHTTPServer(("127.0.0.1", self.port), handler_class)
+        self._thread = threading.Thread(
+            target=self._server.serve_forever, name="mivibe-ui", daemon=True
+        )
+        self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+            self._server = None
