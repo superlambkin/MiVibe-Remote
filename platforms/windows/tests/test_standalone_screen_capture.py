@@ -10,28 +10,8 @@ sys.path.insert(0, str(SOURCE))
 
 from standalone.screen_capture import (
     DEFAULT_TIMEOUT_S,
-    MouseClickWatcher,
     capture_click_position,
 )
-
-
-class _Watcher:
-    """A watcher that reports a click without a real mouse."""
-
-    def __init__(self, position):
-        self.position = position
-        self.started = False
-        self.stopped = False
-
-    def start(self) -> bool:
-        self.started = True
-        return True
-
-    def stop(self) -> None:
-        self.stopped = True
-
-    def wait(self, _timeout: float):
-        return self.position
 
 
 class CaptureClickPositionTests(unittest.TestCase):
@@ -39,45 +19,37 @@ class CaptureClickPositionTests(unittest.TestCase):
         self.assertEqual(DEFAULT_TIMEOUT_S, 10.0)
 
     def test_a_click_returns_the_position_of_the_pointer(self) -> None:
-        watcher = _Watcher((30, 40))
+        positions = iter([(10, 20), (30, 40), (30, 40)])
+        presses = iter([False, True])
 
-        result = capture_click_position(timeout=5.0, watcher=watcher)
+        result = capture_click_position(
+            timeout=5.0,
+            position=lambda: next(positions),
+            button_pressed=lambda: next(presses),
+            sleep=lambda _seconds: None,
+        )
 
         self.assertEqual(result, {"x": 30, "y": 40, "captured": True})
-        self.assertTrue(watcher.started)
-        self.assertTrue(watcher.stopped)
 
     def test_a_timeout_returns_the_last_position(self) -> None:
-        class _Silent:
-            def start(self) -> bool:
-                return False
-
-            def stop(self) -> None:
-                return None
-
-            def wait(self, _timeout: float):
-                return None
-
         result = capture_click_position(
             timeout=0.0,
             position=lambda: (7, 8),
             button_pressed=lambda: False,
             sleep=lambda _seconds: None,
-            watcher=_Silent(),
         )
 
         self.assertEqual(result, {"x": 7, "y": 8, "captured": False})
 
-    def test_a_hook_without_a_click_returns_the_last_position(self) -> None:
-        result = capture_click_position(
-            timeout=0.1,
-            position=lambda: (5, 6),
-            button_pressed=lambda: False,
-            sleep=lambda _seconds: None,
-            watcher=_Watcher(None),
-        )
+    def test_no_hook_is_installed(self) -> None:
+        # A low level mouse hook can take the application down, so the
+        # capture only reads the mouse state.
+        import standalone.screen_capture as module
 
-        self.assertEqual(result, {"x": 5, "y": 6, "captured": False})
+        source = Path(module.__file__).read_text(encoding="utf-8")
+
+        self.assertNotIn("SetWindowsHookEx", source)
+        self.assertNotIn("WH_MOUSE_LL", source)
 
 
 if __name__ == "__main__":
