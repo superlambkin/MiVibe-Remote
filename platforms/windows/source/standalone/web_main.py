@@ -15,9 +15,9 @@ import threading
 import time
 import webview
 
-from .mivibe_doctor import render_report, run_doctor_checks
-from .web_api import ApiContext, EventHub
-from .web_server import UiServer, find_free_port
+from standalone.mivibe_doctor import render_report, run_doctor_checks
+from standalone.web_api import ApiContext, EventHub
+from standalone.web_server import UiServer, find_free_port
 
 from bridges.xiaomi.xiaomi_config import APPDATA, CONFIG_PATH, KEYS_CONFIG_PATH, load_config
 from bridges.xiaomi.action_runner import run_action

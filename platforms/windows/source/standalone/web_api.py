@@ -17,9 +17,9 @@ from pathlib import Path
 import traceback
 from typing import Any, Callable, Mapping
 
-from . import autostart as autostart_module
-from .foreground import detect_foreground, profile_for_process
-from .mivibe_doctor import (
+from standalone import autostart as autostart_module
+from standalone.foreground import detect_foreground, profile_for_process
+from standalone.mivibe_doctor import (
     CHECK_KEYS,
     HINT_KEYS,
     STATUS_FAIL,

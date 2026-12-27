@@ -16,7 +16,7 @@ import sys
 import threading
 from typing import Callable
 
-from .web_api import ApiContext, _event_stream, handle_request
+from standalone.web_api import ApiContext, _event_stream, handle_request
 
 
 DEFAULT_PORT = 47321
