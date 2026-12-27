@@ -23,6 +23,7 @@ from bridges.xiaomi.xiaomi_config import APPDATA, CONFIG_PATH, KEYS_CONFIG_PATH,
 from bridges.xiaomi.action_runner import run_action
 from bridges.xiaomi.xiaomi_config import (
     apply_preset_configuration,
+    cycle_preset_configuration,
     load_config,
     available_preset_order,
     load_keys_config,
@@ -140,6 +141,17 @@ class WebApp:
         _log(f"preset activated {applied}")
         return applied
 
+    def _cycle_preset(self) -> str:
+        """Move to the next profile and store the bindings of the current one."""
+
+        config = load_config(CONFIG_PATH)
+        keys = load_keys_config(KEYS_CONFIG_PATH)
+        applied = cycle_preset_configuration(config, keys)
+        save_config(config, CONFIG_PATH)
+        save_keys_config(keys, KEYS_CONFIG_PATH)
+        _log(f"preset cycled to {applied}")
+        return applied
+
     def _context(self) -> ApiContext:
         return ApiContext(
             config_path=CONFIG_PATH,
@@ -150,6 +162,7 @@ class WebApp:
             pick_file=self.pick_file,
             run_action=self._run_action,
             apply_preset=self._apply_preset,
+            cycle_preset=self._cycle_preset,
             available_presets=lambda: list(
                 available_preset_order(load_keys_config(KEYS_CONFIG_PATH))
             ),

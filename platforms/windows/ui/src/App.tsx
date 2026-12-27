@@ -230,6 +230,7 @@ function Shell() {
                 notify={notify}
                 activePreset={String(state?.config?.active_preset ?? "")}
                 onPresetChanged={() => void loadState()}
+                voiceHotkey={String(state?.config?.voice_hotkey ?? "rightalt")}
               />
             ) : null}
             {section === "settings" ? (

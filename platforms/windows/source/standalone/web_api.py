@@ -52,6 +52,7 @@ class ApiContext:
     pick_file: Callable[[], str | None] | None = None
     run_action: Callable[[Any], str] | None = None
     apply_preset: Callable[[str], str] | None = None
+    cycle_preset: Callable[[], str] | None = None
     available_presets: Callable[[], list[str]] | None = None
     autostart_value_name: str = autostart_module.DEFAULT_VALUE_NAME
     autostart_command: Callable[[], str] = autostart_module.pythonw_autostart_command
@@ -185,6 +186,15 @@ def _test_action(context: ApiContext, payload: dict) -> dict:
     actions = (keys.get("button_bindings") or {}).get(button)
     if not actions:
         raise ApiError(400, f"{button} にマッピングがありません")
+    action = actions[0] if isinstance(actions, list) else actions
+    if isinstance(action, dict) and action.get("type") == "preset_cycle":
+        if context.cycle_preset is None:
+            raise ApiError(503, "プロファイルの切り替えは利用できません")
+        try:
+            preset = context.cycle_preset()
+        except Exception as exc:  # noqa: BLE001 - reported to the client
+            raise ApiError(500, f"切り替えに失敗しました: {exc}") from None
+        return {"summary": f"切换配置文件 -> {preset}"}
     if context.run_action is None:
         raise ApiError(503, "この操作は実行できません")
     try:

@@ -64,6 +64,7 @@ def _context(temporary: str, calls: list | None = None) -> ApiContext:
         worker_status=lambda: {"bridge_alive": True, "audio_alive": False},
         run_action=run_action,
         apply_preset=lambda preset: applied.append(preset) or preset,
+        cycle_preset=lambda: 'codex',
         available_presets=lambda: ["codex", "workbuddy", "wechat", "qianwen"],
         autostart_command=lambda: '"C:\\app\\pythonw.exe" "C:\\app\\main.py" --minimized',
     )
@@ -161,6 +162,23 @@ class RequestHandlingTests(unittest.TestCase):
         body = json.dumps({"button": "nope"}).encode("utf-8")
         status, payload = self._call("POST", "/api/action/test", body)
         self.assertEqual(status, 400)
+
+    def test_a_preset_cycle_action_switches_the_profile(self) -> None:
+        self.context.keys_path.write_text(
+            json.dumps(
+                {
+                    "button_bindings": {
+                        "tv": [{"type": "preset_cycle", "label": "循环切换预设"}]
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        body = json.dumps({"button": "tv"}).encode("utf-8")
+        status, payload = self._call("POST", "/api/action/test", body)
+
+        self.assertEqual(status, 200)
+        self.assertIn("codex", payload["data"]["summary"])
 
     def test_autostart_can_be_switched_off(self) -> None:
         body = json.dumps({"enabled": False}).encode("utf-8")

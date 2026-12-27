@@ -49,9 +49,9 @@ const SAMPLE_BINDINGS: KeyBindings = {
     back: [{ type: "hotkey", keys: ["backspace"], hold_ms: 20 }],
     volume_up: [{ type: "hotkey", keys: ["volume_up"] }],
     volume_down: [{ type: "hotkey", keys: ["volume_down"] }],
-    mic: [],
+    mic: [{ type: "hotkey", keys: ["rightalt"], label: "语音输入" }],
     home: [],
-    tv: [],
+    tv: [{ type: "preset_cycle", label: "循环切换预设" }],
   },
 };
 

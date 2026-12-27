@@ -11,9 +11,10 @@ interface ButtonsSectionProps {
   notify: (message: string, tone: "ok" | "error") => void;
   activePreset?: string;
   onPresetChanged?: () => void;
+  voiceHotkey?: string;
 }
 
-function describe(action: MappingAction | undefined): string {
+function describe(action: MappingAction | undefined, cycleLabel: string): string {
   if (!action) return "";
   switch (action.type) {
     case "hotkey":
@@ -28,6 +29,8 @@ function describe(action: MappingAction | undefined): string {
       return Number(action.delta ?? 0) > 0 ? "▲" : "▼";
     case "command":
       return action.label ?? String(action.args?.[0] ?? "");
+    case "preset_cycle":
+      return cycleLabel;
     default:
       return action.type;
   }
@@ -39,6 +42,7 @@ export function ButtonsSection({
   notify,
   activePreset = "",
   onPresetChanged,
+  voiceHotkey = "rightalt",
 }: ButtonsSectionProps) {
   const { t } = useI18n();
   const [selected, setSelected] = useState("power");
@@ -144,12 +148,12 @@ export function ButtonsSection({
         }
         aside={
           <Pill tone={current ? "ok" : "idle"}>
-            {current ? describe(current) : t("buttons.empty")}
+            {current ? describe(current, t("preset.cycleAction")) : t("buttons.empty")}
           </Pill>
         }
       >
         <div className="mapping__summary">
-          {current ? describe(current) : t("buttons.empty")}
+          {current ? describe(current, t("preset.cycleAction")) : t("buttons.empty")}
         </div>
 
         {appPath ? (
@@ -231,6 +235,35 @@ export function ButtonsSection({
             }
           >
             {t("buttons.wheel")}
+          </button>
+          <button
+            className={`actions__button${
+              current?.type === "hotkey" &&
+              (current.keys ?? []).join("+") === voiceHotkey
+                ? " actions__button--active"
+                : ""
+            }`}
+            onClick={() =>
+              update([
+                {
+                  type: "hotkey",
+                  keys: [voiceHotkey],
+                  label: t("buttons.voiceInput"),
+                },
+              ])
+            }
+          >
+            {t("buttons.voiceInput")}
+          </button>
+          <button
+            className={`actions__button${
+              current?.type === "preset_cycle" ? " actions__button--active" : ""
+            }`}
+            onClick={() =>
+              update([{ type: "preset_cycle", label: t("preset.cycleAction") }])
+            }
+          >
+            {t("preset.cycleAction")}
           </button>
           <button
             className="actions__button"

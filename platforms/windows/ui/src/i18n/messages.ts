@@ -32,6 +32,7 @@ export const ja = {
   "buttons.pick": "选择程序",
   "buttons.path": "程序路径",
   "buttons.empty": "未设置",
+  "buttons.voiceInput": "语音输入",
 
   "settings.title": "设置",
   "settings.general": "通用",
@@ -105,6 +106,7 @@ export const ja = {
   "preset.follow": "跟随当前应用",
   "preset.unknown": "未知应用",
   "preset.unmapped": "未设置映射",
+  "preset.cycleAction": "切换配置文件",
   "about.version": "版本",
   "about.upstream": "上游项目",
   "about.license": "许可证",
@@ -149,6 +151,7 @@ export const zh: Record<keyof typeof ja, string> = {
   "buttons.pick": "选择程序",
   "buttons.path": "程序路径",
   "buttons.empty": "未设置",
+  "buttons.voiceInput": "语音输入",
 
   "settings.title": "设置",
   "settings.general": "通用",
@@ -222,6 +225,7 @@ export const zh: Record<keyof typeof ja, string> = {
   "preset.follow": "跟随当前应用",
   "preset.unknown": "未知应用",
   "preset.unmapped": "未设置映射",
+  "preset.cycleAction": "切换配置文件",
   "about.version": "版本",
   "about.upstream": "上游项目",
   "about.license": "许可证",
@@ -266,6 +270,7 @@ export const en: Record<keyof typeof ja, string> = {
   "buttons.pick": "Choose program",
   "buttons.path": "Program path",
   "buttons.empty": "Not set",
+  "buttons.voiceInput": "Voice input",
 
   "settings.title": "Settings",
   "settings.general": "General",
@@ -340,6 +345,7 @@ export const en: Record<keyof typeof ja, string> = {
   "preset.follow": "Follow the current app",
   "preset.unknown": "Unknown application",
   "preset.unmapped": "not mapped",
+  "preset.cycleAction": "Cycle profiles",
   "about.version": "Version",
   "about.upstream": "Upstream project",
   "about.license": "License",

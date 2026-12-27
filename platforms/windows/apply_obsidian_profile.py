@@ -61,7 +61,7 @@ BUTTON_BINDINGS = {
     "volume_down": [{"type": "hotkey", "keys": ["volume_down"]}],
     "mic": [],
     "home": [],
-    "tv": [],
+    "tv": [{"type": "preset_cycle", "label": "循环切换预设"}],
 }
 
 
