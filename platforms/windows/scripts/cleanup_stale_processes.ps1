@@ -8,7 +8,7 @@ $ErrorActionPreference = "Continue"
 $lines = @()
 
 $targets = Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
-    Where-Object { $_.CommandLine -like '*MiVibeRemote*' }
+    Where-Object { $_.CommandLine -like '*MiVibeRemote*' -or $_.ExecutablePath -like '*MiVibeRemote*' }
 
 $lines += "found=" + $targets.Count
 foreach ($process in $targets) {
@@ -24,6 +24,6 @@ foreach ($process in $targets) {
 
 Start-Sleep -Seconds 2
 $remaining = Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
-    Where-Object { $_.CommandLine -like '*MiVibeRemote*' }
+    Where-Object { $_.CommandLine -like '*MiVibeRemote*' -or $_.ExecutablePath -like '*MiVibeRemote*' }
 $lines += "remaining=" + $remaining.Count
 $lines | Set-Content -LiteralPath $LogPath -Encoding UTF8
