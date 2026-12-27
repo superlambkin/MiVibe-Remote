@@ -1,0 +1,84 @@
+"""Drive the window with a browser and check what the user sees (POC_027A).
+
+Usage:
+    python scripts/ui_check.py [language]
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+BASE = "http://127.0.0.1:47321"
+OUT = Path(__file__).resolve().parents[1] / "docs" / "ui-shots"
+FAILURES: list[str] = []
+
+
+def check(name: str, condition: bool, detail: str = "") -> None:
+    mark = "PASS" if condition else "FAIL"
+    print(f"[{mark}] {name}{(' - ' + detail) if detail else ''}")
+    if not condition:
+        FAILURES.append(name)
+
+
+def main() -> int:
+    language = sys.argv[1] if len(sys.argv) > 1 else "ja"
+    OUT.mkdir(parents=True, exist_ok=True)
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width": 1400, "height": 1000})
+        page.goto(f"{BASE}/#buttons")
+        page.wait_for_timeout(1500)
+        page.evaluate(
+            "(language) => window.localStorage.setItem('mivibe.language', language)",
+            language,
+        )
+        page.reload()
+        page.wait_for_timeout(1500)
+
+        check("the rail lists six sections", page.locator(".rail__item").count() == 6)
+        check("the status strip shows four values", page.locator(".strip__item").count() == 4)
+        check("the saved mappings are listed", page.locator(".savedlist__row").count() >= 1)
+        check(
+            "the restart button is present",
+            page.get_by_role("button", name="重启桥接").count() == 1,
+        )
+        check(
+            "the profile panel is present",
+            page.locator(".switchtarget").count() == 1,
+        )
+        page.screenshot(path=str(OUT / f"ui-{language}-buttons.png"))
+
+        # the key monitor shows the drawing and lights the pressed key
+        page.goto(f"{BASE}/#monitor")
+        page.wait_for_timeout(1200)
+        check("the monitor draws the remote", page.locator(".remote__svg").count() == 1)
+        page.screenshot(path=str(OUT / f"ui-{language}-monitor.png"))
+
+        # the doctor shows its rows
+        page.goto(f"{BASE}/#doctor")
+        page.wait_for_timeout(2500)
+        check("the doctor lists its checks", page.locator(".doctor__row").count() == 6)
+        page.screenshot(path=str(OUT / f"ui-{language}-doctor.png"))
+
+        # the settings show the autostart switch
+        page.goto(f"{BASE}/#settings")
+        page.wait_for_timeout(1200)
+        check("the settings show the switches", page.locator(".toggle").count() >= 3)
+        page.screenshot(path=str(OUT / f"ui-{language}-settings.png"))
+
+        browser.close()
+
+    print("-" * 64)
+    if FAILURES:
+        print(f"RESULT {len(FAILURES)} check(s) failed: {', '.join(FAILURES)}")
+        return 1
+    print("RESULT every check passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
