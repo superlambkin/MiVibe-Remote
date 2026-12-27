@@ -1,0 +1,207 @@
+import { useState } from "react";
+import { api, type AppConfig, type AutostartState } from "../api/client";
+import { useI18n } from "../i18n";
+import { Card, Field, Toggle } from "../components/Primitives";
+
+interface SettingsSectionProps {
+  config: AppConfig;
+  autostart: AutostartState;
+  onConfigChange: (config: AppConfig) => void;
+  notify: (message: string, tone: "ok" | "error") => void;
+}
+
+export function SettingsSection({
+  config,
+  autostart,
+  onConfigChange,
+  notify,
+}: SettingsSectionProps) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const voice = config.voice ?? {};
+
+  const patchVoice = (values: Partial<NonNullable<AppConfig["voice"]>>) => {
+    onConfigChange({
+      ...config,
+      voice: { ...voice, ...values },
+    });
+  };
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.saveConfig(config);
+      notify(t("buttons.saved"), "ok");
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleAutostart = async (enabled: boolean) => {
+    setBusy(true);
+    try {
+      const result = await api.setAutostart(enabled);
+      notify(
+        `${t("settings.autostart")}: ${result.enabled ? t("common.on") : t("common.off")}`,
+        "ok"
+      );
+      window.dispatchEvent(new CustomEvent("mivibe:state"));
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restartBridge = async () => {
+    setBusy(true);
+    try {
+      await api.restartBridge();
+      notify(t("settings.bridgeRestarted"), "ok");
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <Card title={t("settings.general")}>
+        <div className="row">
+          <Field label={t("settings.gain")}>
+            <input
+              className="input"
+              type="number"
+              step="0.5"
+              value={config.gain_db ?? 10}
+              onChange={(event) =>
+                onConfigChange({ ...config, gain_db: Number(event.target.value) })
+              }
+            />
+          </Field>
+          <Field label={t("settings.preset")}>
+            <input
+              className="input"
+              value={config.active_preset ?? "codex"}
+              onChange={(event) =>
+                onConfigChange({ ...config, active_preset: event.target.value })
+              }
+            />
+          </Field>
+        </div>
+        <div style={{ marginTop: 16 }}>
+          <Toggle
+            checked={Boolean(config.raw_mapping_enabled)}
+            onChange={(next) =>
+              onConfigChange({ ...config, raw_mapping_enabled: next })
+            }
+            title={t("settings.rawMapping")}
+          />
+        </div>
+      </Card>
+
+      <Card title={t("settings.voice")}>
+        <Toggle
+          checked={Boolean(voice.text_mode)}
+          onChange={(next) => patchVoice({ text_mode: next })}
+          title={t("settings.textMode")}
+          hint={t("settings.textModeHint")}
+        />
+        <div className="row" style={{ marginTop: 18 }}>
+          <Field label={t("settings.asrUrl")}>
+            <input
+              className="input input--mono"
+              value={voice.asr_url ?? "http://127.0.0.1:9000/asr"}
+              onChange={(event) => patchVoice({ asr_url: event.target.value })}
+            />
+          </Field>
+          <Field label={t("settings.asrLanguage")}>
+            <input
+              className="input input--mono"
+              value={voice.asr_language ?? "ja"}
+              onChange={(event) => patchVoice({ asr_language: event.target.value })}
+            />
+          </Field>
+        </div>
+        <div className="row" style={{ marginTop: 14 }}>
+          <Field label={t("settings.asrTimeout")}>
+            <input
+              className="input input--mono"
+              type="number"
+              step="0.5"
+              value={voice.asr_timeout ?? 30}
+              onChange={(event) =>
+                patchVoice({ asr_timeout: Number(event.target.value) })
+              }
+            />
+          </Field>
+          <Field label={t("settings.minHold")}>
+            <input
+              className="input input--mono"
+              type="number"
+              step="100"
+              value={voice.min_hold_ms ?? 1000}
+              onChange={(event) =>
+                patchVoice({ min_hold_ms: Number(event.target.value) })
+              }
+            />
+          </Field>
+          <Field label={t("settings.releaseDebounce")}>
+            <input
+              className="input input--mono"
+              type="number"
+              step="50"
+              value={voice.release_debounce_ms ?? 250}
+              onChange={(event) =>
+                patchVoice({ release_debounce_ms: Number(event.target.value) })
+              }
+            />
+          </Field>
+        </div>
+      </Card>
+
+      <Card title={t("settings.connection")}>
+        <Field label={t("settings.address")}>
+          <input
+            className="input input--mono"
+            value={config.address ?? ""}
+            onChange={(event) =>
+              onConfigChange({ ...config, address: event.target.value })
+            }
+          />
+        </Field>
+        <div className="actions">
+          <button className="btn" onClick={restartBridge} disabled={busy}>
+            {t("settings.restartBridge")}
+          </button>
+        </div>
+      </Card>
+
+      <Card title={t("settings.system")}>
+        <Toggle
+          checked={autostart.enabled}
+          onChange={toggleAutostart}
+          title={t("settings.autostart")}
+          hint={t("settings.autostartHint")}
+        />
+        {autostart.command ? (
+          <div className="mapping__path" style={{ marginTop: 14 }}>
+            {autostart.command}
+          </div>
+        ) : null}
+        <div className="actions" style={{ marginTop: 18 }}>
+          <button
+            className="btn btn--primary"
+            onClick={save}
+            disabled={busy}
+          >
+            {t("buttons.save")}
+          </button>
+        </div>
+      </Card>
+    </div>
+  );
+}

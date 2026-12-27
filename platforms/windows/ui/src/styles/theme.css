@@ -1,0 +1,143 @@
+/* MiVibe Remote - instrument panel design tokens
+ *
+ * The window controls a physical remote control, so the visual language is
+ * that of a measuring instrument: deep ink surfaces, one signal colour and
+ * a numeric typeface for anything that reports a value.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* surfaces */
+  --ink-950: #070910;
+  --ink-900: #0b0e14;
+  --ink-850: #0f131b;
+  --ink-800: #131924;
+  --ink-750: #18202c;
+  --ink-700: #1e2836;
+
+  /* lines */
+  --line-faint: rgba(148, 170, 200, 0.07);
+  --line-soft: rgba(148, 170, 200, 0.13);
+  --line-strong: rgba(148, 170, 200, 0.22);
+
+  /* type */
+  --text: #e9eef6;
+  --text-dim: #9aa8bb;
+  --text-faint: #61708a;
+
+  /* signal colours */
+  --amber: #f0a35e;
+  --amber-soft: rgba(240, 163, 94, 0.14);
+  --mint: #5fd6a4;
+  --mint-soft: rgba(95, 214, 164, 0.13);
+  --coral: #ff7f6d;
+  --coral-soft: rgba(255, 127, 109, 0.13);
+  --sky: #74b4ff;
+  --sky-soft: rgba(116, 180, 255, 0.13);
+
+  /* typography */
+  --font-display: "Bahnschrift", "Bahnschrift SemiBold Condensed", "Segoe UI Variable Display",
+    "Yu Gothic UI", "Microsoft YaHei UI", sans-serif;
+  --font-body: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo",
+    "Microsoft YaHei UI", sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+  /* geometry */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --rail-width: 216px;
+
+  /* motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ink-950);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* the atmosphere: two soft lights behind a very dark panel */
+#root {
+  position: relative;
+  isolation: isolate;
+}
+
+#root::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(900px 520px at 12% -8%, rgba(240, 163, 94, 0.09), transparent 62%),
+    radial-gradient(760px 480px at 92% 8%, rgba(116, 180, 255, 0.08), transparent 60%),
+    linear-gradient(180deg, var(--ink-900), var(--ink-950));
+}
+
+#root::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.35;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.016) 0px,
+    rgba(255, 255, 255, 0.016) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+::selection {
+  background: var(--amber-soft);
+  color: var(--text);
+}
+
+/* scrollbars keep the instrument look */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-700) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--ink-700);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--line-strong);
+  background-clip: content-box;
+}

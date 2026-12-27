@@ -26,3 +26,7 @@ mivibe-update-private*
 # POC_027A local run artefacts
 platforms/windows/.*_log.txt
 platforms/windows/.elev_test.txt
+
+# React front end build output
+platforms/windows/ui/dist/
+platforms/windows/ui/node_modules/
