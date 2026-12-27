@@ -34,8 +34,15 @@ winrt_datas, winrt_binaries, winrt_hiddenimports = collect_all(
     "winrt", include_py_files=False
 )
 
+ui_dist = source.parent.parent / "ui" / "dist"
+if not (ui_dist / "index.html").is_file():
+    raise SystemExit(
+        "Missing the built front end. Run npm run build in platforms/windows/ui."
+    )
+
 datas = [
     (str(frida_gadget), "bridges/xiaomi/assets"),
+    (str(ui_dist), "ui"),
     (str(update_config), "update"),
     (str(author_douyin), "about"),
     (str(author_xiaohongshu), "about"),
@@ -43,7 +50,7 @@ datas = [
 ]
 
 a = Analysis(
-    [str(source / "standalone" / "xiaomi_main.py")],
+    [str(source / "standalone" / "web_main.py")],
     pathex=[str(source)],
     binaries=[(str(winsparkle_dll), "."), *winrt_binaries],
     datas=datas,
@@ -58,6 +65,13 @@ a = Analysis(
         "bridges.xiaomi.xiaomi_settings",
         "bridges.xiaomi.hid_report_tap",
         "bridges.xiaomi.hid_tap_runtime",
+        "bridges.xiaomi.action_runner",
+        "standalone.web_api",
+        "standalone.web_server",
+        "standalone.mivibe_doctor",
+        "standalone.foreground",
+        "standalone.autostart",
+        "webview",
         "bridges.xiaomi.hid_tap_injector",
         "bridges.raw_input_bridge",
         # WinRT projection extensions resolve these two namespaces at runtime.

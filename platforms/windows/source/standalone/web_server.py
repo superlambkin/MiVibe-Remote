@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import sys
 import threading
 from typing import Callable
 
@@ -19,7 +20,21 @@ from .web_api import ApiContext, _event_stream, handle_request
 
 
 DEFAULT_PORT = 47321
-STATIC_ROOT = Path(__file__).resolve().parents[2] / "ui" / "dist"
+
+
+def _static_root() -> Path:
+    """Return the folder that holds the built front end.
+
+    A packaged application keeps the front end inside the bundle, while a
+    source run reads it from the ui folder next to the sources.
+    """
+
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", "")) / "ui"
+    return Path(__file__).resolve().parents[2] / "ui" / "dist"
+
+
+STATIC_ROOT = _static_root()
 
 
 def find_free_port(preferred: int = DEFAULT_PORT) -> int:

@@ -34,3 +34,6 @@ platforms/windows/ui/node_modules/
 # Mock build output
 platforms/windows/mock-ui/
 platforms/windows/ui/dist-single/
+
+# screen captures are kept in the vault, not in the repository
+platforms/windows/docs/ui-shots/
