@@ -98,37 +98,84 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload.data as T;
 }
 
+/**
+ * The mock mode lets the interface be reviewed without the Python process.
+ * It is switched on with ?mock=1 in the address, and it also takes over
+ * when the local API cannot be reached.
+ */
+export const MOCK_MODE =
+  typeof window !== "undefined" &&
+  (new URLSearchParams(window.location.search).has("mock") ||
+    window.location.protocol === "file:");
+
+const MOCK_AUTOSTART_COMMAND =
+  '"D:\\AI-Agent\\MiVibeRemote\\platforms\\windows\\.venv\\Scripts\\pythonw.exe" "D:\\AI-Agent\\MiVibeRemote\\platforms\\windows\\source\\standalone\\web_main.py" --minimized';
+
 export const api = {
-  state: () => request<AppState>("/api/state"),
-  doctor: () => request<DoctorReport>("/api/doctor"),
-  saveConfig: (config: AppConfig) =>
-    request<{ config: AppConfig }>("/api/config", {
+  state: async (): Promise<AppState> =>
+    MOCK_MODE ? (await import("./mock")).mockState() : request<AppState>("/api/state"),
+  doctor: async (): Promise<DoctorReport> =>
+    MOCK_MODE
+      ? (await import("./mock")).mockDoctor()
+      : request<DoctorReport>("/api/doctor"),
+  saveConfig: async (config: AppConfig) => {
+    if (MOCK_MODE) {
+      const { mockState } = await import("./mock");
+      const state = mockState();
+      state.config = { ...state.config, ...config };
+      return { config: state.config };
+    }
+    return request<{ config: AppConfig }>("/api/config", {
       method: "POST",
       body: JSON.stringify({ config }),
-    }),
-  saveBindings: (bindings: KeyBindings) =>
-    request<{ bindings: KeyBindings }>("/api/bindings", {
+    });
+  },
+  saveBindings: async (bindings: KeyBindings) => {
+    if (MOCK_MODE) {
+      return { bindings };
+    }
+    return request<{ bindings: KeyBindings }>("/api/bindings", {
       method: "POST",
       body: JSON.stringify({ bindings }),
-    }),
-  testAction: (button: string) =>
-    request<{ summary: string }>("/api/action/test", {
+    });
+  },
+  testAction: async (button: string) => {
+    if (MOCK_MODE) {
+      const { mockActionSummary, mockState } = await import("./mock");
+      const state = mockState();
+      const actions = state.bindings.button_bindings?.[button];
+      return { summary: mockActionSummary(actions) };
+    }
+    return request<{ summary: string }>("/api/action/test", {
       method: "POST",
       body: JSON.stringify({ button }),
-    }),
-  pickFile: () =>
-    request<{ path: string }>("/api/app/pick", {
+    });
+  },
+  pickFile: async () => {
+    if (MOCK_MODE) {
+      return { path: "C:\\Program Files\\Obsidian\\Obsidian.exe" };
+    }
+    return request<{ path: string }>("/api/app/pick", {
       method: "POST",
       body: JSON.stringify({}),
-    }),
-  setAutostart: (enabled: boolean) =>
-    request<AutostartState>("/api/autostart", {
+    });
+  },
+  setAutostart: async (enabled: boolean) => {
+    if (MOCK_MODE) {
+      return { enabled, command: MOCK_AUTOSTART_COMMAND };
+    }
+    return request<AutostartState>("/api/autostart", {
       method: "POST",
       body: JSON.stringify({ enabled }),
-    }),
-  restartBridge: () =>
-    request<{ pid: number }>("/api/bridge/restart", {
+    });
+  },
+  restartBridge: async () => {
+    if (MOCK_MODE) {
+      return { pid: 0 };
+    }
+    return request<{ pid: number }>("/api/bridge/restart", {
       method: "POST",
       body: JSON.stringify({}),
-    }),
+    });
+  },
 };

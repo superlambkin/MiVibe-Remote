@@ -30,3 +30,6 @@ platforms/windows/.elev_test.txt
 # React front end build output
 platforms/windows/ui/dist/
 platforms/windows/ui/node_modules/
+
+# Mock build output
+platforms/windows/mock-ui/
