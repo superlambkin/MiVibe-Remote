@@ -163,11 +163,11 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
 
       <g filter="url(#remoteShadow)">
         <rect
-          x={26}
+          x={44}
           y={8}
-          width={248}
+          width={212}
           height={624}
-          rx={112}
+          rx={34}
           fill="url(#remoteBody)"
           stroke="var(--remote-body-edge)"
           strokeWidth={1.2}
@@ -175,14 +175,14 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
       </g>
 
       {/* the two round keys on top */}
-      {roundKey("power", 100, 58, 24, "⏻", 17)}
-      {roundKey("mic", 200, 58, 24, "◉", 16)}
+      {roundKey("power", 110, 58, 23, "⏻", 16)}
+      {roundKey("mic", 190, 58, 23, "◉", 15)}
 
       {/* the circular dial with its four arrows */}
       <circle
         cx={150}
         cy={172}
-        r={78}
+        r={76}
         fill="url(#remoteDial)"
         stroke="var(--remote-dial-edge)"
         strokeWidth={1}
@@ -228,12 +228,12 @@ export function RemoteMap({ selected, bindings, onSelect }: RemoteProps) {
       </g>
 
       {/* two columns of round keys */}
-      {roundKey("back", 95, 300, 26, "‹", 19)}
-      {roundKey("home", 95, 366, 26, "⌂", 17)}
-      {roundKey("menu", 95, 432, 26, "☰", 16)}
-      {roundKey("volume_up", 205, 300, 26, "+", 19)}
-      {roundKey("volume_down", 205, 366, 26, "−", 19)}
-      {roundKey("tv", 205, 432, 26, "TV", 12)}
+      {roundKey("back", 108, 300, 25, "‹", 18)}
+      {roundKey("home", 108, 366, 25, "⌂", 16)}
+      {roundKey("menu", 108, 432, 25, "☰", 15)}
+      {roundKey("volume_up", 192, 300, 25, "+", 18)}
+      {roundKey("volume_down", 192, 366, 25, "−", 18)}
+      {roundKey("tv", 192, 432, 25, "TV", 11)}
 
       {/* the maker marks */}
       <g opacity={0.4}>

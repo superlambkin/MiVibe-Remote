@@ -21,6 +21,14 @@ from .web_server import UiServer, find_free_port
 
 from bridges.xiaomi.xiaomi_config import APPDATA, CONFIG_PATH, KEYS_CONFIG_PATH, load_config
 from bridges.xiaomi.action_runner import run_action
+from bridges.xiaomi.xiaomi_config import (
+    apply_preset_configuration,
+    load_config,
+    available_preset_order,
+    load_keys_config,
+    save_config,
+    save_keys_config,
+)
 
 LOG_DIR = APPDATA / "logs"
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
@@ -121,6 +129,17 @@ class WebApp:
         self.server: UiServer | None = None
 
     # -- api -----------------------------------------------------------
+    def _apply_preset(self, preset: str) -> str:
+        """Switch the active profile and store the bindings of the new one."""
+
+        config = load_config(CONFIG_PATH)
+        keys = load_keys_config(KEYS_CONFIG_PATH)
+        applied = apply_preset_configuration(config, keys, preset)
+        save_config(config, CONFIG_PATH)
+        save_keys_config(keys, KEYS_CONFIG_PATH)
+        _log(f"preset activated {applied}")
+        return applied
+
     def _context(self) -> ApiContext:
         return ApiContext(
             config_path=CONFIG_PATH,
@@ -130,6 +149,10 @@ class WebApp:
             restart_bridge=self.workers.restart_bridge,
             pick_file=self.pick_file,
             run_action=self._run_action,
+            apply_preset=self._apply_preset,
+            available_presets=lambda: list(
+                available_preset_order(load_keys_config(KEYS_CONFIG_PATH))
+            ),
         )
 
     @staticmethod

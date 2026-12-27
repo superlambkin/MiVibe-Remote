@@ -15,6 +15,7 @@ import traceback
 from typing import Any, Callable, Mapping
 
 from . import autostart as autostart_module
+from .foreground import detect_foreground, profile_for_process
 from .mivibe_doctor import (
     CHECK_KEYS,
     HINT_KEYS,
@@ -50,6 +51,8 @@ class ApiContext:
     restart_bridge: Callable[[], int] | None = None
     pick_file: Callable[[], str | None] | None = None
     run_action: Callable[[Any], str] | None = None
+    apply_preset: Callable[[str], str] | None = None
+    available_presets: Callable[[], list[str]] | None = None
     autostart_value_name: str = autostart_module.DEFAULT_VALUE_NAME
     autostart_command: Callable[[], str] = autostart_module.pythonw_autostart_command
     extra: dict[str, Any] = field(default_factory=dict)
@@ -224,6 +227,47 @@ def _arguments_of(command: str) -> list[str]:
     return arguments
 
 
+def _preset_list(context: ApiContext) -> list[str]:
+    if context.available_presets is not None:
+        return list(context.available_presets())
+    keys = _read_json(context.keys_path)
+    from bridges.xiaomi.xiaomi_config import available_preset_order
+
+    return list(available_preset_order(keys))
+
+
+def _activate_preset(context: ApiContext, preset: str) -> dict:
+    if context.apply_preset is None:
+        raise ApiError(503, "プロファイルの切り替えは利用できません")
+    try:
+        applied = context.apply_preset(preset)
+    except Exception as exc:  # noqa: BLE001 - reported to the client
+        raise ApiError(500, f"プロファイルの切り替えに失敗しました: {exc}") from None
+    return {"preset": applied, "presets": _preset_list(context)}
+
+
+def _follow_foreground(context: ApiContext) -> dict:
+    app = detect_foreground()
+    if app is None:
+        raise ApiError(503, "フォアグラウンドのアプリを取得できませんでした")
+    config = _read_json(context.config_path)
+    process_map = config.get("preset_process_map") or {}
+    profile = profile_for_process(app.process, process_map)
+    data = {
+        "process": app.process,
+        "title": app.title,
+        "executable": app.executable,
+        "profile": profile,
+        "presets": _preset_list(context),
+    }
+    if profile and context.apply_preset is not None:
+        try:
+            data["profile"] = context.apply_preset(profile)
+        except Exception:  # noqa: BLE001 - the report still shows the match
+            pass
+    return data
+
+
 def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
     """Serve one API request and return the status code and payload."""
 
@@ -235,6 +279,12 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": build_state(context)}
         elif path == "/api/doctor" and method == "GET":
             payload = {"ok": True, "data": _doctor_payload()}
+        elif path == "/api/preset/activate" and method == "POST":
+            payload = {"ok": True, "data": _activate_preset(context, str(_read_body(request).get("preset") or ""))}
+        elif path == "/api/foreground" and method == "GET":
+            payload = {"ok": True, "data": _follow_foreground(context)}
+        elif path == "/api/presets" and method == "GET":
+            payload = {"ok": True, "data": {"presets": _preset_list(context), "active": _read_json(context.config_path).get("active_preset")}}
         elif path == "/api/autostart" and method == "GET":
             payload = {"ok": True, "data": build_state(context)["autostart"]}
         elif path == "/api/autostart" and method == "POST":

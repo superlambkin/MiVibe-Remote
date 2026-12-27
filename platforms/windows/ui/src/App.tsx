@@ -228,6 +228,8 @@ function Shell() {
                 bindings={bindings}
                 onBindingsChange={setBindings}
                 notify={notify}
+                activePreset={String(state?.config?.active_preset ?? "")}
+                onPresetChanged={() => void loadState()}
               />
             ) : null}
             {section === "settings" ? (

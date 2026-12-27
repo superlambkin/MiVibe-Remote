@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
 
 export function DoctorSection() {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const [report, setReport] = useState<DoctorReport | null>(null);
   const [busy, setBusy] = useState(false);
 

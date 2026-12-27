@@ -55,14 +55,20 @@ def _context(temporary: str, calls: list | None = None) -> ApiContext:
             calls.append(actions)
         return "打开应用：Obsidian.exe"
 
-    return ApiContext(
+    applied: list[str] = []
+
+    context = ApiContext(
         config_path=config_path,
         keys_path=keys_path,
         log_dir=log_dir,
         worker_status=lambda: {"bridge_alive": True, "audio_alive": False},
         run_action=run_action,
+        apply_preset=lambda preset: applied.append(preset) or preset,
+        available_presets=lambda: ["codex", "workbuddy", "wechat", "qianwen"],
         autostart_command=lambda: '"C:\\app\\pythonw.exe" "C:\\app\\main.py" --minimized',
     )
+    context.applied = applied
+    return context
 
 
 class StateTests(unittest.TestCase):
@@ -161,6 +167,27 @@ class RequestHandlingTests(unittest.TestCase):
         status, payload = self._call("POST", "/api/autostart", body)
         self.assertEqual(status, 200)
         self.assertFalse(payload["data"]["enabled"])
+
+    def test_preset_can_be_activated(self) -> None:
+        body = json.dumps({"preset": "obsidian"}).encode("utf-8")
+        status, payload = self._call("POST", "/api/preset/activate", body)
+
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["data"]["preset"], "obsidian")
+        self.assertIn("obsidian", self.context.applied)
+
+    def test_available_presets_are_listed(self) -> None:
+        status, payload = self._call("GET", "/api/presets")
+
+        self.assertEqual(status, 200)
+        self.assertIn("codex", payload["data"]["presets"])
+
+    def test_the_foreground_application_is_reported(self) -> None:
+        status, payload = self._call("GET", "/api/foreground")
+
+        self.assertEqual(status, 200)
+        self.assertIn("process", payload["data"])
+        self.assertIn("presets", payload["data"])
 
 
 if __name__ == "__main__":

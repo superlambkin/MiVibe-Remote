@@ -115,7 +115,55 @@ export const MOCK_MODE =
 const MOCK_AUTOSTART_COMMAND =
   '"D:\\AI-Agent\\MiVibeRemote\\platforms\\windows\\.venv\\Scripts\\pythonw.exe" "D:\\AI-Agent\\MiVibeRemote\\platforms\\windows\\source\\standalone\\web_main.py" --minimized';
 
+export interface PresetInfo {
+  presets: string[];
+  active: string;
+}
+
+export interface ForegroundInfo {
+  process: string;
+  title: string;
+  executable: string;
+  profile: string | null;
+  presets: string[];
+}
+
 export const api = {
+  presets: async (): Promise<PresetInfo> => {
+    if (MOCK_MODE) {
+      const { mockState } = await import("./mock");
+      const state = mockState();
+      return {
+        presets: ["codex", "workbuddy", "wechat", "qianwen", "obsidian"],
+        active: String(state.config.active_preset ?? "codex"),
+      };
+    }
+    return request<PresetInfo>("/api/presets");
+  },
+  activatePreset: async (preset: string) => {
+    if (MOCK_MODE) {
+      const { mockState } = await import("./mock");
+      const state = mockState();
+      state.config.active_preset = preset;
+      return { preset, presets: [] };
+    }
+    return request<{ preset: string; presets: string[] }>("/api/preset/activate", {
+      method: "POST",
+      body: JSON.stringify({ preset }),
+    });
+  },
+  foreground: async (): Promise<ForegroundInfo> => {
+    if (MOCK_MODE) {
+      return {
+        process: "Obsidian.exe",
+        title: "MyMiVibeRemote 実装計画 — Obsidian Vault",
+        executable: "C:\\Program Files\\Obsidian\\Obsidian.exe",
+        profile: "obsidian",
+        presets: ["codex", "workbuddy", "wechat", "qianwen", "obsidian"],
+      };
+    }
+    return request<ForegroundInfo>("/api/foreground");
+  },
   state: async (): Promise<AppState> =>
     MOCK_MODE ? (await import("./mock")).mockState() : request<AppState>("/api/state"),
   doctor: async (): Promise<DoctorReport> =>
