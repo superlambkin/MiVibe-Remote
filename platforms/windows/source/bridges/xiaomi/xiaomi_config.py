@@ -532,6 +532,32 @@ def voice_settings(config: dict) -> dict:
     return settings
 
 
+def build_open_app_action(path: str) -> dict:
+    """Build the action that launches an application file.
+
+    The binding editor offers this for buttons such as the power key, so a
+    single remote button can start Obsidian directly.
+
+    Raises:
+        ValueError: when the path cannot be used to launch a program.
+    """
+
+    cleaned = str(path or "").strip()
+    if not cleaned:
+        raise ValueError("请选择要打开的程序")
+    if '"' in cleaned or ";" in cleaned:
+        raise ValueError("程序路径包含非法字符")
+    if not cleaned.lower().endswith(".exe"):
+        raise ValueError("只能启动 .exe 程序")
+    folder = str(Path(cleaned).parent) if Path(cleaned).is_absolute() else ""
+    return {
+        "type": "command",
+        "args": [cleaned],
+        "cwd": folder,
+        "label": Path(cleaned).name,
+    }
+
+
 def apply_voice_text_settings(config: dict, values: dict) -> dict:
     """Write the text injection settings coming from the settings UI.
 

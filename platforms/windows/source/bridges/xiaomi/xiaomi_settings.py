@@ -12,7 +12,7 @@ import os
 import socket
 import threading
 import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 import uuid
 
 from .xiaomi_config import (
@@ -29,6 +29,7 @@ from .xiaomi_config import (
     WECHAT_VOICE_TRIGGER_MODE,
     apply_remote_identity,
     apply_voice_text_settings,
+    build_open_app_action,
     codex_button_bindings,
     custom_preset_definitions,
     hotkey_injection_method,
@@ -1201,6 +1202,31 @@ class XiaomiSettingsWindow:
             justify="left",
         ).pack(anchor="w", pady=(4, 0))
 
+        app_row = tk.Frame(right_card, bg=CARD)
+        app_row.pack(fill="x", pady=(8, 0))
+        tk.Label(
+            app_row,
+            text="打开应用",
+            bg=CARD,
+            fg=MUTED,
+            font=("Microsoft YaHei UI", 9),
+        ).pack(side="left")
+        ttk.Button(
+            app_row,
+            text="选择程序并设为启动",
+            command=self.set_selected_to_open_app,
+            style="Quiet.TButton",
+        ).pack(side="left", padx=(10, 0))
+        tk.Label(
+            right_card,
+            text="例如把电源键设为启动 Obsidian.exe，保存后按电源键即可打开该程序。",
+            bg=CARD,
+            fg=MUTED,
+            font=("Microsoft YaHei UI", 8),
+            wraplength=510,
+            justify="left",
+        ).pack(anchor="w", pady=(4, 0))
+
         key_buttons = tk.Frame(right_card, bg=CARD)
         key_buttons.pack(fill="x", pady=(13, 0))
         ttk.Button(
@@ -2026,6 +2052,29 @@ class XiaomiSettingsWindow:
         self.save_status_var.set(
             f"{BUTTON_LABELS[self.selected_id]} 已设为"
             f"{'鼠标滚轮上' if delta > 0 else '鼠标滚轮下'}，保存后生效"
+        )
+        self.select_button(self.selected_id)
+
+    def set_selected_to_open_app(self) -> None:
+        """Let the user pick an application file for the selected button."""
+
+        path = filedialog.askopenfilename(
+            parent=self.root,
+            title="选择要打开的程序",
+            filetypes=[("应用程序", "*.exe"), ("所有文件", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            action = build_open_app_action(path)
+        except ValueError as exc:
+            messagebox.showerror(APP_NAME, str(exc))
+            return
+        self.working_bindings[self.selected_id] = [action]
+        if self.selected_id == "mic":
+            self.voice_enabled.set(False)
+        self.save_status_var.set(
+            f"{BUTTON_LABELS[self.selected_id]} 已设为打开 {action['label']}，保存后生效"
         )
         self.select_button(self.selected_id)
 
