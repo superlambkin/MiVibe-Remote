@@ -15,6 +15,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import uuid
 
+from .action_runner import app_path_of, run_action
 from .xiaomi_config import (
     APP_VERSION,
     BUTTONS,
@@ -733,6 +734,7 @@ class XiaomiSettingsWindow:
         self.save_status_var = tk.StringVar(value="所有修改会先保留在此窗口，保存后才应用")
         self.preset_name_var = tk.StringVar()
         self.voice_help_var = tk.StringVar()
+        self.manual_app_path_var = tk.StringVar()
         self.voice_enabled = tk.BooleanVar(
             value=bool(self.config.get("voice_shortcut_enabled", True))
         )
@@ -1147,6 +1149,12 @@ class XiaomiSettingsWindow:
             command=self.apply_manual,
             style="Quiet.TButton",
         ).pack(side="left", padx=(8, 0))
+        ttk.Button(
+            manual_row,
+            text="测试效果",
+            command=self.test_selected_action,
+            style="Quiet.TButton",
+        ).pack(side="left", padx=(8, 0))
         tk.Label(
             right_card,
             text="也可以手动输入，例如 Ctrl+Alt+V",
@@ -1154,6 +1162,15 @@ class XiaomiSettingsWindow:
             fg=MUTED,
             font=("Microsoft YaHei UI", 8),
         ).pack(anchor="w", pady=(4, 0))
+        tk.Label(
+            right_card,
+            textvariable=self.manual_app_path_var,
+            bg=CARD,
+            fg=BLUE_DARK,
+            font=("Consolas", 8),
+            wraplength=510,
+            justify="left",
+        ).pack(anchor="w", pady=(2, 0))
 
         mouse_row = tk.Frame(right_card, bg=CARD)
         mouse_row.pack(fill="x", pady=(12, 0))
@@ -1912,6 +1929,7 @@ class XiaomiSettingsWindow:
             if action and action.get("type") == "hotkey"
             else ""
         )
+        self.manual_app_path_var.set(app_path_of(actions) or "")
         if button_id == "mic":
             self.capture_status_var.set(
                 "已选择小米遥控器 2 语音键；可录入任意有效 Windows 单键或组合键"
@@ -1993,6 +2011,20 @@ class XiaomiSettingsWindow:
         self.capture_button.configure(text=self._capture_button_text(self.selected_id))
         self.capture_status_var.set("录入失败，可以重试")
         messagebox.showerror(APP_NAME, error)
+
+    def test_selected_action(self) -> None:
+        """Run the selected button's action once so the user can see it work."""
+
+        actions = self.working_bindings.get(self.selected_id, [])
+        try:
+            summary = run_action(actions)
+        except ValueError as exc:
+            messagebox.showerror(APP_NAME, f"无法测试该动作：{exc}")
+            return
+        except OSError as exc:
+            messagebox.showerror(APP_NAME, f"执行失败：{exc}")
+            return
+        self.save_status_var.set(f"已测试 {BUTTON_LABELS[self.selected_id]}：{summary}")
 
     def apply_manual(self) -> None:
         keys = split_hotkey(self.manual_var.get())
