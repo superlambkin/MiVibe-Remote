@@ -401,7 +401,7 @@ class XiaomiConfigTests(unittest.TestCase):
         self.assertEqual(config["voice"]["asr_url"], "http://127.0.0.1:9000/asr")
         self.assertEqual(config["voice"]["asr_language"], "ja")
         self.assertEqual(config["voice"]["asr_timeout"], 30.0)
-        self.assertEqual(config["voice"]["min_hold_ms"], 400)
+        self.assertEqual(config["voice"]["min_hold_ms"], 1000)
         self.assertEqual(config["voice"]["release_debounce_ms"], 250)
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -414,7 +414,7 @@ class XiaomiConfigTests(unittest.TestCase):
 
         self.assertTrue(loaded["voice"]["text_mode"])
         self.assertEqual(loaded["voice"]["asr_url"], "http://127.0.0.1:9100/asr")
-        self.assertEqual(loaded["voice"]["min_hold_ms"], 400)
+        self.assertEqual(loaded["voice"]["min_hold_ms"], 1000)
 
     def test_voice_settings_fill_missing_and_invalid_keys(self):
         settings = xiaomi_config.voice_settings(
@@ -425,13 +425,13 @@ class XiaomiConfigTests(unittest.TestCase):
         self.assertEqual(settings["asr_timeout"], 30.0)
         self.assertEqual(settings["asr_url"], "http://127.0.0.1:9000/asr")
         self.assertEqual(settings["asr_language"], "ja")
-        self.assertEqual(settings["min_hold_ms"], 400)
+        self.assertEqual(settings["min_hold_ms"], 1000)
         self.assertEqual(settings["release_debounce_ms"], 250)
 
         empty = xiaomi_config.voice_settings({})
 
         self.assertFalse(empty["text_mode"])
-        self.assertEqual(empty["min_hold_ms"], 400)
+        self.assertEqual(empty["min_hold_ms"], 1000)
 
 
 if __name__ == "__main__":

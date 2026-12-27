@@ -274,7 +274,7 @@ class VoiceSessionTests(unittest.TestCase):
         self.assertEqual(settings.asr_url, "http://127.0.0.1:9100/asr")
         self.assertEqual(settings.asr_language, "ja")
         self.assertEqual(settings.asr_timeout, 30.0)
-        self.assertEqual(settings.min_hold_ms, 400)
+        self.assertEqual(settings.min_hold_ms, 1000)
         self.assertEqual(settings.release_debounce_ms, 250)
 
 

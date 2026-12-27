@@ -232,8 +232,8 @@ class StandalonePackageTests(unittest.TestCase):
             encoding="utf-8-sig"
         )
         for projection in (
-            "winrt-Windows.Foundation==3.2.1",
-            "winrt-Windows.Foundation.Collections==3.2.1",
+            "winrt-Windows.Foundation>=10.0.28000",
+            "winrt-Windows.Foundation.Collections>=10.0.28000",
         ):
             self.assertIn(projection, requirements)
         for module in (

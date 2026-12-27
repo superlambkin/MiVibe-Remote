@@ -157,7 +157,7 @@ DEFAULT_ADDRESS = ""
 
 # Voice-to-text settings. The recorded audio is sent to a MyWhisperServer
 # ASR endpoint and the transcript is typed into the focused window.
-DEFAULT_VOICE_MIN_HOLD_MS = 400
+DEFAULT_VOICE_MIN_HOLD_MS = 1000
 DEFAULT_VOICE_RELEASE_DEBOUNCE_MS = 250
 VOICE_CONFIG_DEFAULTS = {
     "text_mode": False,

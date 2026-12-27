@@ -35,7 +35,7 @@ class VoiceSessionSettings:
     asr_url: str = DEFAULT_ASR_URL
     asr_language: str = DEFAULT_ASR_LANGUAGE
     asr_timeout: float = DEFAULT_ASR_TIMEOUT
-    min_hold_ms: int = 400
+    min_hold_ms: int = 1000
     release_debounce_ms: int = 250
     sample_rate: int = DEFAULT_SAMPLE_RATE
 
