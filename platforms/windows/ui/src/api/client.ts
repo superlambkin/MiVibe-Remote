@@ -229,12 +229,17 @@ export const api = {
   },
   captureScreenPoint: async (timeout = 10) => {
     if (MOCK_MODE) {
-      return { x: 1696, y: 975, captured: true };
+      return { x: 1696, y: 975, captured: true, button: "right" };
     }
-    return request<{ x: number; y: number; captured: boolean }>(
-      "/api/screen/capture",
-      { method: "POST", body: JSON.stringify({ timeout }) }
-    );
+    return request<{
+      x: number;
+      y: number;
+      captured: boolean;
+      button?: string;
+    }>("/api/screen/capture", {
+      method: "POST",
+      body: JSON.stringify({ timeout }),
+    });
   },
   showMarker: async (x: number, y: number) => {
     if (MOCK_MODE) {

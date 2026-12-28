@@ -63,6 +63,22 @@ extern "system" {
     fn SendInput(count: u32, inputs: *const Input, size: i32) -> u32;
     fn MapVirtualKeyW(code: u32, map_type: u32) -> u32;
     fn SetCursorPos(x: i32, y: i32) -> i32;
+    fn SetProcessDpiAwarenessContext(value: isize) -> i32;
+}
+
+/// Tell the system that this program knows the scale of the screen.
+///
+/// A program that does not know the scale puts the pointer in a scaled
+/// up space, so the click would not land where the user pointed.
+pub fn set_dpi_awareness() -> &'static str {
+    // The context of every monitor with its own scale.
+    const PER_MONITOR_AWARE_V2: isize = -4;
+    unsafe {
+        if SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2) != 0 {
+            return "per monitor v2";
+        }
+    }
+    "unaware"
 }
 
 /// The error of the last call of the system.

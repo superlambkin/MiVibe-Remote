@@ -388,11 +388,13 @@ fn handle_edges(shared: &Arc<Shared>, control: &str, pressed: &[u16], released: 
 
 fn main() {
     let options = parse_options();
+    let awareness = input::set_dpi_awareness();
     log(&format!(
-        "start port={} keys={} control={}",
+        "start port={} keys={} control={} awareness={}",
         options.port,
         options.keys.display(),
-        options.control
+        options.control,
+        awareness
     ));
 
     let listener = match TcpListener::bind(("127.0.0.1", options.port)) {

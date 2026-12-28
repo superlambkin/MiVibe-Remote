@@ -679,6 +679,15 @@ def main(argv: list[str] | None = None) -> int:
 
         return run_internal_role_safely(arguments[1], arguments[2:])
 
+    # The scale of the screen has to be known before any window is made,
+    # because the screen click action needs the real position of the
+    # pointer and a window that does not know the scale is placed in a
+    # scaled up space.  Only the window of the application needs it, so
+    # the workers are left alone.
+    from standalone.dpi_awareness import set_dpi_awareness
+
+    _log(f"the awareness of the screen: {set_dpi_awareness()}")
+
     app = WebApp()
     try:
         app.run()

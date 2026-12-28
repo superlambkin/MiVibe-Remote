@@ -233,7 +233,7 @@ export function ButtonsSection({
           type: "click",
           x: point.x,
           y: point.y,
-          button: "left",
+          button: point.button === "left" ? "left" : "right",
           label: t("buttons.click"),
         },
       ]);
