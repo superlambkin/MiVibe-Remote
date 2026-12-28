@@ -50,7 +50,7 @@ def main() -> int:
         page.reload()
         page.wait_for_timeout(1500)
 
-        check("the rail lists six sections", page.locator(".rail__item").count() == 6)
+        check("the rail lists seven sections", page.locator(".rail__item").count() == 7)
         check("the status strip shows four values", page.locator(".strip__item").count() == 4)
         check("the saved mappings are listed", page.locator(".savedlist__row").count() >= 1)
         check(
@@ -61,8 +61,8 @@ def main() -> int:
             == 1,
         )
         check(
-            "the profile panel is present",
-            page.locator(".switchtarget").count() == 1,
+            "the profile switch is present",
+            page.locator(".actions__button").count() >= 1,
         )
         page.screenshot(path=str(OUT / f"ui-{language}-buttons.png"))
 
@@ -83,6 +83,23 @@ def main() -> int:
         page.wait_for_timeout(1200)
         check("the settings show the switches", page.locator(".toggle").count() >= 3)
         page.screenshot(path=str(OUT / f"ui-{language}-settings.png"))
+
+        # the preset settings have a screen of their own
+        page.goto(f"{BASE}/#presets")
+        page.wait_for_timeout(1500)
+        check(
+            "the preset settings show a row for every profile",
+            page.locator(".switchrow").count() >= 1,
+        )
+        check(
+            "the preset settings keep the switch target",
+            page.locator(".switchtarget").count() == 1,
+        )
+        check(
+            "the preset settings offer the target of the switch key",
+            page.locator(".switchrow__select").count() >= 1,
+        )
+        page.screenshot(path=str(OUT / f"ui-{language}-presets.png"))
 
         # the status screen copies and empties every log
         page.goto(f"{BASE}/#status")

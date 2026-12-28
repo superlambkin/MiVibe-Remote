@@ -8,11 +8,13 @@ import { DoctorSection } from "./sections/DoctorSection";
 import { StatusSection } from "./sections/StatusSection";
 import { HelpSection } from "./sections/HelpSection";
 import { ProfilePanel } from "./sections/ProfilePanel";
+import { PresetSection } from "./sections/PresetSection";
 import { KeyMonitor } from "./sections/KeyMonitor";
 import { useAppEvents } from "./components/useAppEvents";
 
 type SectionId =
   | "buttons"
+  | "presets"
   | "settings"
   | "doctor"
   | "monitor"
@@ -21,6 +23,7 @@ type SectionId =
 
 const SECTION_IDS: SectionId[] = [
   "buttons",
+  "presets",
   "settings",
   "doctor",
   "monitor",
@@ -57,11 +60,12 @@ function sectionFromHash(): SectionId {
 
 const SECTION_GLYPHS: Record<SectionId, string> = {
   buttons: "01",
-  settings: "02",
-  doctor: "03",
-  monitor: "04",
-  status: "05",
-  help: "06",
+  presets: "02",
+  settings: "03",
+  doctor: "04",
+  monitor: "05",
+  status: "06",
+  help: "07",
 };
 
 interface ToastState {
@@ -131,6 +135,7 @@ function Shell() {
       (
         [
           ["buttons", t("nav.buttons")],
+          ["presets", t("nav.presets")],
           ["settings", t("nav.settings")],
           ["doctor", t("nav.doctor")],
           ["monitor", t("nav.monitor")],
@@ -143,6 +148,7 @@ function Shell() {
 
   const titles: Record<SectionId, string> = {
     buttons: t("nav.buttons"),
+    presets: t("nav.presets"),
     settings: t("nav.settings"),
     doctor: t("nav.doctor"),
     monitor: t("nav.monitor"),
@@ -152,6 +158,7 @@ function Shell() {
 
   const hints: Record<SectionId, string> = {
     buttons: t("buttons.hint"),
+    presets: t("preset.detailHint"),
     settings: t("app.subtitle"),
     doctor: t("doctor.hint"),
     monitor: t("monitor.hint"),
@@ -316,6 +323,13 @@ function Shell() {
                   voiceHotkey={String(state?.config?.voice_hotkey ?? "rightalt")}
                 />
               </>
+            ) : null}
+            {section === "presets" ? (
+              <PresetSection
+                active={String(state?.config?.active_preset ?? "")}
+                onChanged={() => void loadState()}
+                notify={notify}
+              />
             ) : null}
             {section === "settings" ? (
               <SettingsSection
