@@ -593,6 +593,19 @@ def _check_origin(request) -> None:
     raise ApiError(403, "このリクエストは許可されていません")
 
 
+def _log_traceback() -> None:
+    """Write the traceback where the output of the process goes.
+
+    The application can run without a console, so the standard error can
+    be missing.  The traceback must not raise a second error.
+    """
+
+    try:
+        traceback.print_exc()
+    except Exception:  # noqa: BLE001 - the traceback is a help, not a must
+        pass
+
+
 def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
     """Serve one API request and return the status code and payload."""
 
@@ -676,7 +689,7 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             {"ok": False, "error": exc.message}, ensure_ascii=False
         ).encode("utf-8")
     except Exception as exc:  # noqa: BLE001 - the server never dies
-        traceback.print_exc()
+        _log_traceback()
         return 500, json.dumps(
             {"ok": False, "error": f"{type(exc).__name__}: {exc}"},
             ensure_ascii=False,

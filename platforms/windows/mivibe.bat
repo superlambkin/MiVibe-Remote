@@ -26,6 +26,7 @@ setlocal
 cd /d "%~dp0"
 
 set "PY=%~dp0.venv\Scripts\python.exe"
+set "PYW=%~dp0.venv\Scripts\pythonw.exe"
 if not exist "%PY%" goto NOENV
 
 if "%~1"=="" goto APP
@@ -46,14 +47,17 @@ if /i "%~1"=="logs" goto LOGS
 goto USAGE
 
 :UI
+rem pythonw keeps the console window of the application away, and start
+rem lets this script end so that its console closes right away.  The
+rem output of the application goes to the log folder.
 cd /d "%~dp0source"
-"%PY%" -m standalone.web_main
+start "" "%PYW%" -m standalone.web_main
 goto DONE
 
 :ADMIN
 rem The HID tap injects into WUDFHost, so an elevated run avoids the
 rem separate UAC prompt for the injection helper.
-powershell -NoProfile -Command "Start-Process -FilePath '%PY%' -ArgumentList '-m','standalone.xiaomi_main' -WorkingDirectory '%~dp0source' -Verb RunAs"
+powershell -NoProfile -Command "Start-Process -FilePath '%PYW%' -ArgumentList '-m','standalone.xiaomi_main' -WorkingDirectory '%~dp0source' -Verb RunAs"
 echo [mivibe] elevated launch requested (approve the UAC prompt)
 goto DONE
 
@@ -64,17 +68,17 @@ goto DONE
 
 :APP
 cd /d "%~dp0source"
-"%PY%" -m standalone.xiaomi_main
+start "" "%PYW%" -m standalone.xiaomi_main
 goto DONE
 
 :MIN
 cd /d "%~dp0source"
-"%PY%" -m standalone.xiaomi_main --minimized
+start "" "%PYW%" -m standalone.xiaomi_main --minimized
 goto DONE
 
 :SETTINGS
 cd /d "%~dp0source"
-"%PY%" -m remote_bridge_hub --role xiaomi-settings
+start "" "%PYW%" -m remote_bridge_hub --role xiaomi-settings
 goto DONE
 
 :CHECK

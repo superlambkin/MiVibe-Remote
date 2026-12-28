@@ -482,8 +482,29 @@ def _show_message(title: str, body: str) -> None:
             pass
 
 
+def _attach_console_log() -> None:
+    """Keep the output of a window without a console in a log file.
+
+    The application starts with pythonw, so it has no console window.  A
+    handle that is left over from the script that started it would point
+    to a console that is gone, so the output always goes to the log file.
+    """
+
+    under_pythonw = str(sys.executable).lower().endswith("pythonw.exe")
+    if not under_pythonw and sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        stream = (LOG_DIR / "console.log").open("a", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+    sys.stdout = stream
+    sys.stderr = stream
+
+
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
+    _attach_console_log()
     if arguments[:1] == ["--role"]:
         # A packaged worker is the same executable with a role.  Without this
         # the worker would start a second copy of the whole application.

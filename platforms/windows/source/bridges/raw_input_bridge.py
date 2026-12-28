@@ -1445,7 +1445,14 @@ class T1Bridge:
                     elif header.dwType == RIM_TYPEHID:
                         self.on_event(parse_hid(header, body))
                 except Exception as exc:
-                    print(f"event parse/action error: {exc}", file=sys.stderr, flush=True)
+                    # The application can run without a console, so the
+                    # standard error can be missing.
+                    if sys.stderr is not None:
+                        print(
+                            f"event parse/action error: {exc}",
+                            file=sys.stderr,
+                            flush=True,
+                        )
             return 0
         if msg == WM_DESTROY:
             user32.PostQuitMessage(0)

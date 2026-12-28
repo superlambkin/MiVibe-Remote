@@ -47,8 +47,9 @@ if "%SKIP_STOP%"=="0" (
 )
 
 echo [MyMiVibeRemote] starting...
-set "MIVIBE_STARTUP_PROFILE=%PROFILE%"
-powershell -NoProfile -Command "Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','set MIVIBE_STARTUP_PROFILE=%PROFILE% && %APP_DIR%\mivibe.bat ui' -WindowStyle Hidden" >nul 2>&1
+rem pythonw keeps the console window of the application away.  Its
+rem output goes to the log folder of the application.
+powershell -NoProfile -Command "$env:MIVIBE_STARTUP_PROFILE='%PROFILE%'; Start-Process -FilePath '%APP_DIR%\.venv\Scripts\pythonw.exe' -ArgumentList '-m','standalone.web_main' -WorkingDirectory '%APP_DIR%\source'" >nul 2>&1
 
 ping -n 6 127.0.0.1 >nul
 set "URL_FILE=%APPDATA%\MiVibeRemote\ui_url.txt"
