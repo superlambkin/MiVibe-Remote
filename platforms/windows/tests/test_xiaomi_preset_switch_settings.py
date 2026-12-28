@@ -24,6 +24,15 @@ from bridges.xiaomi.xiaomi_config import (
 from standalone.web_api import ApiContext, handle_request
 
 
+class _Foreground:
+    """The application in front, as the API reports it."""
+
+    def __init__(self, process: str, title: str) -> None:
+        self.process = process
+        self.title = title
+        self.executable = process
+
+
 class _Request:
     """Minimal request stand-in for the API handler."""
 
@@ -158,6 +167,95 @@ class SwitchTargetApiTests(unittest.TestCase):
         _status, payload = self._call("GET", "/api/state")
 
         self.assertEqual(payload["data"]["cycle_target"], "obsidian")
+
+
+class PresetProcessApiTests(unittest.TestCase):
+    """The applications that have a profile of their own."""
+
+    def setUp(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temporary.cleanup)
+        root = Path(self._temporary.name)
+        self.config_path = root / "xiaomi.json"
+        self.keys_path = root / "xiaomi_keys.json"
+        self.config_path.write_text(
+            json.dumps({"active_preset": "codex"}), encoding="utf-8"
+        )
+        self.keys_path.write_text(
+            json.dumps(
+                {
+                    "button_bindings": {},
+                    "custom_presets": {"custom_1": {"name": "Obsidian"}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.context = ApiContext(
+            config_path=self.config_path,
+            keys_path=self.keys_path,
+            log_dir=root / "logs",
+            foreground_app=lambda: _Foreground("Obsidian.exe", "Obsidian"),
+        )
+
+    def _call(self, method: str, path: str, body: bytes = b""):
+        status, payload = handle_request(_Request(method, path, body), self.context)
+        return status, json.loads(payload.decode("utf-8"))
+
+    def test_a_profile_is_given_to_an_application(self) -> None:
+        body = json.dumps(
+            {"process": "Obsidian.exe", "profile": "custom_1"}
+        ).encode("utf-8")
+
+        status, payload = self._call("POST", "/api/preset/processes", body)
+
+        self.assertEqual(status, 200)
+        rows = payload["data"]["processes"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["process"], "Obsidian.exe")
+        self.assertEqual(rows[0]["name"], "Obsidian")
+
+    def test_the_application_in_front_can_be_added(self) -> None:
+        body = json.dumps({"profile": "custom_1"}).encode("utf-8")
+
+        status, payload = self._call("POST", "/api/preset/follow-current", body)
+
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["data"]["process"], "Obsidian.exe")
+
+    def test_an_application_can_be_removed(self) -> None:
+        body = json.dumps(
+            {"process": "Obsidian.exe", "profile": "custom_1"}
+        ).encode("utf-8")
+        self._call("POST", "/api/preset/processes", body)
+
+        body = json.dumps({"process": "Obsidian.exe"}).encode("utf-8")
+        _status, payload = self._call("POST", "/api/preset/processes", body)
+
+        self.assertEqual(payload["data"]["processes"], [])
+
+    def test_the_follow_can_be_switched(self) -> None:
+        body = json.dumps({"enabled": True}).encode("utf-8")
+
+        status, payload = self._call("POST", "/api/preset/follow", body)
+
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["data"]["enabled"])
+        stored = json.loads(self.config_path.read_text(encoding="utf-8"))
+        self.assertTrue(stored["preset_follow_foreground"])
+
+    def test_the_state_carries_the_applications_and_the_switch(self) -> None:
+        body = json.dumps(
+            {"process": "Obsidian.exe", "profile": "custom_1"}
+        ).encode("utf-8")
+        self._call("POST", "/api/preset/processes", body)
+        self._call("POST", "/api/preset/follow", json.dumps({"enabled": True}).encode())
+
+        _status, payload = self._call("GET", "/api/state")
+
+        self.assertTrue(payload["data"]["preset_follow_foreground"])
+        self.assertEqual(
+            payload["data"]["preset_processes"][0]["process"], "Obsidian.exe"
+        )
 
 
 if __name__ == "__main__":

@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type CustomPreset, type SwitchTargetRow } from "../api/client";
+import {
+  api,
+  type CustomPreset,
+  type PresetProcess,
+  type SwitchTargetRow,
+} from "../api/client";
 import { useI18n } from "../i18n";
-import { Card, Pill } from "../components/Primitives";
+import { Card, Pill, Toggle } from "../components/Primitives";
 
 /**
  * The details of the profiles.
@@ -25,6 +30,9 @@ export function PresetSection({
   const [target, setTarget] = useState("");
   const [launch, setLaunch] = useState(false);
   const [rows, setRows] = useState<SwitchTargetRow[]>([]);
+  const [processes, setProcesses] = useState<PresetProcess[]>([]);
+  const [follow, setFollow] = useState(false);
+  const [newProfile, setNewProfile] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -36,6 +44,9 @@ export function PresetSection({
       setTarget(setting.target);
       setLaunch(setting.launch);
       setRows(setting.presets ?? []);
+      const mapping = await api.presetProcesses();
+      setProcesses(mapping.processes ?? []);
+      setFollow(Boolean(mapping.follow));
     } catch (error) {
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
     }
@@ -93,6 +104,29 @@ export function PresetSection({
 
   const nameOf = (id: string) =>
     custom.find((item) => item.id === id)?.name ?? id;
+
+  const toggleFollow = (enabled: boolean) =>
+    run(async () => {
+      const result = await api.setFollowForeground(enabled);
+      setFollow(Boolean(result.enabled));
+      setProcesses(result.processes ?? []);
+    });
+
+  const changeProcess = (process: string, profile: string) =>
+    run(async () => {
+      const result = await api.setPresetProcess(process, profile);
+      setProcesses(result.processes ?? []);
+    });
+
+  const addCurrentApp = () =>
+    run(async () => {
+      const result = await api.addForegroundProcess(newProfile);
+      setProcesses(result.processes ?? []);
+      notify(
+        `${t("preset.processAdded")}: ${result.process}`,
+        "ok"
+      );
+    });
 
   return (
     <>
@@ -177,6 +211,73 @@ export function PresetSection({
               </span>
             </label>
           ) : null}
+        </div>
+      </Card>
+
+      <Card title={t("preset.followTitle")} hint={t("preset.followHint")}>
+        <Toggle
+          checked={follow}
+          onChange={(next) => void toggleFollow(next)}
+          title={t("preset.followTitle")}
+          hint={t("preset.followHint")}
+        />
+      </Card>
+
+      <Card title={t("preset.processTitle")} hint={t("preset.processHint")}>
+        {processes.length > 0 ? (
+          <div className="switchrows">
+            {processes.map((row) => (
+              <div className="switchrow" key={row.process}>
+                <span className="switchrow__name">{row.process}</span>
+                <select
+                  className="input input--mono switchrow__select"
+                  value={row.profile}
+                  onChange={(event) =>
+                    void changeProcess(row.process, event.target.value)
+                  }
+                  disabled={busy}
+                >
+                  {presets.map((preset) => (
+                    <option key={preset} value={preset}>
+                      {nameOf(preset)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="preset__tool"
+                  onClick={() => void changeProcess(row.process, "")}
+                  disabled={busy}
+                  title={t("preset.processRemove")}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="muted">{t("preset.processEmpty")}</p>
+        )}
+        <div className="actions" style={{ marginTop: 14 }}>
+          <select
+            className="input input--mono switchrow__select"
+            value={newProfile}
+            onChange={(event) => setNewProfile(event.target.value)}
+            disabled={busy || presets.length === 0}
+          >
+            <option value="">{t("preset.processChoose")}</option>
+            {presets.map((preset) => (
+              <option key={preset} value={preset}>
+                {nameOf(preset)}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn btn--small"
+            onClick={() => void addCurrentApp()}
+            disabled={busy || !newProfile}
+          >
+            {t("preset.addCurrent")}
+          </button>
         </div>
       </Card>
 

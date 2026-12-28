@@ -708,6 +708,9 @@ def default_config() -> dict:
         "voice": default_voice_config(),
         "active_preset": "codex",
         "switch_targets": {},
+        # The profile of the application in front, without asking.
+        "preset_follow_foreground": False,
+        "preset_process_map": {},
         "raw_mapping_enabled": True,
         "tv_action_ready_delay": 2.0,
         "special_key_hook_enabled": True,

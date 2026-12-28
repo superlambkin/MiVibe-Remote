@@ -140,6 +140,18 @@ export interface CustomPreset {
   name: string;
 }
 
+/** An application that has a profile of its own. */
+export interface PresetProcess {
+  process: string;
+  profile: string;
+  name: string;
+}
+
+export interface PresetProcesses {
+  processes: PresetProcess[];
+  follow: boolean;
+}
+
 export interface PresetInfo {
   presets: string[];
   active: string;
@@ -234,6 +246,47 @@ export const api = {
       };
     }
     return request<{ keys: KeyEvent[] }>("/api/lastkeys");
+  },
+  presetProcesses: async (): Promise<PresetProcesses> => {
+    if (MOCK_MODE) {
+      return { processes: [], follow: false };
+    }
+    return request<PresetProcesses>("/api/preset/processes");
+  },
+  setPresetProcess: async (process: string, profile: string) => {
+    if (MOCK_MODE) {
+      return { processes: [] };
+    }
+    return request<{ processes: PresetProcess[] }>("/api/preset/processes", {
+      method: "POST",
+      body: JSON.stringify({ process, profile }),
+    });
+  },
+  setFollowForeground: async (enabled: boolean) => {
+    if (MOCK_MODE) {
+      return { enabled, processes: [] };
+    }
+    return request<{ enabled: boolean; processes: PresetProcess[] }>(
+      "/api/preset/follow",
+      {
+        method: "POST",
+        body: JSON.stringify({ enabled }),
+      }
+    );
+  },
+  addForegroundProcess: async (profile: string) => {
+    if (MOCK_MODE) {
+      return { process: "app.exe", title: "", profile, processes: [] };
+    }
+    return request<{
+      process: string;
+      title: string;
+      profile: string;
+      processes: PresetProcess[];
+    }>("/api/preset/follow-current", {
+      method: "POST",
+      body: JSON.stringify({ profile }),
+    });
   },
   clearLog: async (name: string) => {
     if (MOCK_MODE) {

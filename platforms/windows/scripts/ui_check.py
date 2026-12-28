@@ -106,6 +106,17 @@ def main() -> int:
             page.locator(".switchtarget").count() == 1,
         )
         check(
+            "the preset settings can follow the current app",
+            page.locator(".toggle").count() >= 1,
+        )
+        check(
+            "the preset settings offer the applications",
+            page.locator(".card", has_text="アプリ").count()
+            + page.locator(".card", has_text="应用").count()
+            + page.locator(".card", has_text="Applications").count()
+            >= 1,
+        )
+        check(
             "the preset settings offer the target of the switch key",
             page.locator(".switchrow__select").count() >= 1,
         )

@@ -15,6 +15,7 @@ import threading
 import time
 import webview
 
+from standalone.foreground import detect_foreground, profile_for_process
 from standalone.mivibe_doctor import render_report, run_doctor_checks
 from standalone.web_api import ApiContext, EventHub
 from standalone.web_server import UiServer, find_free_port
@@ -215,6 +216,64 @@ class ControlListener:
         return self.keys[:count]
 
 
+class ForegroundWatcher:
+    """Follow the application in front with the profile that belongs to it.
+
+    The window asks the user for the profile of an application once.  After
+    that the switch happens on its own, whenever another application comes
+    to the front.
+    """
+
+    def __init__(self, app: "WebApp", interval: float = 2.0) -> None:
+        self.app = app
+        self.interval = max(0.5, float(interval))
+        self.stop_event = threading.Event()
+        self.thread: threading.Thread | None = None
+        self.last_process = ""
+
+    def start(self) -> None:
+        if self.thread is not None:
+            return
+        self.thread = threading.Thread(
+            target=self._run, name="mivibe-foreground", daemon=True
+        )
+        self.thread.start()
+
+    def stop(self) -> None:
+        self.stop_event.set()
+
+    def _run(self) -> None:
+        while not self.stop_event.is_set():
+            try:
+                self.check()
+            except Exception as exc:  # noqa: BLE001 - the watcher never breaks
+                _log(f"foreground watcher failed {type(exc).__name__}: {exc}")
+            self.stop_event.wait(self.interval)
+
+    def check(self) -> str:
+        """Switch the profile when the application in front has one."""
+
+        config = load_config(CONFIG_PATH)
+        if not bool(config.get("preset_follow_foreground", False)):
+            return ""
+        app = detect_foreground()
+        if app is None or not app.process:
+            return ""
+        self.last_process = app.process
+        mapping = config.get("preset_process_map")
+        if not isinstance(mapping, dict):
+            return ""
+        profile = profile_for_process(app.process, mapping)
+        if not profile:
+            return ""
+        active = str(config.get("active_preset") or "")
+        if profile == active:
+            return ""
+        applied = self.app.apply_profile(profile)
+        _log(f"foreground {app.process} activated the profile {applied}")
+        return applied
+
+
 class WebApp:
     """The tray application with the React window."""
 
@@ -225,6 +284,7 @@ class WebApp:
         self.server: UiServer | None = None
         self.control = ControlListener(self)
         self.events = EventHub()
+        self.foreground = ForegroundWatcher(self)
 
     # -- api -----------------------------------------------------------
     def _apply_preset(self, preset: str) -> str:
@@ -236,6 +296,13 @@ class WebApp:
         save_config(config, CONFIG_PATH)
         save_keys_config(keys, KEYS_CONFIG_PATH)
         _log(f"preset activated {applied}")
+        return applied
+
+    def apply_profile(self, preset: str) -> str:
+        """Switch the profile and tell the window about it."""
+
+        applied = self._apply_preset(preset)
+        self.events.publish({"type": "switched", "preset": applied})
         return applied
 
     def _run_power_action(self) -> str:
@@ -322,15 +389,17 @@ class WebApp:
         def quit_app(_icon, _item):
             self.shutdown()
 
+        # The tray of the system speaks one simple language, so it stays the
+        # same in every setup of Windows.
         menu = pystray.Menu(
             pystray.MenuItem(
-                "按键与语音设置", lambda: open_section("buttons"), default=True
+                "Open", lambda: open_section("buttons"), default=True
             ),
-            pystray.MenuItem("环境检查", lambda: open_section("doctor")),
-            pystray.MenuItem("状态", lambda: open_section("status")),
+            pystray.MenuItem("Diagnostics", lambda: open_section("doctor")),
+            pystray.MenuItem("Status", lambda: open_section("status")),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("重启桥接", restart_bridge),
-            pystray.MenuItem("退出", quit_app),
+            pystray.MenuItem("Restart bridge", restart_bridge),
+            pystray.MenuItem("Quit", quit_app),
         )
         icon = pystray.Icon("mivibe", icon=self._icon_image(), title="MyMiVibeRemote", menu=menu)
         return icon
@@ -427,6 +496,7 @@ class WebApp:
         # before the workers start, so a second copy stops here instead of
         # leaving orphaned workers behind.
         self.control.start()
+        self.foreground.start()
         try:
             self.workers.start()
             self._apply_startup_profile()
@@ -450,6 +520,7 @@ class WebApp:
             # Closing the window ends the web view, and the workers have to
             # go with it.  A bridge that stays behind keeps the single
             # instance lock and the next start has no working bridge.
+            self.foreground.stop()
             self.workers.stop()
             self.control.stop()
 

@@ -182,6 +182,11 @@ def build_state(context: ApiContext) -> dict:
         "cycle_target": cycle_target,
         # The name of every profile of the user, so the window can show it.
         "preset_names": preset_names,
+        # The applications that have a profile of their own.
+        "preset_processes": _process_map(context),
+        "preset_follow_foreground": bool(
+            config.get("preset_follow_foreground", False)
+        ),
     }
 
 
@@ -504,6 +509,97 @@ def _follow_foreground(context: ApiContext) -> dict:
             pass
     return data
 
+def _process_map(context: ApiContext) -> list[dict]:
+    """Return the applications that have a profile of their own."""
+
+    config = _read_json(context.config_path)
+    mapping = config.get("preset_process_map")
+    if not isinstance(mapping, dict):
+        return []
+    names = _preset_names(_read_json(context.keys_path))
+    rows = []
+    for process, profile in mapping.items():
+        profile_id = str(profile or "")
+        if not profile_id:
+            continue
+        rows.append(
+            {
+                "process": str(process),
+                "profile": profile_id,
+                "name": names.get(profile_id, profile_id),
+            }
+        )
+    return rows
+
+
+def _preset_names(keys: dict) -> dict:
+    """Return the name that the user gave to every profile."""
+
+    names: dict[str, str] = {}
+    definitions = keys.get("custom_presets")
+    if isinstance(definitions, dict):
+        for preset_id, details in definitions.items():
+            if isinstance(details, dict):
+                names[str(preset_id)] = str(details.get("name") or preset_id)
+    return names
+
+
+def _set_process_map(context: ApiContext, payload: dict) -> dict:
+    """Store the profile of an application, or remove it."""
+
+    config = _read_json(context.config_path)
+    mapping = config.get("preset_process_map")
+    mapping = dict(mapping) if isinstance(mapping, dict) else {}
+    process = str(payload.get("process") or "").strip()
+    profile = str(payload.get("profile") or "").strip()
+    if process and profile:
+        mapping[process] = profile
+    elif process:
+        mapping.pop(process, None)
+    config["preset_process_map"] = mapping
+    _write_json(context.config_path, config)
+    return {"processes": _process_map(context)}
+
+
+def _set_follow_foreground(context: ApiContext, payload: dict) -> dict:
+    """Switch the profile with the application in front, or not."""
+
+    config = _read_json(context.config_path)
+    config["preset_follow_foreground"] = bool(payload.get("enabled"))
+    _write_json(context.config_path, config)
+    return {
+        "enabled": bool(config["preset_follow_foreground"]),
+        "processes": _process_map(context),
+    }
+
+
+def _add_foreground_process(context: ApiContext, payload: dict) -> dict:
+    """Give the application in front the profile that the user names."""
+
+    detector = context.foreground_app or detect_foreground
+    app = detector()
+    if app is None:
+        raise ApiError(503, "フォアグラウンドのアプリを取得できませんでした")
+    process = str(app.process or "").strip()
+    if not process:
+        raise ApiError(503, "フォアグラウンドのアプリが不明です")
+    profile = str(payload.get("profile") or "").strip()
+    if not profile:
+        raise ApiError(400, "プリセットが指定されていません")
+    config = _read_json(context.config_path)
+    mapping = config.get("preset_process_map")
+    mapping = dict(mapping) if isinstance(mapping, dict) else {}
+    mapping[process] = profile
+    config["preset_process_map"] = mapping
+    _write_json(context.config_path, config)
+    return {
+        "process": process,
+        "title": str(app.title or ""),
+        "profile": profile,
+        "processes": _process_map(context),
+    }
+
+
 def _custom_preset_payload(keys: dict) -> list[dict]:
     """Return the custom profiles with their display names."""
 
@@ -714,6 +810,33 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             }
         elif path == "/api/foreground" and method == "GET":
             payload = {"ok": True, "data": _follow_foreground(context)}
+        elif path == "/api/preset/processes" and method == "GET":
+            payload = {
+                "ok": True,
+                "data": {
+                    "processes": _process_map(context),
+                    "follow": bool(
+                        _read_json(context.config_path).get(
+                            "preset_follow_foreground", False
+                        )
+                    ),
+                },
+            }
+        elif path == "/api/preset/processes" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _set_process_map(context, _read_body(request)),
+            }
+        elif path == "/api/preset/follow" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _set_follow_foreground(context, _read_body(request)),
+            }
+        elif path == "/api/preset/follow-current" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _add_foreground_process(context, _read_body(request)),
+            }
         elif path == "/api/preset/create" and method == "POST":
             body = _read_body(request)
             payload = {"ok": True, "data": _create_preset(context, str(body.get("name") or ""))}

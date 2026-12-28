@@ -484,6 +484,18 @@ class XiaomiSpecialKeyHook:
     def _call_next(self, code: int, wparam: int, lparam: int) -> int:
         return int(self.user32.CallNextHookEx(self.hook, code, wparam, lparam))
 
+    def set_button_bindings(self, button_bindings: dict) -> None:
+        """Take a new mapping.
+
+        The mapping of the profile in use changes while the bridge runs,
+        so the bridge reads it again instead of keeping the one of its
+        start.
+        """
+
+        self.button_bindings = (
+            button_bindings if isinstance(button_bindings, dict) else {}
+        )
+
     def _first_button_action(self, name: str) -> dict | None:
         actions = self.button_bindings.get(name, [])
         if isinstance(actions, dict):
@@ -966,6 +978,39 @@ class XiaomiSpecialKeyHook:
         self.reset_direct_hid_state()
         if self.thread_id:
             self.user32.PostThreadMessageW(self.thread_id, self.WM_QUIT, 0, 0)
+
+
+def watch_key_mappings(
+    special_keys,
+    keys_path: Path,
+    action_guard,
+    interval: float = 2.0,
+) -> None:
+    """Read the key mapping again when the configuration changes.
+
+    The profile in use can change while the bridge runs, and the mapping
+    of the profile belongs to the configuration of the keys.  Without this
+    the bridge would keep the mapping of its start.
+    """
+
+    last_seen: float | None = None
+    while True:
+        try:
+            stamp = keys_path.stat().st_mtime
+        except OSError:
+            stamp = None
+        if stamp is not None and stamp != last_seen:
+            last_seen = stamp
+            try:
+                keys = load_keys_config(keys_path)
+                special_keys.set_button_bindings(keys.get("button_bindings", {}))
+                print("XIAOMI KEY MAPPING reloaded", flush=True)
+            except Exception as exc:  # noqa: BLE001 - the bridge keeps running
+                print(
+                    f"XIAOMI KEY MAPPING reload failed {type(exc).__name__}: {exc}",
+                    flush=True,
+                )
+        time.sleep(max(0.5, float(interval)))
 
 
 class XiaomiGattHidSession:
@@ -1866,6 +1911,15 @@ def main(argv: list[str] | None = None) -> int:
         action_guard,
         cycle_runtime_preset,
     )
+    # The mapping of the profile in use can change while the bridge runs,
+    # so it is read again when the configuration changes.
+    mapping_watcher = threading.Thread(
+        target=watch_key_mappings,
+        args=(special_keys, Path(KEYS_CONFIG_PATH), action_guard),
+        name="xiaomi-mapping-watch",
+        daemon=True,
+    )
+    mapping_watcher.start()
     # Arm TV once the key-mapping paths are installed. Voice GATT may connect,
     # disconnect or be unavailable without disabling any configured button.
     action_guard.mark_ready()

@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 import socket
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -103,6 +104,14 @@ class StartupOrderTests(unittest.TestCase):
 
 class MainTests(unittest.TestCase):
     """A second copy stops quietly instead of showing an error."""
+
+    def setUp(self) -> None:
+        # The tests must not write into the log of the real application.
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        patcher = mock.patch.object(web_main, "LOG_DIR", Path(temporary.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_a_running_copy_returns_without_an_error(self) -> None:
         with mock.patch.object(
