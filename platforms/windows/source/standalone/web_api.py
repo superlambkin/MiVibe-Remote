@@ -480,6 +480,20 @@ def _activate_preset_only(context: ApiContext, preset: str) -> dict:
     return {"preset": applied, "presets": _preset_list(context)}
 
 
+def _voice_devices(context: ApiContext) -> dict:
+    """The recording devices the user can choose for the voice input."""
+
+    from bridges.audio.audio_router import list_input_devices
+    from bridges.xiaomi.xiaomi_config import voice_settings
+
+    settings = voice_settings(_read_json(context.config_path))
+    return {
+        "devices": list_input_devices(),
+        "source": settings.get("audio_source", "remote"),
+        "device": settings.get("audio_device", ""),
+    }
+
+
 def _show_marker(context: ApiContext, payload: dict) -> dict:
     """Show the point of a click on the screen."""
 
@@ -929,6 +943,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": _show_marker(context, _read_body(request))}
         elif path == "/api/screen/capture" and method == "POST":
             payload = {"ok": True, "data": _capture_screen_point(context, _read_body(request))}
+        elif path == "/api/voice/devices" and method == "GET":
+            payload = {"ok": True, "data": _voice_devices(context)}
         elif path == "/api/switch-target" and method == "GET":
             active = _switch_target(context)
             payload = {

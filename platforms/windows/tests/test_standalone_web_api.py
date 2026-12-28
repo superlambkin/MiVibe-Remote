@@ -366,5 +366,20 @@ class LogTests(unittest.TestCase):
         self.assertIn("ブリッジを起動しました", "\n".join(entry["lines"]))
 
 
+    def test_the_recording_devices_are_served(self) -> None:
+        status, payload = self._call("GET", "/api/voice/devices")
+        self.assertEqual(status, 200)
+        self.assertIn("devices", payload["data"])
+        self.assertIn("source", payload["data"])
+        self.assertIn("device", payload["data"])
+
+    def test_the_recording_devices_carry_a_name(self) -> None:
+        status, payload = self._call("GET", "/api/voice/devices")
+        self.assertEqual(status, 200)
+        for device in payload["data"]["devices"]:
+            self.assertIn("index", device)
+            self.assertIn("name", device)
+
+
 if __name__ == "__main__":
     unittest.main()
