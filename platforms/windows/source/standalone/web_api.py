@@ -148,17 +148,17 @@ def build_state(context: ApiContext) -> dict:
     """Collect everything the front end needs for one render."""
 
     from bridges.xiaomi.xiaomi_config import (
-        available_preset_order,
         custom_preset_definitions,
-        next_preset,
+        preset_switch_setting,
     )
 
     config = _read_json(context.config_path)
     keys = _read_json(context.keys_path)
     command = context.autostart_command()
-    order = available_preset_order(keys)
     active = str(config.get("active_preset") or "")
-    cycle_target = next_preset(active, order) if active else ""
+    # The key with the switch action uses the target of the profile in use,
+    # the same target that the switch key of the remote uses.
+    cycle_target = str(preset_switch_setting(config, active).get("target") or active)
     # The name that the user gave to a profile of their own.
     preset_names = {
         str(preset): str(details.get("name") or preset)

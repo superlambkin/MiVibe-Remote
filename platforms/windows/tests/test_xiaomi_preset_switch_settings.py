@@ -140,6 +140,25 @@ class SwitchTargetApiTests(unittest.TestCase):
         self.assertEqual(rows["wechat"]["target"], "qianwen")
         self.assertFalse(rows["wechat"]["launch"])
 
+    def test_the_cycle_target_is_the_target_of_the_profile_in_use(self) -> None:
+        """A key with the switch action uses the target of the profile.
+
+        The target is the one that the profile chose, and not the next
+        profile of the order.
+        """
+
+        self.config_path.write_text(
+            json.dumps({"active_preset": "music"}), encoding="utf-8"
+        )
+        body = json.dumps(
+            {"preset": "music", "target": "obsidian", "launch": True}
+        ).encode("utf-8")
+        self._call("POST", "/api/switch-target", body)
+
+        _status, payload = self._call("GET", "/api/state")
+
+        self.assertEqual(payload["data"]["cycle_target"], "obsidian")
+
 
 if __name__ == "__main__":
     unittest.main()
