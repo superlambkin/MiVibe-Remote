@@ -8,7 +8,11 @@ import unittest
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 sys.path.insert(0, str(SOURCE))
 
-from bridges.xiaomi.xiaomi_config import apply_voice_text_settings
+from bridges.xiaomi.xiaomi_config import (
+    apply_voice_text_settings,
+    voice_input_target,
+    voice_settings,
+)
 
 
 class VoiceTextSettingsTests(unittest.TestCase):
@@ -78,6 +82,43 @@ class VoiceTextSettingsTests(unittest.TestCase):
     def test_non_positive_timeout_is_rejected(self) -> None:
         with self.assertRaises(ValueError):
             apply_voice_text_settings({}, {"asr_timeout": 0})
+
+
+class VoiceInputTargetTests(unittest.TestCase):
+    """The voice input can go to the ASR or to the voice typing of Windows."""
+
+    def test_the_asr_is_the_default(self) -> None:
+        self.assertEqual(voice_input_target(""), "asr")
+        self.assertEqual(voice_input_target(None), "asr")
+        self.assertEqual(voice_input_target("asr"), "asr")
+
+    def test_every_spelling_of_windows_means_the_same_target(self) -> None:
+        for value in ("windows", "Windows", " win ", "win_h", "win+h", "voice_typing"):
+            self.assertEqual(voice_input_target(value), "windows", value)
+
+    def test_the_stored_target_is_normalized(self) -> None:
+        settings = voice_settings({"voice": {"input_target": "Win+H"}})
+
+        self.assertEqual(settings["input_target"], "windows")
+
+    def test_a_missing_target_falls_back_to_the_asr(self) -> None:
+        settings = voice_settings({"voice": {}})
+
+        self.assertEqual(settings["input_target"], "asr")
+
+    def test_the_settings_ui_writes_the_target(self) -> None:
+        config = {"voice": {"text_mode": True}}
+
+        apply_voice_text_settings(config, {"input_target": "windows"})
+
+        self.assertEqual(config["voice"]["input_target"], "windows")
+
+    def test_a_missing_target_keeps_the_stored_one(self) -> None:
+        config = {"voice": {"text_mode": True, "input_target": "windows"}}
+
+        apply_voice_text_settings(config, {"asr_language": "ja"})
+
+        self.assertEqual(config["voice"]["input_target"], "windows")
 
 
 if __name__ == "__main__":

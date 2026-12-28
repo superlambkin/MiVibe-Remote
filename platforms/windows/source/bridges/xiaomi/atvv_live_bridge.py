@@ -64,6 +64,8 @@ from .xiaomi_config import (
     save_config,
     save_keys_config,
     voice_hotkey_from_configs,
+    VOICE_INPUT_TARGET_WINDOWS,
+    VOICE_WINDOWS_HOTKEY,
 )
 from .hid_report_tap import XiaomiHidReportTap
 from .voice_session import VoiceSession, VoiceSessionSettings
@@ -1443,7 +1445,14 @@ async def bridge_once(
     hid_session: XiaomiGattHidSession | None = None
     session_id: int | None = None
     mic_opened = False
-    voice_shortcut = VoiceShortcut(voice_hotkey, voice_shortcut_enabled)
+    # The voice typing of Windows opens with Win+H and with no other chord,
+    # so the microphone and the hotkey use that one when it is the target.
+    shortcut_hotkey = (
+        VOICE_WINDOWS_HOTKEY
+        if voice_settings.input_target == VOICE_INPUT_TARGET_WINDOWS
+        else voice_hotkey
+    )
+    voice_shortcut = VoiceShortcut(shortcut_hotkey, voice_shortcut_enabled)
     voice_session = VoiceSession(voice_settings)
 
     try:
@@ -1864,7 +1873,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"XIAOMI CONTROL PORT {XIAOMI_CONTROL_PORT}", flush=True)
     if voice_settings.text_mode:
         print(
-            f"XIAOMI VOICE TEXT MODE asr_url={voice_settings.asr_url} "
+            f"XIAOMI VOICE TEXT MODE target={voice_settings.input_target} "
+            f"asr_url={voice_settings.asr_url} "
             f"language={voice_settings.asr_language} "
             f"timeout={voice_settings.asr_timeout:.0f}s "
             f"min_hold_ms={voice_settings.min_hold_ms} "

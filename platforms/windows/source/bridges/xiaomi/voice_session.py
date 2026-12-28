@@ -32,6 +32,7 @@ class VoiceSessionSettings:
     """Runtime settings of the voice-to-text path."""
 
     text_mode: bool = False
+    input_target: str = "asr"
     asr_url: str = DEFAULT_ASR_URL
     asr_language: str = DEFAULT_ASR_LANGUAGE
     asr_timeout: float = DEFAULT_ASR_TIMEOUT
@@ -48,6 +49,7 @@ class VoiceSessionSettings:
         section = voice_settings(config)
         return cls(
             text_mode=bool(section["text_mode"]),
+            input_target=str(section.get("input_target") or "asr"),
             asr_url=str(section["asr_url"]),
             asr_language=str(section["asr_language"]),
             asr_timeout=float(section["asr_timeout"]),
@@ -104,6 +106,7 @@ class VoiceSession:
         if rate != self.settings.sample_rate:
             self.settings = VoiceSessionSettings(
                 text_mode=self.settings.text_mode,
+                input_target=self.settings.input_target,
                 asr_url=self.settings.asr_url,
                 asr_language=self.settings.asr_language,
                 asr_timeout=self.settings.asr_timeout,
@@ -162,6 +165,15 @@ class VoiceSession:
             print(
                 f"XIAOMI VOICE discarded hold_ms={hold_ms:.0f} "
                 f"min_hold_ms={self.settings.min_hold_ms}",
+                flush=True,
+            )
+            return True
+        if self.settings.input_target == "windows":
+            # The voice typing of Windows writes the text on its own, so a
+            # second transcription would type everything twice.
+            print(
+                "XIAOMI VOICE windows_target "
+                "(the voice typing of Windows handles the text)",
                 flush=True,
             )
             return True

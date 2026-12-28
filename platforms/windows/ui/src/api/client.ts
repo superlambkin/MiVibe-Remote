@@ -9,6 +9,7 @@ export interface AppConfig {
   voice_hotkey?: string;
   voice?: {
     text_mode?: boolean;
+    input_target?: string;
     asr_url?: string;
     asr_language?: string;
     asr_timeout?: number;

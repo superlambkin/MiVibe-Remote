@@ -110,57 +110,87 @@ export function SettingsSection({
           title={t("settings.textMode")}
           hint={t("settings.textModeHint")}
         />
-        <div className="row" style={{ marginTop: 18 }}>
-          <Field label={t("settings.asrUrl")}>
-            <input
-              className="input input--mono"
-              value={voice.asr_url ?? "http://127.0.0.1:9000/asr"}
-              onChange={(event) => patchVoice({ asr_url: event.target.value })}
-            />
-          </Field>
-          <Field label={t("settings.asrLanguage")}>
-            <input
-              className="input input--mono"
-              value={voice.asr_language ?? "ja"}
-              onChange={(event) => patchVoice({ asr_language: event.target.value })}
-            />
-          </Field>
+        <div className="field" style={{ marginTop: 18 }}>
+          <span className="field__label">{t("settings.voiceTarget")}</span>
+          <div className="segmented">
+            {(["asr", "windows"] as const).map((target) => (
+              <button
+                key={target}
+                className={`segmented__button${
+                  (voice.input_target ?? "asr") === target
+                    ? " segmented__button--active"
+                    : ""
+                }`}
+                onClick={() => patchVoice({ input_target: target })}
+                disabled={!voice.text_mode}
+              >
+                {target === "asr"
+                  ? t("settings.voiceTargetAsr")
+                  : t("settings.voiceTargetWindows")}
+              </button>
+            ))}
+          </div>
+          <span className="field__hint">{t("settings.voiceTargetHint")}</span>
         </div>
-        <div className="row" style={{ marginTop: 14 }}>
-          <Field label={t("settings.asrTimeout")}>
-            <input
-              className="input input--mono"
-              type="number"
-              step="0.5"
-              value={voice.asr_timeout ?? 30}
-              onChange={(event) =>
-                patchVoice({ asr_timeout: Number(event.target.value) })
-              }
-            />
-          </Field>
-          <Field label={t("settings.minHold")}>
-            <input
-              className="input input--mono"
-              type="number"
-              step="100"
-              value={voice.min_hold_ms ?? 1000}
-              onChange={(event) =>
-                patchVoice({ min_hold_ms: Number(event.target.value) })
-              }
-            />
-          </Field>
-          <Field label={t("settings.releaseDebounce")}>
-            <input
-              className="input input--mono"
-              type="number"
-              step="50"
-              value={voice.release_debounce_ms ?? 250}
-              onChange={(event) =>
-                patchVoice({ release_debounce_ms: Number(event.target.value) })
-              }
-            />
-          </Field>
-        </div>
+        {(voice.input_target ?? "asr") === "asr" ? (
+          <>
+            <div className="row" style={{ marginTop: 18 }}>
+              <Field label={t("settings.asrUrl")}>
+                <input
+                  className="input input--mono"
+                  value={voice.asr_url ?? "http://127.0.0.1:9000/asr"}
+                  onChange={(event) => patchVoice({ asr_url: event.target.value })}
+                />
+              </Field>
+              <Field label={t("settings.asrLanguage")}>
+                <input
+                  className="input input--mono"
+                  value={voice.asr_language ?? "ja"}
+                  onChange={(event) =>
+                    patchVoice({ asr_language: event.target.value })
+                  }
+                />
+              </Field>
+            </div>
+            <div className="row" style={{ marginTop: 14 }}>
+              <Field label={t("settings.asrTimeout")}>
+                <input
+                  className="input input--mono"
+                  type="number"
+                  step="0.5"
+                  value={voice.asr_timeout ?? 30}
+                  onChange={(event) =>
+                    patchVoice({ asr_timeout: Number(event.target.value) })
+                  }
+                />
+              </Field>
+              <Field label={t("settings.minHold")}>
+                <input
+                  className="input input--mono"
+                  type="number"
+                  step="100"
+                  value={voice.min_hold_ms ?? 1000}
+                  onChange={(event) =>
+                    patchVoice({ min_hold_ms: Number(event.target.value) })
+                  }
+                />
+              </Field>
+              <Field label={t("settings.releaseDebounce")}>
+                <input
+                  className="input input--mono"
+                  type="number"
+                  step="50"
+                  value={voice.release_debounce_ms ?? 250}
+                  onChange={(event) =>
+                    patchVoice({
+                      release_debounce_ms: Number(event.target.value),
+                    })
+                  }
+                />
+              </Field>
+            </div>
+          </>
+        ) : null}
       </Card>
 
       <Card title={t("settings.connection")}>

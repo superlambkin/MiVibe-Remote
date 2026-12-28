@@ -160,8 +160,17 @@ DEFAULT_ADDRESS = ""
 # ASR endpoint and the transcript is typed into the focused window.
 DEFAULT_VOICE_MIN_HOLD_MS = 1000
 DEFAULT_VOICE_RELEASE_DEBOUNCE_MS = 250
+# Where the text of a microphone hold comes from.  The bridge can ask the
+# local ASR server, or it can open the voice typing of Windows (Win+H).
+VOICE_INPUT_TARGET_ASR = "asr"
+VOICE_INPUT_TARGET_WINDOWS = "windows"
+VOICE_INPUT_TARGETS = (VOICE_INPUT_TARGET_ASR, VOICE_INPUT_TARGET_WINDOWS)
+# The voice typing of Windows opens with this chord and with no other one.
+VOICE_WINDOWS_HOTKEY = "win+h"
+
 VOICE_CONFIG_DEFAULTS = {
     "text_mode": False,
+    "input_target": VOICE_INPUT_TARGET_ASR,
     "asr_url": DEFAULT_ASR_URL,
     "asr_language": DEFAULT_ASR_LANGUAGE,
     "asr_timeout": DEFAULT_ASR_TIMEOUT,
@@ -504,6 +513,19 @@ def default_voice_config() -> dict:
     return dict(VOICE_CONFIG_DEFAULTS)
 
 
+def voice_input_target(value: object) -> str:
+    """Return the voice input target, whatever the user wrote.
+
+    The voice typing of Windows is written in several ways, and all of
+    them mean the same target.
+    """
+
+    text = str(value or "").strip().casefold()
+    if text in {"windows", "win", "win_h", "win+h", "voice_typing", "win_voice"}:
+        return VOICE_INPUT_TARGET_WINDOWS
+    return VOICE_INPUT_TARGET_ASR
+
+
 def voice_settings(config: dict) -> dict:
     """Return the normalized voice section, filling in every missing key."""
 
@@ -515,6 +537,7 @@ def voice_settings(config: dict) -> dict:
         if key in section:
             settings[key] = section[key]
     settings["text_mode"] = bool(settings["text_mode"])
+    settings["input_target"] = voice_input_target(settings.get("input_target"))
     settings["asr_url"] = str(settings["asr_url"]).strip() or DEFAULT_ASR_URL
     settings["asr_language"] = (
         str(settings["asr_language"]).strip() or DEFAULT_ASR_LANGUAGE
@@ -610,6 +633,7 @@ def apply_voice_text_settings(config: dict, values: dict) -> dict:
     voice.update(
         {
             "text_mode": bool(_pick("text_mode")),
+            "input_target": voice_input_target(_pick("input_target")),
             "asr_url": asr_url,
             "asr_language": asr_language,
             "asr_timeout": asr_timeout,

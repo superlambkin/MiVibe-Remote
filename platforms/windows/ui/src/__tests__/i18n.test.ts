@@ -57,6 +57,7 @@ describe("the japanese dictionary", () => {
         "doctor.asr",
         "doctor.detail.config.summary",
         "preset.active",
+        "settings.voiceTargetAsr",
       ].sort()
     );
   });

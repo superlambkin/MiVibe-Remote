@@ -225,6 +225,33 @@ class VoiceSessionTests(unittest.TestCase):
 
         self.assertIn("text_mode_disabled", stream.getvalue())
 
+    def test_the_windows_target_does_not_transcribe(self) -> None:
+        """The voice typing of Windows writes the text on its own."""
+
+        session = self._session(input_target="windows")
+
+        session.press(now=0.0)
+        session.append_pcm([1, 2, 3])
+        session.release(now=1.0)
+        time.sleep(0.05)
+
+        self.assertEqual(self.transcribed, [])
+        self.assertEqual(self.injected, [])
+
+    def test_the_windows_target_says_that_it_handles_the_text(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+
+        session = self._session(input_target="windows")
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            session.press(now=0.0)
+            session.append_pcm([1, 2, 3])
+            session.release(now=1.0)
+            time.sleep(0.05)
+
+        self.assertIn("windows_target", stream.getvalue())
+
     def test_repeated_request_does_not_open_a_second_session(self) -> None:
         session = self._session()
 
