@@ -147,7 +147,11 @@ def _read_body(request) -> dict:
 def build_state(context: ApiContext) -> dict:
     """Collect everything the front end needs for one render."""
 
-    from bridges.xiaomi.xiaomi_config import available_preset_order, next_preset
+    from bridges.xiaomi.xiaomi_config import (
+        available_preset_order,
+        custom_preset_definitions,
+        next_preset,
+    )
 
     config = _read_json(context.config_path)
     keys = _read_json(context.keys_path)
@@ -155,6 +159,12 @@ def build_state(context: ApiContext) -> dict:
     order = available_preset_order(keys)
     active = str(config.get("active_preset") or "")
     cycle_target = next_preset(active, order) if active else ""
+    # The name that the user gave to a profile of their own.
+    preset_names = {
+        str(preset): str(details.get("name") or preset)
+        for preset, details in custom_preset_definitions(keys).items()
+        if isinstance(details, dict)
+    }
     return {
         "config": config,
         "bindings": keys,
@@ -170,6 +180,8 @@ def build_state(context: ApiContext) -> dict:
         "logs": _log_tail(context.log_dir),
         # The profile that a key with the cycle action switches to now.
         "cycle_target": cycle_target,
+        # The name of every profile of the user, so the window can show it.
+        "preset_names": preset_names,
     }
 
 

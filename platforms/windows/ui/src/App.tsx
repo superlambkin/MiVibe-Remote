@@ -177,6 +177,10 @@ function Shell() {
 
   const status = state?.status ?? {};
 
+  // The name of a profile of the user, so the window never shows an id.
+  const presetNames = state?.preset_names ?? {};
+  const nameOfPreset = (id: string) => presetNames[id] ?? id;
+
   // The version comes from the process that owns the configuration, so the
   // window and the application can never tell different versions.
   const version = String(state?.config?.version ?? FALLBACK_VERSION);
@@ -188,7 +192,7 @@ function Shell() {
     {
       label: t("preset.active"),
       alive: true,
-      text: String(state?.config?.active_preset ?? "—"),
+      text: nameOfPreset(String(state?.config?.active_preset ?? "")) || "—",
     },
   ];
 
@@ -321,7 +325,7 @@ function Shell() {
                   }}
                   notify={notify}
                   voiceHotkey={String(state?.config?.voice_hotkey ?? "rightalt")}
-                  cycleTarget={String(state?.cycle_target ?? "")}
+                  cycleTarget={nameOfPreset(String(state?.cycle_target ?? ""))}
                   voice={state?.config?.voice}
                 />
               </>

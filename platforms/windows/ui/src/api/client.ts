@@ -65,6 +65,8 @@ export interface AppState {
   logs: LogEntry[];
   /** The profile that a key with the cycle action switches to now. */
   cycle_target?: string;
+  /** The name that the user gave to a profile of their own. */
+  preset_names?: Record<string, string>;
 }
 
 export interface DoctorItem {
