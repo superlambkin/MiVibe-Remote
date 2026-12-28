@@ -401,9 +401,8 @@ export function ButtonsSection({
             className={`actions__button${
               current?.type === "preset_cycle" ? " actions__button--active" : ""
             }`}
-            onClick={() =>
-              update([{ type: "preset_cycle", label: t("preset.cycleAction") }])
-            }
+            onClick={() => update([])}
+            title={t("preset.cycleClearHint")}
           >
             {t("preset.cycleAction")}
           </button>

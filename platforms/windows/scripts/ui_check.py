@@ -166,6 +166,19 @@ def main() -> int:
             )
         page.screenshot(path=str(OUT / f"ui-{language}-status.png"))
 
+        # the preset switch releases the key that is selected
+        page.goto(f"{BASE}/#buttons")
+        page.wait_for_timeout(1500)
+        summary = page.locator(".mapping__summary")
+        before = summary.inner_text()
+        page.get_by_role("button", name=cycle_label).first.click()
+        page.wait_for_timeout(600)
+        check(
+            "the preset switch releases the selected key",
+            summary.inner_text() != before,
+            f"{before} -> {summary.inner_text()}",
+        )
+
         browser.close()
 
     print("-" * 64)
