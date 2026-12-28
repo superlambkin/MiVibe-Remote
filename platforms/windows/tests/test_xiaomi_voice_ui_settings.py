@@ -157,5 +157,32 @@ class VoiceInputTargetTests(unittest.TestCase):
         self.assertEqual(voice_audio_source(None), "remote")
 
 
+
+    def test_the_recording_devices_are_listed(self) -> None:
+        from bridges.audio.audio_router import list_input_devices
+
+        devices = list_input_devices()
+        self.assertIsInstance(devices, list)
+        for device in devices:
+            self.assertIn("index", device)
+            self.assertIn("name", device)
+            self.assertIsInstance(device["index"], int)
+            self.assertIsInstance(device["name"], str)
+            self.assertTrue(device["name"].strip())
+
+
+    def test_the_same_device_is_not_twice_in_the_list(self) -> None:
+        from bridges.audio.audio_router import list_input_devices
+
+        names = [device["name"] for device in list_input_devices()]
+        self.assertEqual(len(names), len(set(names)))
+
+    def test_the_recording_devices_carry_the_way_of_windows(self) -> None:
+        from bridges.audio.audio_router import list_input_devices
+
+        for device in list_input_devices():
+            self.assertIn("hostapi", device)
+
+
 if __name__ == "__main__":
     unittest.main()

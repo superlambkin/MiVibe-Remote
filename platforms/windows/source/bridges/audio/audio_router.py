@@ -49,6 +49,63 @@ def find_input_device(name: str) -> int:
     return find_device(name, input_device=True)
 
 
+def list_input_devices() -> list[dict]:
+    """The recording devices of Windows, so the user can pick one.
+
+    Only the devices that can record are given, so the list holds the
+    microphones and not the speakers.  The same device is often named
+    twice, once for every way of recording it, so the names are put
+    together and the best way of each is kept.
+    """
+
+    try:
+        devices = sd.query_devices()
+    except Exception:
+        return []
+    best: dict[str, dict] = {}
+    order: list[str] = []
+    for index, item in enumerate(devices):
+        try:
+            if int(item["max_input_channels"]) < 1:
+                continue
+            name = str(item["name"]).strip()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not name:
+            continue
+        try:
+            hostapi = str(sd.query_hostapis(item["hostapi"])["name"])
+        except Exception:
+            hostapi = ""
+        entry = {"index": index, "name": name, "hostapi": hostapi}
+        if name not in best:
+            best[name] = entry
+            order.append(name)
+            continue
+        # The way of Windows that sounds the best is kept.
+        if _api_rank(hostapi) < _api_rank(str(best[name]["hostapi"])):
+            best[name] = entry
+    return [best[name] for name in order]
+
+
+# The ways of recording, from the best to the worst.
+_PREFERRED_APIS = (
+    "Windows WASAPI",
+    "Windows WDM-KS",
+    "Windows DirectSound",
+    "MME",
+)
+
+
+def _api_rank(hostapi: str) -> int:
+    """How good a way of recording is.  The unknown ones come last."""
+
+    try:
+        return _PREFERRED_APIS.index(hostapi)
+    except ValueError:
+        return len(_PREFERRED_APIS)
+
+
 def find_device(name: str, input_device: bool) -> int:
     exact: list[int] = []
     partial: list[int] = []
