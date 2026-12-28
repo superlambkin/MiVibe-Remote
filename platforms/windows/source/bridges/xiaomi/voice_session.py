@@ -39,6 +39,9 @@ class VoiceSessionSettings:
     min_hold_ms: int = 1000
     release_debounce_ms: int = 250
     sample_rate: int = DEFAULT_SAMPLE_RATE
+    # Where the sound comes from: the remote, or a device of Windows.
+    audio_source: str = "remote"
+    audio_device: str = ""
 
     @classmethod
     def from_config(cls, config: dict) -> "VoiceSessionSettings":
@@ -55,6 +58,8 @@ class VoiceSessionSettings:
             asr_timeout=float(section["asr_timeout"]),
             min_hold_ms=int(section["min_hold_ms"]),
             release_debounce_ms=int(section["release_debounce_ms"]),
+            audio_source=str(section.get("audio_source") or "remote"),
+            audio_device=str(section.get("audio_device") or ""),
         )
 
 
@@ -79,6 +84,59 @@ class VoiceSession:
         self._pcm = bytearray()
         self._session_count = 0
         self._injection_count = 0
+        self._device_source = None
+
+    def start_device_source(self, device: str) -> bool:
+        """Take the sound from a recording device of Windows.
+
+        The remote brings its own microphone over the air, so this is
+        only used when the user asked for a device of Windows.
+        """
+
+        name = str(device or "").strip()
+        if not name:
+            return False
+        try:
+            from bridges.audio.audio_router import (
+                MicrophoneSource,
+                find_input_device,
+            )
+        except Exception:
+            return False
+        try:
+            index = find_input_device(name)
+        except Exception:
+            return False
+        if index is None or int(index) < 0:
+            return False
+        try:
+            source = MicrophoneSource(int(index), name)
+        except Exception:
+            return False
+        self._device_source = source
+        return True
+
+    def stop_device_source(self) -> None:
+        """Let go of the recording device."""
+
+        source = self._device_source
+        self._device_source = None
+        if source is None:
+            return
+        for name in ("close", "stop"):
+            closer = getattr(source, name, None)
+            if callable(closer):
+                try:
+                    closer()
+                except Exception:
+                    pass
+                return
+
+    @property
+    def device_source(self):
+        """The recording device of Windows that is open, when there is one."""
+
+        return self._device_source
 
     @property
     def active(self) -> bool:

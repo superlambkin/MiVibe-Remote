@@ -4,6 +4,7 @@ import sys
 import threading
 import time
 import unittest
+from unittest import mock
 import wave
 from io import BytesIO
 from pathlib import Path
@@ -319,6 +320,61 @@ class VoiceSessionTests(unittest.TestCase):
         self.assertEqual(settings.asr_timeout, 30.0)
         self.assertEqual(settings.min_hold_ms, 1000)
         self.assertEqual(settings.release_debounce_ms, 250)
+
+
+
+class VoiceDeviceSourceTests(unittest.TestCase):
+    """The sound of the voice input can come from a device of Windows."""
+
+    def test_the_settings_carry_the_source_of_the_sound(self) -> None:
+        settings = VoiceSessionSettings.from_config(
+            {"voice": {"audio_source": "device", "audio_device": "CABLE Output"}}
+        )
+        self.assertEqual(settings.audio_source, "device")
+        self.assertEqual(settings.audio_device, "CABLE Output")
+
+    def test_the_source_of_the_sound_is_the_remote_by_default(self) -> None:
+        settings = VoiceSessionSettings.from_config({})
+        self.assertEqual(settings.audio_source, "remote")
+        self.assertEqual(settings.audio_device, "")
+
+    def test_a_device_that_is_not_there_is_refused(self) -> None:
+        session = VoiceSession(VoiceSessionSettings())
+        self.assertFalse(session.start_device_source("nothing-like-this"))
+
+    def test_a_device_without_a_name_is_refused(self) -> None:
+        session = VoiceSession(VoiceSessionSettings())
+        self.assertFalse(session.start_device_source(""))
+
+    def test_a_device_that_is_there_is_opened(self) -> None:
+        session = VoiceSession(VoiceSessionSettings())
+        with mock.patch(
+            "bridges.audio.audio_router.find_input_device", return_value=32
+        ), mock.patch("bridges.audio.audio_router.MicrophoneSource") as source:
+            self.assertTrue(session.start_device_source("CABLE Output"))
+            source.assert_called_once()
+        session.stop_device_source()
+
+    def test_the_device_is_closed_when_the_wait_is_over(self) -> None:
+        session = VoiceSession(VoiceSessionSettings())
+        closed = []
+
+        class FakeSource:
+            def __init__(self, index: int, label: str) -> None:
+                self.index = index
+                self.label = label
+
+            def close(self) -> None:
+                closed.append(True)
+
+        with mock.patch(
+            "bridges.audio.audio_router.find_input_device", return_value=32
+        ), mock.patch(
+            "bridges.audio.audio_router.MicrophoneSource", FakeSource
+        ):
+            self.assertTrue(session.start_device_source("CABLE Output"))
+            session.stop_device_source()
+        self.assertEqual(closed, [True])
 
 
 if __name__ == "__main__":
