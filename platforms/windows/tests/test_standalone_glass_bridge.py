@@ -249,5 +249,20 @@ class _GlassBridgeTest(unittest.TestCase):
         self.assertEqual(len(kept), 2)
 
 
+    def test_a_picture_without_a_time_in_the_name_is_not_found_by_a_date(self) -> None:
+        # 名前の規則を外れた写真は時刻が分からないので、日付では出ない
+        entries = [
+            self._entry("photo.jpg"),
+            self._entry("ocr_20261226_010000.jpg"),
+        ]
+        kept = glass_bridge.filter_captures(entries, date_from="2026-12-26")
+        self.assertEqual([item["name"] for item in kept], ["ocr_20261226_010000.jpg"])
+
+    def test_a_picture_without_a_time_in_the_name_is_shown_without_a_date(self) -> None:
+        entries = [self._entry("photo.jpg")]
+        kept = glass_bridge.filter_captures(entries)
+        self.assertEqual(len(kept), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

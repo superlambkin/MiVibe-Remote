@@ -812,6 +812,46 @@ def _glass_captures() -> dict:
     }
 
 
+def _glass_captures_query(payload: dict) -> dict:
+    """The pictures the user asked for."""
+
+    from standalone import glass_bridge
+
+    config = glass_bridge.read_config()
+    everything = glass_bridge.list_captures(config)
+    kept = glass_bridge.filter_captures(
+        everything,
+        kind=str(payload.get("kind") or ""),
+        date_from=str(payload.get("date_from") or ""),
+        date_to=str(payload.get("date_to") or ""),
+        order=str(payload.get("order") or "newest"),
+    )
+    kinds: dict[str, int] = {}
+    for entry in everything:
+        name = str(entry.get("kind") or "")
+        if name:
+            kinds[name] = kinds.get(name, 0) + 1
+    return {
+        "captures": kept,
+        "total": len(everything),
+        "shown": len(kept),
+        "kinds": kinds,
+        "captures_dir": str(glass_bridge.captures_dir(config)),
+    }
+
+
+def _glass_captures_delete(payload: dict) -> dict:
+    """Delete many pictures at once."""
+
+    from standalone import glass_bridge
+
+    names = payload.get("names")
+    if not isinstance(names, list):
+        raise ApiError(400, "名前の一覧がありません")
+    deleted, missing = glass_bridge.delete_captures([str(item) for item in names])
+    return {"deleted": deleted, "missing": missing}
+
+
 def _glass_capture_bytes(name: str) -> bytes | None:
     """A small picture of the AI glasses."""
 
@@ -862,6 +902,16 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": _glass_save_config(_read_body(request))}
         elif path == "/api/glass/captures" and method == "GET":
             payload = {"ok": True, "data": _glass_captures()}
+        elif path == "/api/glass/captures/query" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _glass_captures_query(_read_body(request)),
+            }
+        elif path == "/api/glass/captures/delete" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _glass_captures_delete(_read_body(request)),
+            }
         elif path.startswith("/api/glass/captures/") and method == "GET":
             name = path[len("/api/glass/captures/") :]
             data = _glass_capture_bytes(name)

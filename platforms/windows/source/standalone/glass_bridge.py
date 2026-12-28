@@ -206,6 +206,10 @@ def filter_captures(
         if wanted_kind and entry.get("kind") != wanted_kind:
             continue
         day = str(entry.get("taken_at") or "")[:10]
+        if (start or end) and not day:
+            # The name does not tell the time, so it cannot be found by a
+            # date.  It is still shown when no date is asked for.
+            continue
         if start and day and day < start:
             continue
         if end and day and day > end:
@@ -225,6 +229,23 @@ def _with_kind_and_time(entry: dict) -> dict:
     item.setdefault("kind", capture_kind(name))
     item.setdefault("taken_at", capture_taken_at(name))
     return item
+
+
+def delete_captures(names: list[str]) -> tuple[list[str], list[str]]:
+    """Delete many pictures at once.
+
+    The names that are not there are reported, so the caller can tell
+    what was left.
+    """
+
+    deleted: list[str] = []
+    missing: list[str] = []
+    for name in names:
+        if delete_capture(str(name)):
+            deleted.append(str(name))
+        else:
+            missing.append(str(name))
+    return deleted, missing
 
 
 def capture_path(name: str) -> Path | None:

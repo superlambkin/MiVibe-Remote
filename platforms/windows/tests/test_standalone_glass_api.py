@@ -131,5 +131,68 @@ class GlassRouteTests(unittest.TestCase):
         self.assertFalse(payload["ok"])
 
 
+    def test_the_pictures_are_filtered(self) -> None:
+        # 既存の photo.jpg は名前の規則外なので、一覧には入るが日付では
+        # 探せない。	test_the_pictures_are_filtered_by_the_date で確かめる。
+        (self.captures / "ble_20261226_010000.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+        (self.captures / "ocr_20261226_020000.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+        body = json.dumps({"kind": "ocr"}).encode("utf-8")
+        status, payload = self._call("POST", "/api/glass/captures/query", body)
+        self.assertEqual(status, 200)
+        data = payload["data"]
+        self.assertEqual(
+            [item["name"] for item in data["captures"]], ["ocr_20261226_020000.jpg"]
+        )
+        self.assertEqual(data["total"], 3)
+        self.assertEqual(data["shown"], 1)
+
+    def test_the_pictures_are_filtered_by_the_date(self) -> None:
+        # 規則外の photo.jpg は時刻が分からないので、日付では出ない
+        (self.captures / "ocr_20261225_010000.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+        (self.captures / "ocr_20261226_010000.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+        body = json.dumps(
+            {"date_from": "2026-12-26", "date_to": "2026-12-26"}
+        ).encode("utf-8")
+        status, payload = self._call("POST", "/api/glass/captures/query", body)
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            [item["name"] for item in payload["data"]["captures"]],
+            ["ocr_20261226_010000.jpg"],
+        )
+
+    def test_the_kinds_are_counted(self) -> None:
+        (self.captures / "ble_20261226_010000.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+        (self.captures / "ocr_20261226_020000.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+        status, payload = self._call(
+            "POST", "/api/glass/captures/query", b"{}"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["data"]["kinds"], {"ble": 1, "ocr": 1})
+
+    def test_many_pictures_are_deleted_at_once(self) -> None:
+        first = self.captures / "ble_20261226_010000.jpg"
+        second = self.captures / "ocr_20261226_020000.jpg"
+        first.write_bytes(b"\xff\xd8\xff\xd9")
+        second.write_bytes(b"\xff\xd8\xff\xd9")
+        body = json.dumps(
+            {"names": [first.name, second.name, "nothing.jpg"]}
+        ).encode("utf-8")
+        status, payload = self._call("POST", "/api/glass/captures/delete", body)
+        self.assertEqual(status, 200)
+        data = payload["data"]
+        self.assertEqual(sorted(data["deleted"]), sorted([first.name, second.name]))
+        self.assertEqual(data["missing"], ["nothing.jpg"])
+        self.assertFalse(first.exists())
+        self.assertFalse(second.exists())
+
+    def test_a_name_that_leaves_the_folder_is_not_deleted(self) -> None:
+        body = json.dumps({"names": ["..%2Fglass.json"]}).encode("utf-8")
+        status, payload = self._call("POST", "/api/glass/captures/delete", body)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["data"]["deleted"], [])
+        self.assertEqual(payload["data"]["missing"], ["..%2Fglass.json"])
+        self.assertTrue(self.glass_config.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
