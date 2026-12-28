@@ -214,6 +214,15 @@ export const api = {
       { method: "POST", body: JSON.stringify({ timeout }) }
     );
   },
+  showMarker: async (x: number, y: number) => {
+    if (MOCK_MODE) {
+      return { x, y, shown: true };
+    }
+    return request<{ x: number; y: number; shown: boolean }>(
+      "/api/screen/marker",
+      { method: "POST", body: JSON.stringify({ x, y }) }
+    );
+  },
   switchTarget: async () => {
     if (MOCK_MODE) {
       return { target: "obsidian", launch: false, preset: "codex", presets: [] };

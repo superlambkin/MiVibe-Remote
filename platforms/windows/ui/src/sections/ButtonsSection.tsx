@@ -92,6 +92,7 @@ export function ButtonsSection({
             id: button.id,
             label: button.label,
             action: voiceAction,
+            point: null as { x: number; y: number } | null,
           };
         }
         return {
@@ -100,10 +101,30 @@ export function ButtonsSection({
           action: action
             ? describe(action, t("preset.cycleAction"), cycleTarget)
             : "",
+          point:
+            action && action.type === "click"
+              ? { x: Number(action.x ?? 0), y: Number(action.y ?? 0) }
+              : null,
         };
       }).filter((row) => row.action !== ""),
     [assignments, cycleTarget, voiceAction, t]
   );
+
+  // Choosing a saved mapping shows the key in the drawing and the point of
+  // a click on the screen.
+  const chooseSaved = async (row: { id: string; point: { x: number; y: number } | null }) => {
+    setSelected(row.id);
+    if (!row.point) return;
+    try {
+      await api.showMarker(row.point.x, row.point.y);
+      notify(
+        `${t("buttons.markerShown")}: ${row.point.x}, ${row.point.y}`,
+        "ok"
+      );
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    }
+  };
 
   const update = useCallback(
     (actions: MappingAction[]) => {
@@ -406,12 +427,6 @@ export function ButtonsSection({
           >
             {t("preset.cycleAction")}
           </button>
-          <button
-            className="actions__button"
-            onClick={() => update([])}
-          >
-            {t("buttons.clear")}
-          </button>
         </div>
 
         <div className="actions" style={{ marginTop: 18 }}>
@@ -425,6 +440,13 @@ export function ButtonsSection({
           >
             {t("buttons.save")}
           </button>
+          <button
+            className="btn btn--primary"
+            onClick={() => update([])}
+            disabled={busy || !current}
+          >
+            {t("buttons.clear")}
+          </button>
           <button className="btn" onClick={restartBridge} disabled={busy}>
             {t("buttons.restartBridge")}
           </button>
@@ -435,10 +457,16 @@ export function ButtonsSection({
           {savedRows.length > 0 ? (
             <div className="savedlist__rows">
               {savedRows.map((row) => (
-                <div className="savedlist__row" key={row.id}>
+                <button
+                  type="button"
+                  className="savedlist__row"
+                  key={row.id}
+                  onClick={() => void chooseSaved(row)}
+                  title={t("buttons.savedListHint")}
+                >
                   <span className="savedlist__button">{row.label}</span>
                   <span className="savedlist__action mono">{row.action}</span>
-                </div>
+                </button>
               ))}
             </div>
           ) : (

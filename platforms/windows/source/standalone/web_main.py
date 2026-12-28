@@ -450,13 +450,11 @@ class WebApp:
 
     @staticmethod
     def _icon_image():
-        from PIL import Image, ImageDraw
+        """The picture of the tray, the same as the one of the installer."""
 
-        image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(image)
-        draw.rounded_rectangle((6, 6, 58, 58), radius=18, fill=(240, 163, 94, 255))
-        draw.ellipse((22, 22, 42, 42), fill=(26, 18, 6, 255))
-        return image
+        from standalone.app_icon import draw_icon
+
+        return draw_icon(64)
 
     def _run_tray(self) -> None:
         icon = self._build_tray()

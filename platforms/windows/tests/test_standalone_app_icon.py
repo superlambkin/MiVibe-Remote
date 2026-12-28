@@ -1,0 +1,108 @@
+"""The picture of the application and the marker on the screen (POC_027A).
+
+The icon is a little face, and the marker shows where a click on the
+screen was recorded.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+
+SOURCE = Path(__file__).resolve().parents[1] / "source"
+sys.path.insert(0, str(SOURCE))
+
+from standalone.app_icon import draw_icon, write_icon
+from standalone.web_api import ApiContext, handle_request
+
+
+class _Request:
+    """Minimal request stand-in for the API handler."""
+
+    def __init__(self, method: str, path: str, body: bytes = b"") -> None:
+        self.command = method
+        self.path = path
+        self.rfile = _Body(body)
+        self.headers = {"Content-Length": str(len(body))}
+
+
+class _Body:
+    def __init__(self, payload: bytes) -> None:
+        self._payload = payload
+
+    def read(self, size: int = -1) -> bytes:
+        return self._payload
+
+
+class AppIconTests(unittest.TestCase):
+    """The tray and the installer share one picture."""
+
+    def test_the_icon_has_the_size_that_is_asked_for(self) -> None:
+        image = draw_icon(64)
+
+        self.assertEqual(image.size, (64, 64))
+
+    def test_the_icon_is_drawn_for_every_size(self) -> None:
+        for size in (16, 32, 64, 256):
+            self.assertEqual(draw_icon(size).size, (size, size))
+
+    def test_the_icon_file_carries_every_size(self) -> None:
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as temporary:
+            path = write_icon(Path(temporary) / "MiVibeRemote.ico")
+
+            image = Image.open(path)
+            try:
+                sizes = image.info.get("sizes", set())
+            finally:
+                # The file stays open until the picture is closed, and the
+                # folder cannot be removed while it is open.
+                image.close()
+
+        for size in (16, 32, 48, 64, 128, 256):
+            self.assertIn((size, size), sizes)
+
+
+class MarkerApiTests(unittest.TestCase):
+    """A point of a click on the screen can be shown again."""
+
+    def setUp(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temporary.cleanup)
+        root = Path(self._temporary.name)
+        self.config_path = root / "xiaomi.json"
+        self.keys_path = root / "xiaomi_keys.json"
+        self.config_path.write_text("{}", encoding="utf-8")
+        self.keys_path.write_text("{}", encoding="utf-8")
+        self.context = ApiContext(
+            config_path=self.config_path,
+            keys_path=self.keys_path,
+            log_dir=root / "logs",
+        )
+
+    def _call(self, method: str, path: str, body: bytes = b""):
+        status, payload = handle_request(_Request(method, path, body), self.context)
+        return status, payload.decode("utf-8")
+
+    def test_a_point_is_answered(self) -> None:
+        status, payload = self._call(
+            "POST", "/api/screen/marker", b'{"x": 100, "y": 200}'
+        )
+
+        self.assertEqual(status, 200)
+        self.assertIn('"shown": true', payload)
+
+    def test_a_point_without_numbers_is_refused(self) -> None:
+        status, _payload = self._call(
+            "POST", "/api/screen/marker", b'{"x": "a", "y": 2}'
+        )
+
+        self.assertEqual(status, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

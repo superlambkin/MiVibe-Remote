@@ -480,6 +480,30 @@ def _activate_preset_only(context: ApiContext, preset: str) -> dict:
     return {"preset": applied, "presets": _preset_list(context)}
 
 
+def _show_marker(context: ApiContext, payload: dict) -> dict:
+    """Show the point of a click on the screen."""
+
+    import threading
+
+    from standalone.screen_marker import show_marker
+
+    try:
+        x = int(payload.get("x"))
+        y = int(payload.get("y"))
+    except (TypeError, ValueError):
+        raise ApiError(400, "座標が正しくありません") from None
+
+    def run() -> None:
+        try:
+            show_marker(x, y)
+        except Exception:  # noqa: BLE001 - the marker is a help
+            pass
+
+    # The marker stays a moment, so the answer comes right away.
+    threading.Thread(target=run, name="mivibe-marker", daemon=True).start()
+    return {"x": x, "y": y, "shown": True}
+
+
 def _follow_foreground(context: ApiContext) -> dict:
     detector = context.foreground_app or detect_foreground
     app = detector()
@@ -785,6 +809,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                     bool(body.get("launch")),
                 ),
             }
+        elif path == "/api/screen/marker" and method == "POST":
+            payload = {"ok": True, "data": _show_marker(context, _read_body(request))}
         elif path == "/api/screen/capture" and method == "POST":
             payload = {"ok": True, "data": _capture_screen_point(context, _read_body(request))}
         elif path == "/api/switch-target" and method == "GET":
