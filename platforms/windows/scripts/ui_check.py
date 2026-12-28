@@ -130,6 +130,18 @@ def main() -> int:
             page.locator(".glassfield").count() >= 15,
         )
         check(
+            "the pictures of the glasses can be filtered",
+            page.locator(".gallerybar__chips .chip").count() >= 3,
+        )
+        check(
+            "the pictures of the glasses have a date filter",
+            page.locator('.gallerybar input[type="date"]').count() == 2,
+        )
+        check(
+            "the pictures of the glasses can be chosen",
+            page.locator(".gallerybar .btn").count() >= 1,
+        )
+        check(
             "the glasses show the pictures they took",
             page.locator(".gallery__item").count() >= 1,
         )
