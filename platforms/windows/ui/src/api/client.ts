@@ -197,6 +197,35 @@ export interface VoiceDevicesResponse {
   device: string;
 }
 
+/** One setting of the AI glasses, as the glasses describe it. */
+export interface GlassFieldSpec {
+  key: string;
+  label_ja: string;
+  label_zh: string;
+  label_en: string;
+  kind: "text" | "password" | "number" | "bool" | "enum" | "list" | "path";
+  help_ja: string;
+  help_zh: string;
+  help_en: string;
+  choices: string[];
+  minimum: number | null;
+  maximum: number | null;
+  step: number | null;
+  unit: string;
+  secret: boolean;
+  readonly: boolean;
+}
+
+export interface GlassSchema {
+  groups: string[];
+  fields: Record<string, GlassFieldSpec[]>;
+}
+
+export interface GlassSchemaResponse {
+  schema: GlassSchema;
+  source: string;
+}
+
 /** An application that has a profile of its own. */
 export interface PresetProcess {
   process: string;
@@ -367,6 +396,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ profile }),
     });
+  },
+  glassSchema: async (): Promise<GlassSchemaResponse> => {
+    if (MOCK_MODE) {
+      return { schema: { groups: [], fields: {} }, source: "local" };
+    }
+    return request<GlassSchemaResponse>("/api/glass/schema");
   },
   glassConfig: async (): Promise<GlassConfigResponse> => {
     if (MOCK_MODE) {
