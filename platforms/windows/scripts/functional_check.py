@@ -61,7 +61,7 @@ def main() -> int:
 
     doctor = api("/api/doctor")
     names = [item["name"] for item in doctor["items"]]
-    check("the doctor reports six checks", len(doctor["items"]) == 6, str(names))
+    check("the doctor reports seven checks", len(doctor["items"]) == 7, str(names))
     check(
         "the doctor reaches the ATVV service",
         any("ATVV" in name for name in names),

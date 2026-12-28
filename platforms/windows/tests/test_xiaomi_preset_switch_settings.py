@@ -1,0 +1,145 @@
+"""Every profile has its own switch key setting (POC_027A).
+
+The switch key activates a profile and can start the application after
+it.  Every profile keeps its own choice, so the profile in use decides
+what the switch key does.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+
+SOURCE = Path(__file__).resolve().parents[1] / "source"
+sys.path.insert(0, str(SOURCE))
+
+from bridges.xiaomi.xiaomi_config import (
+    apply_preset_switch_setting,
+    preset_switch_setting,
+)
+from standalone.web_api import ApiContext, handle_request
+
+
+class _Request:
+    """Minimal request stand-in for the API handler."""
+
+    def __init__(self, method: str, path: str, body: bytes = b"") -> None:
+        self.command = method
+        self.path = path
+        self.rfile = _Body(body)
+        self.headers = {"Content-Length": str(len(body))}
+
+
+class _Body:
+    def __init__(self, payload: bytes) -> None:
+        self._payload = payload
+
+    def read(self, size: int = -1) -> bytes:
+        return self._payload
+
+
+class PresetSwitchSettingTests(unittest.TestCase):
+    """The setting of one profile is read and written on its own."""
+
+    def test_a_profile_without_a_setting_follows_the_configuration(self) -> None:
+        config = {"switch_target": "wechat", "switch_launch": True}
+
+        setting = preset_switch_setting(config, "codex")
+
+        self.assertEqual(setting["target"], "wechat")
+        self.assertTrue(setting["launch"])
+
+    def test_every_profile_keeps_its_own_setting(self) -> None:
+        config = {"active_preset": "codex"}
+
+        apply_preset_switch_setting(config, "codex", "workbuddy", True)
+        apply_preset_switch_setting(config, "wechat", "qianwen", False)
+
+        codex = preset_switch_setting(config, "codex")
+        wechat = preset_switch_setting(config, "wechat")
+
+        self.assertEqual(codex["target"], "workbuddy")
+        self.assertTrue(codex["launch"])
+        self.assertEqual(wechat["target"], "qianwen")
+        self.assertFalse(wechat["launch"])
+
+    def test_a_setting_of_another_profile_is_not_touched(self) -> None:
+        config = {"active_preset": "codex"}
+        apply_preset_switch_setting(config, "codex", "workbuddy", True)
+
+        apply_preset_switch_setting(config, "wechat", "qianwen", False)
+
+        codex = preset_switch_setting(config, "codex")
+        self.assertEqual(codex["target"], "workbuddy")
+
+    def test_a_profile_without_a_name_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            apply_preset_switch_setting({}, "", "wechat", False)
+
+
+class SwitchTargetApiTests(unittest.TestCase):
+    """The API stores the setting of the profile that it is given."""
+
+    def setUp(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temporary.cleanup)
+        root = Path(self._temporary.name)
+        self.config_path = root / "xiaomi.json"
+        self.keys_path = root / "xiaomi_keys.json"
+        self.config_path.write_text(
+            json.dumps({"active_preset": "codex"}), encoding="utf-8"
+        )
+        self.keys_path.write_text(
+            json.dumps({"custom_presets": {}}), encoding="utf-8"
+        )
+        self.context = ApiContext(
+            config_path=self.config_path,
+            keys_path=self.keys_path,
+            log_dir=root / "logs",
+        )
+
+    def _call(self, method: str, path: str, body: bytes = b""):
+        status, payload = handle_request(_Request(method, path, body), self.context)
+        return status, json.loads(payload.decode("utf-8"))
+
+    def test_the_setting_of_a_profile_is_stored(self) -> None:
+        body = json.dumps(
+            {"preset": "codex", "target": "workbuddy", "launch": True}
+        ).encode("utf-8")
+
+        status, payload = self._call("POST", "/api/switch-target", body)
+
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["data"]["target"], "workbuddy")
+        self.assertTrue(payload["data"]["launch"])
+        stored = json.loads(self.config_path.read_text(encoding="utf-8"))
+        self.assertEqual(stored["switch_targets"]["codex"]["target"], "workbuddy")
+
+    def test_the_list_carries_every_profile(self) -> None:
+        status, payload = self._call("GET", "/api/switch-target")
+
+        self.assertEqual(status, 200)
+        names = [item["preset"] for item in payload["data"]["presets"]]
+        self.assertIn("codex", names)
+        self.assertIn("workbuddy", names)
+
+    def test_the_setting_of_the_profile_in_use_is_reported(self) -> None:
+        body = json.dumps(
+            {"preset": "wechat", "target": "qianwen", "launch": False}
+        ).encode("utf-8")
+        self._call("POST", "/api/switch-target", body)
+
+        _status, payload = self._call("GET", "/api/switch-target")
+
+        self.assertEqual(payload["data"]["preset"], "codex")
+        rows = {item["preset"]: item for item in payload["data"]["presets"]}
+        self.assertEqual(rows["wechat"]["target"], "qianwen")
+        self.assertFalse(rows["wechat"]["launch"])
+
+
+if __name__ == "__main__":
+    unittest.main()

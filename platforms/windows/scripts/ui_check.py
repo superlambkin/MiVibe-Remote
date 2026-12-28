@@ -75,7 +75,7 @@ def main() -> int:
         # the doctor shows its rows
         page.goto(f"{BASE}/#doctor")
         page.wait_for_timeout(2500)
-        check("the doctor lists its checks", page.locator(".doctor__row").count() == 6)
+        check("the doctor lists its checks", page.locator(".doctor__row").count() == 7)
         page.screenshot(path=str(OUT / f"ui-{language}-doctor.png"))
 
         # the settings show the autostart switch

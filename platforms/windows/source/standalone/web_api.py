@@ -380,24 +380,65 @@ def _preset_list(context: ApiContext) -> list[str]:
 
     return list(available_preset_order(keys))
 
-def _switch_target(context: ApiContext) -> dict:
-    """Return the profile the switch key activates."""
+def _switch_target(context: ApiContext, preset: str = "") -> dict:
+    """Return the switch key setting of one profile.
+
+    Every profile has its own setting.  Without a name the setting of the
+    profile in use is returned.
+    """
+
+    from bridges.xiaomi.xiaomi_config import preset_switch_setting
 
     config = _read_json(context.config_path)
-    return {
-        "target": str(config.get("switch_target") or config.get("active_preset") or ""),
-        "launch": bool(config.get("switch_launch", False)),
-    }
+    profile = str(preset or "").strip() or str(config.get("active_preset") or "")
+    setting = preset_switch_setting(config, profile)
+    if not setting.get("target"):
+        setting["target"] = str(config.get("active_preset") or "")
+    return setting
 
 
 def _set_switch_target(context: ApiContext, payload: dict) -> dict:
+    """Store the switch key setting of one profile."""
+
+    from bridges.xiaomi.xiaomi_config import apply_preset_switch_setting
+
     config = _read_json(context.config_path)
+    profile = str(payload.get("preset") or "").strip() or str(
+        config.get("active_preset") or ""
+    )
     target = str(payload.get("target") or "").strip()
-    if target:
-        config["switch_target"] = target
-    config["switch_launch"] = bool(payload.get("launch"))
+    launch = bool(payload.get("launch", False))
+    if profile:
+        apply_preset_switch_setting(config, profile, target, launch)
+    else:
+        # Without a profile the setting of the whole configuration is kept.
+        if target:
+            config["switch_target"] = target
+        config["switch_launch"] = launch
     _write_json(context.config_path, config)
-    return _switch_target(context)
+    return _switch_target(context, profile)
+
+
+def _switch_targets(context: ApiContext) -> list[dict]:
+    """Return the switch key setting of every profile."""
+
+    from bridges.xiaomi.xiaomi_config import preset_switch_setting
+
+    config = _read_json(context.config_path)
+    keys = _read_json(context.keys_path)
+    from bridges.xiaomi.xiaomi_config import available_preset_order
+
+    presets = list(available_preset_order(keys))
+    active = str(config.get("active_preset") or "")
+    if active and active not in presets:
+        presets.append(active)
+    settings = []
+    for preset in presets:
+        setting = preset_switch_setting(config, preset)
+        if not setting.get("target"):
+            setting["target"] = active
+        settings.append(setting)
+    return settings
 
 
 def _activate_preset(context: ApiContext, preset: str, launch: bool = False) -> dict:
@@ -632,7 +673,16 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
         elif path == "/api/screen/capture" and method == "POST":
             payload = {"ok": True, "data": _capture_screen_point(context, _read_body(request))}
         elif path == "/api/switch-target" and method == "GET":
-            payload = {"ok": True, "data": _switch_target(context)}
+            active = _switch_target(context)
+            payload = {
+                "ok": True,
+                "data": {
+                    "target": active.get("target", ""),
+                    "launch": bool(active.get("launch", False)),
+                    "preset": active.get("preset", ""),
+                    "presets": _switch_targets(context),
+                },
+            }
         elif path == "/api/switch-target" and method == "POST":
             payload = {"ok": True, "data": _set_switch_target(context, _read_body(request))}
         elif path == "/api/lastkeys" and method == "GET":

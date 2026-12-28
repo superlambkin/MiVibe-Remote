@@ -645,6 +645,57 @@ def apply_voice_text_settings(config: dict, values: dict) -> dict:
     return config
 
 
+def preset_switch_setting(config: dict, preset: str) -> dict:
+    """Return the switch setting of one preset.
+
+    Every preset has its own switch key setting: the preset that the
+    switch key activates and whether the application is started after
+    it.  A preset without its own setting follows the one of the whole
+    configuration.
+    """
+
+    preset_id = str(preset or "").strip()
+    targets = config.get("switch_targets")
+    entry = None
+    if isinstance(targets, dict) and preset_id:
+        candidate = targets.get(preset_id)
+        if isinstance(candidate, dict):
+            entry = candidate
+    if entry is None:
+        return {
+            "preset": preset_id,
+            "target": str(config.get("switch_target") or ""),
+            "launch": bool(config.get("switch_launch", False)),
+        }
+    return {
+        "preset": preset_id,
+        "target": str(entry.get("target") or ""),
+        "launch": bool(entry.get("launch", False)),
+    }
+
+
+def apply_preset_switch_setting(
+    config: dict, preset: str, target: str, launch: bool
+) -> dict:
+    """Store the switch setting of one preset and keep the others."""
+
+    preset_id = str(preset or "").strip()
+    if not preset_id:
+        raise ValueError("the preset is missing")
+    targets = config.get("switch_targets")
+    if not isinstance(targets, dict):
+        targets = {}
+    else:
+        targets = dict(targets)
+    entry = targets.get(preset_id)
+    entry = dict(entry) if isinstance(entry, dict) else {}
+    entry["target"] = str(target or "").strip()
+    entry["launch"] = bool(launch)
+    targets[preset_id] = entry
+    config["switch_targets"] = targets
+    return config
+
+
 def default_config() -> dict:
     return {
         "version": APP_VERSION,
@@ -656,6 +707,7 @@ def default_config() -> dict:
         "voice_trigger_mode": CODEX_VOICE_TRIGGER_MODE,
         "voice": default_voice_config(),
         "active_preset": "codex",
+        "switch_targets": {},
         "raw_mapping_enabled": True,
         "tv_action_ready_delay": 2.0,
         "special_key_hook_enabled": True,

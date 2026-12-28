@@ -131,6 +131,7 @@ export function SettingsSection({
             ))}
           </div>
           <span className="field__hint">{t("settings.voiceTargetHint")}</span>
+          <span className="field__hint">{t("settings.voiceSource")}</span>
         </div>
         {(voice.input_target ?? "asr") === "asr" ? (
           <>

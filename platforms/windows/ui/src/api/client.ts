@@ -150,6 +150,13 @@ export interface ForegroundInfo {
   presets: string[];
 }
 
+/** The switch key setting of one profile. */
+export interface SwitchTargetRow {
+  preset: string;
+  target: string;
+  launch: boolean;
+}
+
 export const api = {
   presets: async (): Promise<PresetInfo> => {
     if (MOCK_MODE) {
@@ -190,17 +197,26 @@ export const api = {
   },
   switchTarget: async () => {
     if (MOCK_MODE) {
-      return { target: "obsidian", launch: false };
+      return { target: "obsidian", launch: false, preset: "codex", presets: [] };
     }
-    return request<{ target: string; launch: boolean }>("/api/switch-target");
+    return request<{
+      target: string;
+      launch: boolean;
+      preset?: string;
+      presets?: SwitchTargetRow[];
+    }>("/api/switch-target");
   },
-  setSwitchTarget: async (target: string, launch: boolean) => {
+  setSwitchTarget: async (target: string, launch: boolean, preset = "") => {
     if (MOCK_MODE) {
-      return { target, launch };
+      return { target, launch, preset };
     }
-    return request<{ target: string; launch: boolean }>("/api/switch-target", {
+    return request<{
+      target: string;
+      launch: boolean;
+      preset?: string;
+    }>("/api/switch-target", {
       method: "POST",
-      body: JSON.stringify({ target, launch }),
+      body: JSON.stringify({ target, launch, preset }),
     });
   },
   lastKeys: async () => {

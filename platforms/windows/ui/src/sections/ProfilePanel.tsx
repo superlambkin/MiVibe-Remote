@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type CustomPreset } from "../api/client";
+import { api, type CustomPreset, type SwitchTargetRow } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
 
@@ -12,6 +12,8 @@ export interface PresetInfo {
 export interface SwitchTarget {
   target: string;
   launch: boolean;
+  preset?: string;
+  presets?: SwitchTargetRow[];
 }
 
 /**
@@ -32,6 +34,7 @@ export function ProfilePanel({
   const [custom, setCustom] = useState<CustomPreset[]>([]);
   const [target, setTarget] = useState("");
   const [launch, setLaunch] = useState(false);
+  const [rows, setRows] = useState<SwitchTargetRow[]>([]);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -42,6 +45,7 @@ export function ProfilePanel({
       const setting = await api.switchTarget();
       setTarget(setting.target);
       setLaunch(setting.launch);
+      setRows(setting.presets ?? []);
     } catch (error) {
       // The panel would look empty without a reason.
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
@@ -72,10 +76,18 @@ export function ProfilePanel({
       notify(`${t("preset.switched")}: ${preset}`, "ok");
     });
 
-  const saveTarget = (nextTarget: string, nextLaunch: boolean) =>
+  const saveTarget = (nextTarget: string, nextLaunch: boolean, preset = "") =>
     run(async () => {
-      await api.setSwitchTarget(nextTarget, nextLaunch);
+      await api.setSwitchTarget(nextTarget, nextLaunch, preset);
     });
+
+  // The row changes right away, so the answer of the server does not have
+  // to arrive before the choice is visible.
+  const changeRow = (preset: string, next: Partial<SwitchTargetRow>) => {
+    setRows((current) =>
+      current.map((row) => (row.preset === preset ? { ...row, ...next } : row))
+    );
+  };
 
   const remove = (preset: CustomPreset) =>
     run(async () => {
@@ -132,32 +144,75 @@ export function ProfilePanel({
           <span className="field__label">{t("preset.switchTarget")}</span>
           <span className="switchtarget__hint">{t("preset.switchTargetHint")}</span>
         </div>
-        <div className="actions">
-          {presets.map((preset) => (
-            <button
-              key={preset}
-              className={`actions__button${
-                preset === target ? " actions__button--active" : ""
-              }`}
-              onClick={() => saveTarget(preset, launch)}
+        {rows.length > 0 ? (
+          <div className="switchrows">
+            {rows.map((row) => (
+              <div className="switchrow" key={row.preset}>
+                <span className="switchrow__name">{nameOf(row.preset)}</span>
+                <select
+                  className="input input--mono switchrow__select"
+                  value={row.target || row.preset}
+                  onChange={(event) => {
+                    changeRow(row.preset, { target: event.target.value });
+                    saveTarget(event.target.value, row.launch, row.preset);
+                  }}
+                  disabled={busy}
+                >
+                  {presets.map((preset) => (
+                    <option key={preset} value={preset}>
+                      {nameOf(preset)}
+                    </option>
+                  ))}
+                </select>
+                <label className="switchrow__launch">
+                  <input
+                    type="checkbox"
+                    checked={row.launch}
+                    onChange={(event) => {
+                      changeRow(row.preset, { launch: event.target.checked });
+                      saveTarget(
+                        row.target,
+                        event.target.checked,
+                        row.preset
+                      );
+                    }}
+                    disabled={busy}
+                  />
+                  <span>{t("preset.launchAfterShort")}</span>
+                </label>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="actions">
+            {presets.map((preset) => (
+              <button
+                key={preset}
+                className={`actions__button${
+                  preset === target ? " actions__button--active" : ""
+                }`}
+                onClick={() => saveTarget(preset, launch)}
+                disabled={busy}
+              >
+                {nameOf(preset)}
+              </button>
+            ))}
+          </div>
+        )}
+        {rows.length === 0 ? (
+          <label className="picker__launch" style={{ marginTop: 12 }}>
+            <input
+              type="checkbox"
+              checked={launch}
+              onChange={(event) => saveTarget(target, event.target.checked)}
               disabled={busy}
-            >
-              {nameOf(preset)}
-            </button>
-          ))}
-        </div>
-        <label className="picker__launch" style={{ marginTop: 12 }}>
-          <input
-            type="checkbox"
-            checked={launch}
-            onChange={(event) => saveTarget(target, event.target.checked)}
-            disabled={busy}
-          />
-          <span>
-            {t("preset.launchAfter")}{" "}
-            <span className="muted">{t("preset.launchAfterHint")}</span>
-          </span>
-        </label>
+            />
+            <span>
+              {t("preset.launchAfter")}{" "}
+              <span className="muted">{t("preset.launchAfterHint")}</span>
+            </span>
+          </label>
+        ) : null}
       </div>
 
       {custom.length > 0 ? (

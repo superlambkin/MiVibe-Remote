@@ -351,14 +351,23 @@ class WebApp:
 
     # -- window --------------------------------------------------------
     def apply_switch_target(self) -> str:
-        """Activate the profile that the screen selected for the switch key."""
+        """Activate the profile that the screen selected for the switch key.
+
+        Every profile has its own switch setting, so the profile in use
+        decides which profile the switch key activates and whether the
+        application is started after it.
+        """
+
+        from bridges.xiaomi.xiaomi_config import preset_switch_setting
 
         config = load_config(CONFIG_PATH)
-        target = str(config.get("switch_target") or config.get("active_preset") or "")
+        active = str(config.get("active_preset") or "")
+        setting = preset_switch_setting(config, active)
+        target = str(setting.get("target") or active)
         if not target:
             return ""
         applied = self._apply_preset(target)
-        if bool(config.get("switch_launch", False)):
+        if bool(setting.get("launch", False)):
             try:
                 self._run_power_action()
             except Exception as exc:  # noqa: BLE001 - the launch is optional

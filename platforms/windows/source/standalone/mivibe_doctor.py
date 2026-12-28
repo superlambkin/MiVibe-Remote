@@ -36,6 +36,7 @@ NAME_ATVV = "ATVV 到達"
 NAME_ASR = "MyWhisperServer"
 NAME_PRIVILEGE = "注入権限"
 NAME_CONFIG = "設定妥当性"
+NAME_MICROPHONE = "既定のマイク"
 
 # Stable keys so a front end can translate the check names.
 CHECK_KEYS = {
@@ -45,6 +46,7 @@ CHECK_KEYS = {
     NAME_ASR: "asr",
     NAME_PRIVILEGE: "privilege",
     NAME_CONFIG: "config",
+    NAME_MICROPHONE: "microphone",
 }
 
 DEFAULT_ASR_URL = "http://127.0.0.1:9000/asr"
@@ -64,6 +66,8 @@ HINT_KEYS = {
     "mivibe.bat admin で管理者起動すると UAC を 1 回で済みます": "doctor.hint.privilege.admin",
     "設定 UI でリモコンをペアリングしてください": "doctor.hint.config.pair",
     "音声設定は既定値で動作します": "doctor.hint.config.defaults",
+    "既定のマイクを CABLE Output にしてください": "doctor.hint.microphone.cable",
+    "既定のマイクを確かめられませんでした": "doctor.hint.microphone.unknown",
 }
 
 
@@ -430,6 +434,45 @@ def check_config_validity(config: dict) -> CheckResult:
     )
 
 
+def check_default_microphone() -> CheckResult:
+    """Report whether the microphone of Windows is the virtual cable.
+
+    The voice typing of Windows listens to the default microphone.  When
+    that is the output of the virtual cable, it hears the remote instead
+    of the microphone of the room.
+    """
+
+    try:
+        import sounddevice as sd
+
+        device = sd.default.device
+        try:
+            # The pair of the default devices answers with an index.
+            index = device[0]
+        except (TypeError, IndexError, KeyError):
+            index = getattr(device, "input", device)
+        name = str(sd.query_devices(int(index))["name"])
+    except Exception as exc:  # noqa: BLE001 - the check never breaks the report
+        return CheckResult(
+            name=NAME_MICROPHONE,
+            status=STATUS_WARN,
+            detail=f"既定のマイクを確かめられませんでした: {exc}",
+            hint="既定のマイクを確かめられませんでした",
+        )
+    if "cable output" in name.casefold():
+        return CheckResult(
+            name=NAME_MICROPHONE,
+            status=STATUS_OK,
+            detail=f"{name}（リモコンのマイクです）",
+        )
+    return CheckResult(
+        name=NAME_MICROPHONE,
+        status=STATUS_WARN,
+        detail=f"{name}（リモコンのマイクではありません）",
+        hint="既定のマイクを CABLE Output にしてください",
+    )
+
+
 def run_doctor_checks(
     config: dict | None = None,
     *,
@@ -439,8 +482,9 @@ def run_doctor_checks(
     health_check: Callable[[str], CheckResult] | None = None,
     privilege_check: Callable[[], CheckResult] | None = None,
     config_check: Callable[[], CheckResult] | None = None,
+    microphone_check: Callable[[], CheckResult] | None = None,
 ) -> list[CheckResult]:
-    """Run the six checks and return the results in display order."""
+    """Run the checks and return the results in display order."""
 
     if config is None:
         config = load_config_readonly()
@@ -475,6 +519,11 @@ def run_doctor_checks(
             lambda: (privilege_check or check_injection_privilege)(),
         ),
         (NAME_CONFIG, "config", _config_runner),
+        (
+            NAME_MICROPHONE,
+            "microphone",
+            lambda: (microphone_check or check_default_microphone)(),
+        ),
     ]
 
     results: list[CheckResult] = []

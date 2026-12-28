@@ -14,6 +14,7 @@ from standalone.mivibe_doctor import (
     NAME_ATVV,
     NAME_BLUETOOTH,
     NAME_CONFIG,
+    NAME_MICROPHONE,
     NAME_PAIRING,
     NAME_PRIVILEGE,
     STATUS_FAIL,
@@ -32,7 +33,7 @@ def _ok(name: str) -> CheckResult:
 
 
 class DoctorOrderTests(unittest.TestCase):
-    def test_six_checks_run_in_a_fixed_order(self) -> None:
+    def test_the_checks_run_in_a_fixed_order(self) -> None:
         results = run_doctor_checks(
             {"voice": {"asr_url": "http://127.0.0.1:9000/asr"}, "address": "AA"},
             radio_check=lambda: _ok(NAME_BLUETOOTH),
@@ -41,6 +42,7 @@ class DoctorOrderTests(unittest.TestCase):
             health_check=lambda url: _ok(NAME_ASR),
             privilege_check=lambda: _ok(NAME_PRIVILEGE),
             config_check=lambda: _ok(NAME_CONFIG),
+            microphone_check=lambda: _ok(NAME_MICROPHONE),
         )
 
         self.assertEqual(
@@ -52,6 +54,7 @@ class DoctorOrderTests(unittest.TestCase):
                 NAME_ASR,
                 NAME_PRIVILEGE,
                 NAME_CONFIG,
+                NAME_MICROPHONE,
             ],
         )
 
@@ -93,9 +96,10 @@ class DoctorResilienceTests(unittest.TestCase):
             health_check=lambda url: _ok(NAME_ASR),
             privilege_check=lambda: _ok(NAME_PRIVILEGE),
             config_check=lambda: _ok(NAME_CONFIG),
+            microphone_check=lambda: _ok(NAME_MICROPHONE),
         )
 
-        self.assertEqual(len(results), 6)
+        self.assertEqual(len(results), 7)
         self.assertEqual(results[0].status, STATUS_FAIL)
         self.assertIn("radio exploded", results[0].detail)
         self.assertTrue(all(item.status == STATUS_OK for item in results[1:]))
