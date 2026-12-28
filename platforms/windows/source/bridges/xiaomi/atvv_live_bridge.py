@@ -236,6 +236,52 @@ def acquire_single_instance() -> bool:
     return True
 
 
+def process_is_alive(pid: int) -> bool:
+    """Tell whether a process is still running."""
+
+    if not pid:
+        return True
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    query_limited_information = 0x1000
+    still_active = 259
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel32.OpenProcess(query_limited_information, False, pid)
+    if not handle:
+        return False
+    try:
+        exit_code = ctypes.c_ulong()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+            return False
+        return exit_code.value == still_active
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def start_parent_watchdog(parent_pid: int, interval: float = 2.0) -> None:
+    """Stop the bridge when the window that started it is gone.
+
+    The bridge keeps the single instance lock of the remote.  A bridge that
+    outlives the window makes the next start look like it has no bridge.
+    """
+
+    def watch() -> None:
+        while True:
+            time.sleep(interval)
+            if not process_is_alive(parent_pid):
+                print("the window is gone; the bridge stops", flush=True)
+                os._exit(0)
+
+    threading.Thread(
+        target=watch, name="mivibe-parent-watch", daemon=True
+    ).start()
+
+
 class XiaomiTvActionGate:
     """Ignore a stale TV-key edge briefly while mapping hooks attach."""
 
@@ -1740,7 +1786,12 @@ def main(argv: list[str] | None = None) -> int:
         default=str(config.get("voice_trigger_mode", "hold")),
     )
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--parent-pid", type=int, default=0)
     args = parser.parse_args(argv)
+    if args.parent_pid:
+        # The window owns the bridge.  A bridge that outlives it keeps the
+        # single instance lock, so the next start has no working bridge.
+        start_parent_watchdog(args.parent_pid)
     raw_argv = list(argv or [])
     explicit_address = ""
     for index, item in enumerate(raw_argv):

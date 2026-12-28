@@ -239,6 +239,47 @@
   animation: rise 420ms var(--ease-out) both;
 }
 
+/* The reason the window could not reach the local API. */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 1120px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+  background: var(--amber-soft);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.banner__label {
+  flex: none;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 11px;
+  color: var(--amber);
+}
+
+.banner__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.banner__close {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
 @keyframes rise {
   from {
     opacity: 0;

@@ -42,7 +42,8 @@ def find_free_port(preferred: int = DEFAULT_PORT) -> int:
 
     for candidate in range(preferred, preferred + 20):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            # The probe must not set SO_REUSEADDR, because Windows then
+            # accepts a port that another process already holds.
             try:
                 probe.bind(("127.0.0.1", candidate))
             except OSError:
@@ -159,7 +160,13 @@ class UiServer:
             (_Handler,),
             {"context": self.context, "static_root": self.static_root},
         )
-        self._server = ThreadingHTTPServer(("127.0.0.1", self.port), handler_class)
+        try:
+            self._server = ThreadingHTTPServer(("127.0.0.1", self.port), handler_class)
+        except OSError:
+            # The port was taken between the probe and the bind, so the
+            # system picks one instead of stopping the application.
+            self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler_class)
+            self.port = int(self._server.server_address[1])
         self._thread = threading.Thread(
             target=self._server.serve_forever, name="mivibe-ui", daemon=True
         )

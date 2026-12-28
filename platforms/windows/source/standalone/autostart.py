@@ -145,9 +145,13 @@ def pythonw_autostart_command() -> str:
 
     import os
 
-    source_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    pythonw = os.path.join(source_root, ".venv", "Scripts", "pythonw.exe")
-    entry = os.path.join(source_root, "source", "standalone", "xiaomi_main.py")
+    # This file lives in <windows>/source/standalone, so the windows folder
+    # is three levels up.  The virtual environment lives there as well.
+    windows_root = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
+    pythonw = os.path.join(windows_root, ".venv", "Scripts", "pythonw.exe")
+    entry = os.path.join(windows_root, "source", "standalone", "web_main.py")
     if os.path.isfile(pythonw):
         return autostart_command(pythonw, [entry, "--minimized"])
     return autostart_command(sys.executable, [entry, "--minimized"])

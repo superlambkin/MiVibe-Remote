@@ -42,10 +42,11 @@ export function ProfilePanel({
       const setting = await api.switchTarget();
       setTarget(setting.target);
       setLaunch(setting.launch);
-    } catch {
-      setPresets([]);
+    } catch (error) {
+      // The panel would look empty without a reason.
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
     }
-  }, []);
+  }, [notify, t]);
 
   useEffect(() => {
     void load();
@@ -57,6 +58,9 @@ export function ProfilePanel({
       await action();
       await load();
       onChanged();
+    } catch (error) {
+      // A refused change must be shown, not swallowed.
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
     } finally {
       setBusy(false);
     }

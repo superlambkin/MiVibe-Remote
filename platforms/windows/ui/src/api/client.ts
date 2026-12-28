@@ -95,7 +95,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json" },
     ...init,
   });
-  const payload = (await response.json()) as ApiEnvelope<T>;
+  let payload: ApiEnvelope<T>;
+  try {
+    payload = (await response.json()) as ApiEnvelope<T>;
+  } catch {
+    // A server that answers with an error page is not a JSON answer.
+    throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
+  }
+  if (!response.ok) {
+    throw new Error(payload?.error ?? `HTTP ${response.status}`);
+  }
   if (!payload.ok) {
     throw new Error(payload.error ?? `HTTP ${response.status}`);
   }

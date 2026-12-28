@@ -12,6 +12,7 @@ import {
 interface ButtonsSectionProps {
   bindings: KeyBindings;
   onBindingsChange: (bindings: KeyBindings) => void;
+  onDirtyChange?: (dirty: boolean) => void;
   notify: (message: string, tone: "ok" | "error") => void;
   voiceHotkey?: string;
 }
@@ -41,6 +42,7 @@ function describe(action: MappingAction | undefined, cycleLabel: string): string
 export function ButtonsSection({
   bindings,
   onBindingsChange,
+  onDirtyChange,
   notify,
   voiceHotkey = "rightalt",
 }: ButtonsSectionProps) {
@@ -122,6 +124,12 @@ export function ButtonsSection({
       window.removeEventListener("keyup", releaseModifier, true);
     };
   }, [capturing, recordShortcut, releaseModifier]);
+
+  // The window tells whether a mapping is being edited, so the poll of the
+  // saved state does not throw the edit away.
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   const appPath = useMemo(() => {
     if (!current || current.type !== "command") return "";

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AppState, type KeyBindings } from "./api/client";
 import { I18nProvider, LANGUAGES, useI18n, type Language } from "./i18n";
 import { Toast } from "./components/Primitives";
@@ -72,6 +72,9 @@ function Shell() {
   const [state, setState] = useState<AppState | null>(null);
   const [bindings, setBindings] = useState<KeyBindings>({});
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [loadError, setLoadError] = useState("");
+  // While a mapping is being edited the poll must not overwrite it.
+  const bindingsDirty = useRef(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -98,9 +101,13 @@ function Shell() {
     try {
       const next = await api.state();
       setState(next);
-      setBindings(next.bindings ?? {});
-    } catch {
-      setState(null);
+      setLoadError("");
+      setBindings((current) =>
+        bindingsDirty.current ? current : next.bindings ?? {}
+      );
+    } catch (error) {
+      // A window without the API would look empty, so the reason is shown.
+      setLoadError((error as Error).message);
     }
   }, []);
 
@@ -270,6 +277,19 @@ function Shell() {
         </div>
 
         <div className="content">
+          {loadError ? (
+            <div className="banner" role="alert">
+              <span className="banner__label">{t("common.error")}</span>
+              <span className="banner__text">{loadError}</span>
+              <button
+                className="banner__close"
+                aria-label={t("common.close")}
+                onClick={() => setLoadError("")}
+              >
+                ×
+              </button>
+            </div>
+          ) : null}
           <div className="content__inner" key={section}>
             {section === "buttons" ? (
               <>
@@ -281,6 +301,9 @@ function Shell() {
                 <ButtonsSection
                   bindings={bindings}
                   onBindingsChange={setBindings}
+                  onDirtyChange={(dirty) => {
+                    bindingsDirty.current = dirty;
+                  }}
                   notify={notify}
                   voiceHotkey={String(state?.config?.voice_hotkey ?? "rightalt")}
                 />

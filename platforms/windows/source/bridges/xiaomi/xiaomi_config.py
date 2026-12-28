@@ -25,6 +25,7 @@ import os
 from pathlib import Path
 import re
 import threading
+import time
 
 from .voice_asr import DEFAULT_ASR_LANGUAGE, DEFAULT_ASR_TIMEOUT, DEFAULT_ASR_URL
 
@@ -671,6 +672,142 @@ def _backup_path(path: Path) -> Path:
     return path.with_name(f"{path.name}.backup")
 
 
+def _lock_path(path: Path) -> Path:
+    return path.with_name(f"{path.name}.lock")
+
+
+# The window and the bridge worker are separate processes that save the same
+# files.  On Windows a replace fails while the other process still holds the
+# old file, so the writers take a lock file first.
+_WRITE_LOCK = threading.RLock()
+_LOCK_STATE = threading.local()
+
+
+def _lock_bytes(handle) -> None:
+    """Lock the first byte of a file for the other processes."""
+
+    if os.name == "nt":
+        import msvcrt
+
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        return
+    import fcntl
+
+    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+
+
+def _unlock_bytes(handle) -> None:
+    """Release the lock taken by :func:`_lock_bytes`."""
+
+    if os.name == "nt":
+        import msvcrt
+
+        handle.seek(0)
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+        return
+    import fcntl
+
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    except OSError:
+        pass
+
+
+class _FileLock:
+    """Serialise the writers of one configuration file.
+
+    The lock is re-entrant inside one thread, so a recovery that writes
+    while it holds the lock does not wait for itself.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = _lock_path(path)
+        self._handle = None
+
+    def __enter__(self) -> "_FileLock":
+        _WRITE_LOCK.acquire()
+        depth = int(getattr(_LOCK_STATE, "depth", 0))
+        _LOCK_STATE.depth = depth + 1
+        if depth:
+            return self
+        try:
+            handle = self._path.open("a+b")
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write(b"\0")
+                handle.flush()
+            handle.seek(0)
+            _lock_bytes(handle)
+            self._handle = handle
+        except OSError:
+            # A lock that cannot be taken must not stop the save.
+            if self._handle is not None:
+                try:
+                    self._handle.close()
+                except OSError:
+                    pass
+                self._handle = None
+        return self
+
+    def __exit__(self, *_exception) -> bool:
+        try:
+            if self._handle is not None:
+                handle = self._handle
+                self._handle = None
+                try:
+                    _unlock_bytes(handle)
+                finally:
+                    handle.close()
+            _LOCK_STATE.depth = max(0, int(getattr(_LOCK_STATE, "depth", 1)) - 1)
+        finally:
+            _WRITE_LOCK.release()
+        return False
+
+
+def _replace_file(temporary: Path, target: Path, attempts: int = 8) -> None:
+    """Replace a file, retrying while Windows still holds the old one.
+
+    Another process that reads the file keeps it open for a moment, and a
+    replace during that moment fails with ``WinError 5``.  The retry turns
+    that short race into a wait instead of a crash.
+    """
+
+    delay = 0.05
+    for attempt in range(attempts):
+        try:
+            os.replace(temporary, target)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 1.6, 0.4)
+
+
+def _read_text(path: Path, attempts: int = 8) -> str:
+    """Read a text file, waiting while a replace holds it.
+
+    Windows refuses to open a file that another process replaces at that
+    moment.  The wait turns that short moment into a short pause instead
+    of an empty configuration.
+    """
+
+    delay = 0.02
+    for attempt in range(attempts):
+        try:
+            return path.read_text(encoding="utf-8-sig")
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 1.6, 0.2)
+    return ""
+
+
 def _read_json(path: Path) -> dict:
     """Read a configuration file and survive a broken one.
 
@@ -678,19 +815,26 @@ def _read_json(path: Path) -> dict:
     every save keeps.  When that fails as well the broken file is moved
     aside, so the application starts with the defaults instead of
     refusing to run.
+
+    The read takes the same lock as a write.  Windows refuses a replace
+    while another process holds the file open, so a reader that does not
+    lock makes the writer fail.
     """
 
-    try:
-        raw = path.read_text(encoding="utf-8-sig")
-    except OSError:
-        return {}
-    if not raw.strip():
-        return {}
-    try:
-        parsed = json.loads(raw)
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return _recover_from_backup(path)
-    return parsed if isinstance(parsed, dict) else {}
+    with _FileLock(path):
+        try:
+            raw = _read_text(path)
+        except OSError:
+            return {}
+        if not raw.strip():
+            # An empty file is as broken as a damaged one, so the backup of
+            # the last save is used here as well.
+            return _recover_from_backup(path)
+        try:
+            parsed = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return _recover_from_backup(path)
+        return parsed if isinstance(parsed, dict) else {}
 
 
 def _recover_from_backup(path: Path) -> dict:
@@ -699,7 +843,7 @@ def _recover_from_backup(path: Path) -> dict:
     backup = _backup_path(path)
     recovered: dict = {}
     try:
-        raw = backup.read_text(encoding="utf-8-sig")
+        raw = _read_text(backup)
         parsed = json.loads(raw)
         if isinstance(parsed, dict):
             recovered = parsed
@@ -727,25 +871,33 @@ def _recover_from_backup(path: Path) -> dict:
 
 
 def _write_json(path: Path, data: dict) -> None:
+    """Store a configuration file atomically.
+
+    The file is written to a temporary name and then replaced, so a reader
+    never sees a half written file.  The replace runs under a lock file,
+    because the window and the bridge worker save the same file.
+    """
+
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(data, ensure_ascii=False, indent=2)
-    temporary = path.with_name(
-        f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
-    )
-    try:
-        with temporary.open("w", encoding="utf-8") as stream:
-            stream.write(payload)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
+    with _FileLock(path):
+        temporary = path.with_name(
+            f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+        )
         try:
-            temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
-    # A copy of the last known good state, so a file that is damaged on
-    # disk can be restored instead of being lost.
-    _write_backup(path, payload)
+            with temporary.open("w", encoding="utf-8") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            _replace_file(temporary, path)
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+        # A copy of the last known good state, so a file that is damaged on
+        # disk can be restored instead of being lost.
+        _write_backup(path, payload)
 
 
 def _write_backup(path: Path, payload: str) -> None:
@@ -758,7 +910,7 @@ def _write_backup(path: Path, payload: str) -> None:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, backup)
+        _replace_file(temporary, backup)
     except OSError:
         pass
     finally:
@@ -766,6 +918,22 @@ def _write_backup(path: Path, payload: str) -> None:
             temporary.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+def read_config_file(path: Path) -> dict:
+    """Read a stored configuration file and recover a damaged one.
+
+    The window and the bridge worker read the same files, so this reader
+    never writes and never raises for a damaged file.
+    """
+
+    return _read_json(path)
+
+
+def write_config_file(path: Path, payload: dict) -> None:
+    """Store a configuration file atomically and keep a backup."""
+
+    _write_json(path, payload)
 
 
 def normalize_hotkey_token(raw: str) -> str:
@@ -865,6 +1033,12 @@ def voice_hotkey_from_configs(config: dict, keys_config: dict) -> list[str]:
 
 
 def load_config(path: Path = CONFIG_PATH) -> dict:
+    """Read the configuration.
+
+    Reading never writes.  Several processes read the same file at the same
+    time, and a read that wrote would make them fight over it.
+    """
+
     defaults = default_config()
     config = defaults.copy()
     if path.exists():
@@ -881,7 +1055,36 @@ def load_config(path: Path = CONFIG_PATH) -> dict:
     config = {key: config.get(key, value) for key, value in defaults.items()}
     config["voice"] = voice_settings(config)
     config["version"] = APP_VERSION
+    return config
+
+
+def _clean_stale_temporaries(path: Path) -> None:
+    """Remove the temporary files of a write that never finished.
+
+    A crash during a save leaves the temporary file behind.  They are
+    useless and they pile up in the settings folder.
+    """
+
+    try:
+        for leftover in path.parent.glob(f".{path.name}.*.tmp"):
+            try:
+                leftover.unlink()
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def migrate_config(path: Path = CONFIG_PATH) -> dict:
+    """Read the configuration and store the migrated result once.
+
+    The window runs this at startup, so the file is written by one process
+    only.  The bridge worker just reads the result.
+    """
+
+    config = load_config(path)
     save_config(config, path)
+    _clean_stale_temporaries(path)
     return config
 
 
@@ -890,6 +1093,12 @@ def save_config(config: dict, path: Path = CONFIG_PATH) -> None:
 
 
 def load_keys_config(path: Path = KEYS_CONFIG_PATH) -> dict:
+    """Read the key mapping.
+
+    Reading never writes, so the window and the bridge worker can read the
+    mapping at the same time.
+    """
+
     config = default_keys_config()
     loaded_schema = MAPPING_SCHEMA_VERSION
     if path.exists():
@@ -990,7 +1199,15 @@ def load_keys_config(path: Path = KEYS_CONFIG_PATH) -> dict:
                 action["hold_ms"] = 20
     config["mapping_schema_version"] = MAPPING_SCHEMA_VERSION
     config.setdefault("bindings", {})
+    return config
+
+
+def migrate_keys_config(path: Path = KEYS_CONFIG_PATH) -> dict:
+    """Read the key mapping and store the migrated result once."""
+
+    config = load_keys_config(path)
     save_keys_config(config, path)
+    _clean_stale_temporaries(path)
     return config
 
 

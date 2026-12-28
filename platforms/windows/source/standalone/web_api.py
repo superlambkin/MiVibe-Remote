@@ -16,6 +16,7 @@ import threading
 from pathlib import Path
 import traceback
 from typing import Any, Callable, Mapping
+import urllib.parse
 
 from standalone import autostart as autostart_module
 from standalone import screen_capture
@@ -101,17 +102,29 @@ class ApiContext:
 
 
 def _read_json(path: Path) -> dict:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return {}
+    """Read a stored configuration file.
+
+    The reader of the shared configuration recovers a damaged file from its
+    backup, so the window shows the last good state instead of an empty
+    form.
+    """
+
+    from bridges.xiaomi.xiaomi_config import read_config_file
+
+    return read_config_file(path)
 
 
 def _write_json(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    """Store a configuration file.
+
+    The write is atomic and takes the same lock as the bridge worker, so
+    the file is never half written and the two processes do not overwrite
+    each other.
+    """
+
+    from bridges.xiaomi.xiaomi_config import write_config_file
+
+    write_config_file(path, payload)
 
 
 def _read_body(request) -> dict:
@@ -308,34 +321,6 @@ def _set_switch_target(context: ApiContext, payload: dict) -> dict:
     return _switch_target(context)
 
 
-def _activate_preset(context: ApiContext, preset: str) -> dict:
-    if context.apply_preset is None:
-        raise ApiError(503, "プロファイルの切り替えは利用できません")
-    try:
-        applied = context.apply_preset(preset)
-    except Exception as exc:  # noqa: BLE001 - reported to the client
-        raise ApiError(500, f"プロファイルの切り替えに失敗しました: {exc}") from None
-    return {"preset": applied, "presets": _preset_list(context)}
-def _switch_target(context: ApiContext) -> dict:
-    """Return the profile the switch key activates."""
-
-    config = _read_json(context.config_path)
-    return {
-        "target": str(config.get("switch_target") or config.get("active_preset") or ""),
-        "launch": bool(config.get("switch_launch", False)),
-    }
-
-
-def _set_switch_target(context: ApiContext, payload: dict) -> dict:
-    config = _read_json(context.config_path)
-    target = str(payload.get("target") or "").strip()
-    if target:
-        config["switch_target"] = target
-    config["switch_launch"] = bool(payload.get("launch"))
-    _write_json(context.config_path, config)
-    return _switch_target(context)
-
-
 def _activate_preset(context: ApiContext, preset: str, launch: bool = False) -> dict:
     """Switch the profile and optionally start the application of the new one."""
 
@@ -509,6 +494,26 @@ def _event_stream(context: ApiContext):
         hub.unsubscribe(channel)
 
 
+def _check_origin(request) -> None:
+    """Refuse a request that comes from another site.
+
+    The API listens on the loopback interface, so any page in the browser
+    could reach it.  A browser sends the origin of the page with a request
+    that changes something, so a foreign origin is refused.
+    """
+
+    origin = str(request.headers.get("Origin") or "").strip()
+    if not origin or origin == "null":
+        return
+    try:
+        hostname = urllib.parse.urlparse(origin).hostname or ""
+    except ValueError:
+        raise ApiError(403, "このリクエストは許可されていません") from None
+    if hostname in {"127.0.0.1", "localhost", "::1"}:
+        return
+    raise ApiError(403, "このリクエストは許可されていません")
+
+
 def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
     """Serve one API request and return the status code and payload."""
 
@@ -516,6 +521,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
     method = request.command.upper()
 
     try:
+        if method == "POST":
+            _check_origin(request)
         if path == "/api/state" and method == "GET":
             payload = {"ok": True, "data": build_state(context)}
         elif path == "/api/doctor" and method == "GET":

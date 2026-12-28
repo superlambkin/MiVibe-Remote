@@ -42,7 +42,7 @@ if not "%PROFILE%"=="" echo [MyMiVibeRemote] profile: %PROFILE%
 if "%SKIP_STOP%"=="0" (
   echo [MyMiVibeRemote] stopping the running instances...
   powershell -NoProfile -ExecutionPolicy Bypass -File "%APP_DIR%\scripts\stop_stale_processes.ps1" -LogPath "%TEMP%\mivibe_stop.log" >nul 2>&1
-  powershell -NoProfile -Command "$deadline=(Get-Date).AddSeconds(15); while((Get-Date) -lt $deadline){ $busy = Get-NetTCPConnection -LocalPort 47321 -State Listen -ErrorAction SilentlyContinue; if(-not $busy){ break }; Start-Sleep -Milliseconds 400 }" >nul 2>&1
+  powershell -NoProfile -Command "$deadline=(Get-Date).AddSeconds(15); while((Get-Date) -lt $deadline){ $busy = Get-NetUDPEndpoint -LocalPort 31690 -ErrorAction SilentlyContinue; if(-not $busy){ break }; Start-Sleep -Milliseconds 400 }" >nul 2>&1
   ping -n 2 127.0.0.1 >nul
 )
 
@@ -51,10 +51,13 @@ set "MIVIBE_STARTUP_PROFILE=%PROFILE%"
 powershell -NoProfile -Command "Start-Process -FilePath 'cmd.exe' -ArgumentList '/c','set MIVIBE_STARTUP_PROFILE=%PROFILE% && %APP_DIR%\mivibe.bat ui' -WindowStyle Hidden" >nul 2>&1
 
 ping -n 6 127.0.0.1 >nul
+set "URL_FILE=%APPDATA%\MiVibeRemote\ui_url.txt"
+set "UI_URL=http://127.0.0.1:47321/"
+if exist "%URL_FILE%" set /p "UI_URL=" < "%URL_FILE%"
 if exist "%LOG_DIR%\host.log" (
   echo [MyMiVibeRemote] log: %LOG_DIR%\host.log
 )
-echo [MyMiVibeRemote] started. open http://127.0.0.1:47321/
+echo [MyMiVibeRemote] started. open %UI_URL%
 exit /b 0
 
 rem ------------------------------------------------------------------

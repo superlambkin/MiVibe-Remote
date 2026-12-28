@@ -37,6 +37,8 @@ from .xiaomi_config import (
     hotkey_tokens,
     load_config,
     load_keys_config,
+    migrate_config,
+    migrate_keys_config,
     resolve_hotkey_virtual_keys,
     qianwen_button_bindings,
     save_config,
@@ -678,8 +680,8 @@ class XiaomiSettingsWindow:
         self.hub_port = hub_port
         self.instance_socket = instance_socket
         self.instance_stop = threading.Event()
-        self.config = load_config()
-        self.keys_config = load_keys_config()
+        self.config = migrate_config()
+        self.keys_config = migrate_keys_config()
         self.working_custom_presets = copy.deepcopy(
             custom_preset_definitions(self.keys_config)
         )

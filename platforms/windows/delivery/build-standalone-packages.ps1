@@ -62,7 +62,7 @@ $productCatalog = @{
     Folder = "MiVibeRemote"
     Exe = "MiVibeRemote.exe"
     Setup = "XiaomiRemoteBridgeSetup.iss"
-    Entry = "source\standalone\xiaomi_main.py"
+    Entry = "source\standalone\web_main.py"
     OutputPrefix = "MiVibeRemoteSetup"
   }
   t1 = [pscustomobject]@{

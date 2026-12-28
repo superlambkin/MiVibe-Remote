@@ -27,7 +27,7 @@ describe("the japanese dictionary", () => {
     expect(ja["buttons.hotkey"]).toBe("ショートカット");
     expect(ja["buttons.test"]).toBe("テスト実行");
     expect(ja["buttons.restartBridge"]).toBe("ブリッジを再起動");
-    expect(ja["buttons.record"]).toBe("按键を記録");
+    expect(ja["buttons.record"]).toBe("キーを記録");
   });
 
   it("uses japanese for the settings and the status", () => {
@@ -35,6 +35,16 @@ describe("the japanese dictionary", () => {
     expect(ja["status.running"]).toBe("稼働中");
     expect(ja["theme.dark"]).toBe("ダーク");
     expect(ja["theme.light"]).toBe("ライト");
+  });
+
+  it("holds no chinese wording", () => {
+    // The chinese words that a copy of the dictionary used to keep.
+    const chinese = ["按键", "增益", "桥接", "帮助", "映射"];
+    for (const [key, value] of Object.entries(ja)) {
+      for (const word of chinese) {
+        expect(value.includes(word), `${key}: ${value}`).toBe(false);
+      }
+    }
   });
 
   it("only shares the text with chinese where both languages say it alike", () => {

@@ -27,6 +27,8 @@ from bridges.xiaomi.xiaomi_config import (
     load_config,
     available_preset_order,
     load_keys_config,
+    migrate_config,
+    migrate_keys_config,
     save_config,
     save_keys_config,
 )
@@ -86,7 +88,7 @@ class Workers:
             )
             self.bridge = self._spawn(
                 "xiaomi-worker",
-                ["--config", str(CONFIG_PATH)],
+                ["--config", str(CONFIG_PATH), "--parent-pid", str(os.getpid())],
                 LOG_DIR / "bridge.log",
             )
             _log(f"workers started audio={self.audio.pid} bridge={self.bridge.pid}")
@@ -103,7 +105,7 @@ class Workers:
             self._stop(self.bridge)
             self.bridge = self._spawn(
                 "xiaomi-worker",
-                ["--config", str(CONFIG_PATH)],
+                ["--config", str(CONFIG_PATH), "--parent-pid", str(os.getpid())],
                 LOG_DIR / "bridge.log",
             )
             pid = int(self.bridge.pid)
@@ -122,6 +124,10 @@ class Workers:
 
 
 
+class ControlPortInUse(RuntimeError):
+    """Another copy of the application already owns the control port."""
+
+
 class ControlListener:
     """Listen for the notices the bridge sends to the window.
 
@@ -137,9 +143,23 @@ class ControlListener:
         self.keys: list[dict] = []
 
     def start(self) -> None:
-        self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.socket.bind(("127.0.0.1", CONTROL_PORT))
-        self.socket.settimeout(0.5)
+        """Claim the control port.
+
+        The port is the single instance gate, so it is taken before the
+        workers start.  A second copy stops here instead of leaving
+        orphaned workers behind.
+        """
+
+        listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            listener.bind(("127.0.0.1", CONTROL_PORT))
+        except OSError as exc:
+            listener.close()
+            raise ControlPortInUse(
+                f"the control port {CONTROL_PORT} is already in use"
+            ) from exc
+        listener.settimeout(0.5)
+        self.socket = listener
         self.thread = threading.Thread(
             target=self._serve, name="mivibe-control", daemon=True
         )
@@ -164,26 +184,32 @@ class ControlListener:
             except OSError:
                 break
             message = payload.decode("utf-8", errors="replace").strip()
-            if message.startswith("KEY:"):
-                parts = message.split(":")
-                name = parts[1] if len(parts) > 1 else ""
-                usage = parts[2] if len(parts) > 2 else ""
-                event_time = time.strftime("%H:%M:%S")
-                self.keys.insert(
-                    0,
-                    {
-                        "name": name,
-                        "usage": usage,
-                        "at": event_time,
-                    },
-                )
-                del self.keys[20:]
-                self.app.events.publish(
-                    {"type": "key", "name": name, "usage": usage, "at": event_time}
-                )
-            elif message == "SHOW:preset":
-                applied = self.app.apply_switch_target()
-                _log(f"switch key applied the profile {applied}")
+            try:
+                self._handle(message)
+            except Exception as exc:  # noqa: BLE001 - one bad notice is no reason to stop
+                _log(f"control notice failed: {type(exc).__name__}: {exc}")
+
+    def _handle(self, message: str) -> None:
+        if message.startswith("KEY:"):
+            parts = message.split(":")
+            name = parts[1] if len(parts) > 1 else ""
+            usage = parts[2] if len(parts) > 2 else ""
+            event_time = time.strftime("%H:%M:%S")
+            self.keys.insert(
+                0,
+                {
+                    "name": name,
+                    "usage": usage,
+                    "at": event_time,
+                },
+            )
+            del self.keys[20:]
+            self.app.events.publish(
+                {"type": "key", "name": name, "usage": usage, "at": event_time}
+            )
+        elif message == "SHOW:preset":
+            applied = self.app.apply_switch_target()
+            _log(f"switch key applied the profile {applied}")
 
     def recent(self, count: int = 20) -> list[dict]:
         return self.keys[:count]
@@ -353,6 +379,7 @@ class WebApp:
         try:
             self.workers.stop()
         finally:
+            self.control.stop()
             if self.server is not None:
                 self.server.stop()
             if self.window is not None:
@@ -384,34 +411,110 @@ class WebApp:
     def run(self) -> None:
         # The bridge sends its notices to this port, so both have to agree.
         os.environ["REMOTE_BRIDGE_XIAOMI_CONTROL_PORT"] = str(CONTROL_PORT)
-        load_config(CONFIG_PATH)
-        self.workers.start()
+        # The window owns the migration of the configuration, so the bridge
+        # worker only reads the result and the two never write at once.
+        self._migrate_configuration()
+        # The control port is the single instance gate.  It is claimed
+        # before the workers start, so a second copy stops here instead of
+        # leaving orphaned workers behind.
         self.control.start()
-        self._apply_startup_profile()
+        try:
+            self.workers.start()
+            self._apply_startup_profile()
 
-        port = find_free_port()
-        self.server = UiServer(self._context(), port=port).start()
-        _log(f"ui server on {self.server.url}")
+            port = find_free_port()
+            self.server = UiServer(self._context(), port=port).start()
+            _log(f"ui server on {self.server.url}")
+            self._publish_url(self.server.url)
 
-        self.window = webview.create_window(
-            "MyMiVibeRemote",
-            f"{self.server.url}#buttons",
-            width=1280,
-            height=860,
-            min_size=(940, 620),
-            background_color="#070910",
-        )
-        self._run_tray()
-        webview.start(debug=False)
+            self.window = webview.create_window(
+                "MyMiVibeRemote",
+                f"{self.server.url}#buttons",
+                width=1280,
+                height=860,
+                min_size=(940, 620),
+                background_color="#070910",
+            )
+            self._run_tray()
+            webview.start(debug=False)
+        finally:
+            # Closing the window ends the web view, and the workers have to
+            # go with it.  A bridge that stays behind keeps the single
+            # instance lock and the next start has no working bridge.
+            self.workers.stop()
+            self.control.stop()
+
+    def _migrate_configuration(self) -> None:
+        """Store the migrated configuration once, before the workers read it."""
+
+        try:
+            migrate_config(CONFIG_PATH)
+            migrate_keys_config(KEYS_CONFIG_PATH)
+        except Exception as exc:  # noqa: BLE001 - the start must go on
+            _log(f"configuration migration failed: {type(exc).__name__}: {exc}")
+
+    @staticmethod
+    def _publish_url(url: str) -> None:
+        """Write the address of the window to a file.
+
+        The port changes when the preferred one is taken, so the start
+        script reads the real address from here.
+        """
+
+        try:
+            APPDATA.mkdir(parents=True, exist_ok=True)
+            (APPDATA / "ui_url.txt").write_text(url, encoding="utf-8")
+        except OSError as exc:
+            _log(f"the window address could not be written: {exc}")
+
+
+def _show_message(title: str, body: str) -> None:
+    """Show one message box instead of a crash dialog."""
+
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, body, title, 0x40)
+    except Exception:  # noqa: BLE001 - the log is the fallback
+        try:
+            print(f"{title}: {body}", flush=True)
+        except Exception:
+            pass
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments[:1] == ["--role"]:
+        # A packaged worker is the same executable with a role.  Without this
+        # the worker would start a second copy of the whole application.
+        if len(arguments) < 2:
+            _log("the internal role is missing")
+            return 2
+        from remote_bridge_hub import run_internal_role_safely
+
+        return run_internal_role_safely(arguments[1], arguments[2:])
+
     app = WebApp()
     try:
         app.run()
+    except ControlPortInUse as exc:
+        # Another copy owns the control port, so this one stops quietly
+        # instead of showing an error.
+        _log(f"another copy is already running: {exc}")
+        _show_message(
+            "MyMiVibeRemote",
+            "MyMiVibeRemote は既に起動しています。\n"
+            "トレイのアイコンから終了してから、もう一度起動してください。",
+        )
+        return 0
     except Exception as exc:  # noqa: BLE001 - report to the log
         _log(f"fatal error: {type(exc).__name__}: {exc}")
-        raise
+        _show_message(
+            "MyMiVibeRemote",
+            f"起動に失敗しました。\n{type(exc).__name__}: {exc}\n\n"
+            f"詳細: {LOG_DIR / 'host.log'}",
+        )
+        return 1
     return 0
 
 

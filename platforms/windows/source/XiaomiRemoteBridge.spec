@@ -71,6 +71,7 @@ a = Analysis(
         "standalone.mivibe_doctor",
         "standalone.foreground",
         "standalone.autostart",
+        "remote_bridge_hub",
         "webview",
         "bridges.xiaomi.hid_tap_injector",
         "bridges.raw_input_bridge",

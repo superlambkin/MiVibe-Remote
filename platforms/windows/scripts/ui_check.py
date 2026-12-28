@@ -15,6 +15,13 @@ BASE = "http://127.0.0.1:47321"
 OUT = Path(__file__).resolve().parents[1] / "docs" / "ui-shots"
 FAILURES: list[str] = []
 
+# The label of the restart button in every language of the window.
+RESTART_LABELS = {
+    "ja": "ブリッジを再起動",
+    "zh": "重启桥接",
+    "en": "Restart bridge",
+}
+
 
 def check(name: str, condition: bool, detail: str = "") -> None:
     mark = "PASS" if condition else "FAIL"
@@ -44,7 +51,10 @@ def main() -> int:
         check("the saved mappings are listed", page.locator(".savedlist__row").count() >= 1)
         check(
             "the restart button is present",
-            page.get_by_role("button", name="重启桥接").count() == 1,
+            page.get_by_role(
+                "button", name=RESTART_LABELS.get(language, "重启桥接")
+            ).count()
+            == 1,
         )
         check(
             "the profile panel is present",
