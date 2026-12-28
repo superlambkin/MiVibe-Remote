@@ -43,6 +43,9 @@ POWER_USAGE = 0x0066
 VOLUME_MUTE_USAGE = 0x007F
 VOLUME_UP_USAGE = 0x0080
 VOLUME_DOWN_USAGE = 0x0081
+# The Gadget reconnects every second, so a short wait is enough to find the
+# one that is already loaded in the host process.
+REUSE_WAIT_SECONDS = 5.0
 FORWARDED_USAGES = frozenset(
     {
         BACK_USAGE,
@@ -184,6 +187,30 @@ class XiaomiHidReportTap:
     @property
     def dependency_available(self) -> bool:
         return hid_tap_runtime.gadget_archive_available()
+
+    def _accept_within(self, server: socket.socket, seconds: float):
+        """Wait a short time for a Gadget that is already there.
+
+        The Gadget is loaded in the host process and waits for the socket
+        of the bridge.  A bridge that is restarted finds it after a moment,
+        and no elevation is needed then.
+        """
+
+        deadline = time.monotonic() + max(0.0, float(seconds))
+        while not self.stop_event.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return None
+            server.settimeout(min(1.0, remaining))
+            try:
+                client, _address = server.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                return None
+            server.settimeout(1.0)
+            return client
+        return None
 
     def _release_active(self) -> None:
         with self._state_lock:
@@ -386,25 +413,46 @@ class XiaomiHidReportTap:
                 server.bind(("127.0.0.1", hid_tap_runtime.HID_TAP_PORT))
                 server.listen(1)
                 server.settimeout(1.0)
+                client = None
                 if injection_attempted_pid is None:
-                    try:
-                        if not hid_tap_runtime.gadget_archive_available():
-                            raise FileNotFoundError("verified RC003 Gadget asset is missing")
-                        if not launch_elevated_injector(pid):
-                            raise PermissionError("UAC injection was declined")
+                    # The Gadget stays in the host process.  When the bridge
+                    # is restarted, the Gadget is already there and waits
+                    # for the new socket, so the elevation is only needed
+                    # when the Gadget is really missing.
+                    if hid_tap_runtime.read_injection_marker() == pid:
+                        client = self._accept_within(server, REUSE_WAIT_SECONDS)
+                    if client is not None:
                         injection_attempted_pid = pid
-                    except Exception as exc:
                         print(
-                            f"XIAOMI HID TAP injection retry {type(exc).__name__}: {exc}",
+                            f"XIAOMI HID TAP REUSED pid={pid} elevation=not_needed",
                             flush=True,
                         )
-                        self.stop_event.wait(self.retry_delay)
+                    else:
+                        try:
+                            if not hid_tap_runtime.gadget_archive_available():
+                                raise FileNotFoundError(
+                                    "verified RC003 Gadget asset is missing"
+                                )
+                            if not launch_elevated_injector(pid):
+                                raise PermissionError("UAC injection was declined")
+                            injection_attempted_pid = pid
+                            hid_tap_runtime.write_injection_marker(pid)
+                        except Exception as exc:
+                            print(
+                                f"XIAOMI HID TAP injection retry {type(exc).__name__}: {exc}",
+                                flush=True,
+                            )
+                            self.stop_event.wait(self.retry_delay)
+                            continue
+                if client is None:
+                    try:
+                        client, _address = server.accept()
+                    except socket.timeout:
                         continue
-                try:
-                    client, _address = server.accept()
-                except socket.timeout:
-                    continue
                 client.settimeout(1.0)
+                # The Gadget is connected, so the host carries it.  A
+                # bridge that is restarted finds it and needs no elevation.
+                hid_tap_runtime.write_injection_marker(pid)
                 print(
                     f"XIAOMI HID TAP ATTACHED pid={pid} awaiting_io=true "
                     f"forwarded_usages={len(FORWARDED_USAGES)} mapping=configurable",

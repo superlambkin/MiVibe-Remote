@@ -2,8 +2,12 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import socket
 import sys
+import tempfile
+import threading
 import unittest
+from unittest import mock
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
@@ -42,6 +46,75 @@ class HidTapHostStateTests(unittest.TestCase):
     def test_present_host_message_includes_the_pid(self) -> None:
         message = hid_report_tap.describe_host_state(3504)
         self.assertIn("3504", message)
+
+
+class InjectionMarkerTests(unittest.TestCase):
+    """The bridge remembers the host that carries the Gadget.
+
+    The Gadget stays in the host process, so a bridge that is restarted
+    finds it waiting.  The elevation is then not needed again.
+    """
+
+    def setUp(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temporary.cleanup)
+        patcher = mock.patch.dict(
+            os.environ, {"APPDATA": self._temporary.name}, clear=False
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_missing_marker_knows_nothing(self) -> None:
+        self.assertIsNone(hid_tap_runtime.read_injection_marker())
+
+    def test_the_marker_remembers_the_host(self) -> None:
+        hid_tap_runtime.write_injection_marker(4321)
+
+        self.assertEqual(hid_tap_runtime.read_injection_marker(), 4321)
+
+    def test_a_broken_marker_knows_nothing(self) -> None:
+        marker = hid_tap_runtime.injection_marker_path()
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("{not json", encoding="utf-8")
+
+        self.assertIsNone(hid_tap_runtime.read_injection_marker())
+
+
+class ReuseWaitTests(unittest.TestCase):
+    """The tap waits a short time for a Gadget that is already there."""
+
+    def _tap(self) -> hid_report_tap.XiaomiHidReportTap:
+        return hid_report_tap.XiaomiHidReportTap(report_handler=lambda usage, data: None)
+
+    def test_a_client_that_arrives_is_taken(self) -> None:
+        tap = self._tap()
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        port = server.getsockname()[1]
+        client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            threading.Timer(0.2, lambda: client.connect(("127.0.0.1", port))).start()
+
+            accepted = tap._accept_within(server, 3.0)
+
+            self.assertIsNotNone(accepted)
+            accepted.close()
+        finally:
+            client.close()
+            server.close()
+
+    def test_nothing_arriving_gives_up(self) -> None:
+        tap = self._tap()
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        try:
+            accepted = tap._accept_within(server, 0.3)
+
+            self.assertIsNone(accepted)
+        finally:
+            server.close()
 
 
 if __name__ == "__main__":

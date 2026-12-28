@@ -219,6 +219,44 @@ def secure_runtime_directory() -> Path:
     )
 
 
+def injection_marker_path() -> Path:
+    """Return the file that remembers the host of the last injection.
+
+    The Gadget stays in the host process, so a bridge that is restarted
+    finds it waiting.  The marker tells that the elevation is not needed
+    again.
+    """
+
+    app_data = Path(os.environ.get("APPDATA", str(Path.home()))) / os.environ.get(
+        "REMOTE_BRIDGE_XIAOMI_APP_ID", "MiVibeRemote"
+    )
+    return app_data / "hid_tap_injection.json"
+
+
+def read_injection_marker() -> int | None:
+    """Return the host process of the last injection, if it is known."""
+
+    try:
+        raw = injection_marker_path().read_text(encoding="utf-8-sig")
+        stored = json.loads(raw)
+        return int(stored.get("pid"))
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def write_injection_marker(pid: int) -> None:
+    """Remember the host process that carries the Gadget."""
+
+    path = injection_marker_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_verified_text(
+            path, json.dumps({"pid": int(pid), "gadget": GADGET_VERSION}) + "\n"
+        )
+    except OSError:
+        pass
+
+
 def _write_verified_text(path: Path, content: str) -> None:
     encoded = content.encode("utf-8")
     if path.is_file():
