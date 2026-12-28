@@ -179,6 +179,11 @@ VOICE_INPUT_TARGET_WINDOWS = "windows"
 VOICE_INPUT_TARGETS = (VOICE_INPUT_TARGET_ASR, VOICE_INPUT_TARGET_WINDOWS)
 # The voice typing of Windows opens with this chord and with no other one.
 VOICE_WINDOWS_HOTKEY = "win+h"
+# Where the sound of the voice input comes from.  The remote brings its
+# own microphone over the air, or a recording device of Windows is used.
+VOICE_AUDIO_SOURCE_REMOTE = "remote"
+VOICE_AUDIO_SOURCE_DEVICE = "device"
+VOICE_AUDIO_SOURCES = (VOICE_AUDIO_SOURCE_REMOTE, VOICE_AUDIO_SOURCE_DEVICE)
 
 VOICE_CONFIG_DEFAULTS = {
     "text_mode": False,
@@ -188,6 +193,8 @@ VOICE_CONFIG_DEFAULTS = {
     "asr_timeout": DEFAULT_ASR_TIMEOUT,
     "min_hold_ms": DEFAULT_VOICE_MIN_HOLD_MS,
     "release_debounce_ms": DEFAULT_VOICE_RELEASE_DEBOUNCE_MS,
+    "audio_source": VOICE_AUDIO_SOURCE_REMOTE,
+    "audio_device": "",
 }
 
 BUTTONS = (
@@ -594,6 +601,20 @@ def voice_input_target(value: object) -> str:
     return VOICE_INPUT_TARGET_ASR
 
 
+def voice_audio_source(value: object) -> str:
+    """Return the source of the sound of the voice input.
+
+    The remote brings its own microphone, or a recording device of
+    Windows is used.  Anything that is not known falls back to the
+    microphone of the remote, so a typo does not change the sound.
+    """
+
+    text = str(value or "").strip().casefold()
+    if text in {VOICE_AUDIO_SOURCE_DEVICE, "windows_device", "device"}:
+        return VOICE_AUDIO_SOURCE_DEVICE
+    return VOICE_AUDIO_SOURCE_REMOTE
+
+
 def voice_settings(config: dict) -> dict:
     """Return the normalized voice section, filling in every missing key."""
 
@@ -606,6 +627,8 @@ def voice_settings(config: dict) -> dict:
             settings[key] = section[key]
     settings["text_mode"] = bool(settings["text_mode"])
     settings["input_target"] = voice_input_target(settings.get("input_target"))
+    settings["audio_source"] = voice_audio_source(settings.get("audio_source"))
+    settings["audio_device"] = str(settings.get("audio_device") or "").strip()
     settings["asr_url"] = str(settings["asr_url"]).strip() or DEFAULT_ASR_URL
     settings["asr_language"] = (
         str(settings["asr_language"]).strip() or DEFAULT_ASR_LANGUAGE
@@ -707,6 +730,8 @@ def apply_voice_text_settings(config: dict, values: dict) -> dict:
             "asr_timeout": asr_timeout,
             "min_hold_ms": min_hold_ms,
             "release_debounce_ms": release_debounce_ms,
+            "audio_source": voice_audio_source(_pick("audio_source")),
+            "audio_device": str(_pick("audio_device") or "").strip(),
         }
     )
     config["voice"] = voice

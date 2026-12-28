@@ -10,6 +10,7 @@ sys.path.insert(0, str(SOURCE))
 
 from bridges.xiaomi.xiaomi_config import (
     apply_voice_text_settings,
+    voice_audio_source,
     voice_input_target,
     voice_settings,
 )
@@ -119,6 +120,41 @@ class VoiceInputTargetTests(unittest.TestCase):
         apply_voice_text_settings(config, {"asr_language": "ja"})
 
         self.assertEqual(config["voice"]["input_target"], "windows")
+
+
+
+    def test_the_audio_source_is_remote_by_default(self) -> None:
+        settings = voice_settings({})
+        self.assertEqual(settings["audio_source"], "remote")
+        self.assertEqual(settings["audio_device"], "")
+
+    def test_the_audio_source_is_read_from_the_config(self) -> None:
+        settings = voice_settings(
+            {"voice": {"audio_source": "device", "audio_device": "CABLE Output"}}
+        )
+        self.assertEqual(settings["audio_source"], "device")
+        self.assertEqual(settings["audio_device"], "CABLE Output")
+
+    def test_an_unknown_audio_source_falls_back_to_the_remote(self) -> None:
+        # 入力_target と同じで、typo は黙って既定に落ちる
+        settings = voice_settings({"voice": {"audio_source": "typo"}})
+        self.assertEqual(settings["audio_source"], "remote")
+
+    def test_the_audio_source_is_saved(self) -> None:
+        config = {"voice": {}}
+        apply_voice_text_settings(
+            config,
+            {"audio_source": "device", "audio_device": "CABLE Output"},
+        )
+        self.assertEqual(config["voice"]["audio_source"], "device")
+        self.assertEqual(config["voice"]["audio_device"], "CABLE Output")
+
+    def test_the_normalizer_falls_back_to_the_remote(self) -> None:
+        self.assertEqual(voice_audio_source("device"), "device")
+        self.assertEqual(voice_audio_source("DEVICE"), "device")
+        self.assertEqual(voice_audio_source("typo"), "remote")
+        self.assertEqual(voice_audio_source(""), "remote")
+        self.assertEqual(voice_audio_source(None), "remote")
 
 
 if __name__ == "__main__":
