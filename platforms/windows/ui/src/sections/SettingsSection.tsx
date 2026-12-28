@@ -1,5 +1,10 @@
-import { useState } from "react";
-import { api, type AppConfig, type AutostartState } from "../api/client";
+import { useEffect, useState } from "react";
+import {
+  api,
+  type AppConfig,
+  type AutostartState,
+  type VoiceDevice,
+} from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, Field, Toggle } from "../components/Primitives";
 
@@ -19,6 +24,15 @@ export function SettingsSection({
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const voice = config.voice ?? {};
+  // The recording devices of Windows, so the user can pick one.
+  const [voiceDevices, setVoiceDevices] = useState<VoiceDevice[]>([]);
+
+  useEffect(() => {
+    void api
+      .voiceDevices()
+      .then((answer) => setVoiceDevices(answer.devices ?? []))
+      .catch(() => setVoiceDevices([]));
+  }, []);
 
   const patchVoice = (values: Partial<NonNullable<AppConfig["voice"]>>) => {
     onConfigChange({
@@ -132,6 +146,55 @@ export function SettingsSection({
           </div>
           <span className="field__hint">{t("settings.voiceTargetHint")}</span>
           <span className="field__hint">{t("settings.voiceSource")}</span>
+        </div>
+        <div className="field" style={{ marginTop: 18 }}>
+          <span className="field__label">{t("settings.voiceChannel")}</span>
+          <span className="field__hint">{t("settings.voiceDeviceHint")}</span>
+          <div className="segmented">
+            {(["remote", "device"] as const).map((source) => (
+              <button
+                key={source}
+                className={`segmented__button${
+                  (voice.audio_source ?? "remote") === source
+                    ? " segmented__button--active"
+                    : ""
+                }`}
+                onClick={() => patchVoice({ audio_source: source })}
+                disabled={!voice.text_mode}
+              >
+                {source === "remote"
+                  ? t("settings.voiceChannelRemote")
+                  : t("settings.voiceChannelDevice")}
+              </button>
+            ))}
+          </div>
+          {(voice.audio_source ?? "remote") === "device" ? (
+            <div className="settings__device">
+              <Field label={t("settings.voiceDevice")}>
+                <select
+                  className="input"
+                  value={voice.audio_device ?? ""}
+                  onChange={(event) =>
+                    patchVoice({ audio_device: event.target.value })
+                  }
+                >
+                  {voiceDevices.length === 0 ? (
+                    <option value="">{t("settings.voiceDeviceHint")}</option>
+                  ) : null}
+                  {voiceDevices.map((device) => (
+                    <option key={device.index} value={device.name}>
+                      {device.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {(voice.audio_device ?? "").toLowerCase().includes("cable") ? (
+                <span className="field__hint field__hint--warn">
+                  {t("settings.voiceDeviceCableWarning")}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         {(voice.input_target ?? "asr") === "asr" ? (
           <>

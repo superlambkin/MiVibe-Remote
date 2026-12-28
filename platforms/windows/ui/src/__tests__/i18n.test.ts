@@ -86,4 +86,13 @@ describe("the japanese dictionary", () => {
     expect(ja["glass.kindLive"]).toBeTruthy();
     expect(ja["glass.kindPhoto"]).toBeTruthy();
   });
+
+  it("has the words of the voice channel", () => {
+    expect(ja["settings.voiceChannel"]).toBeTruthy();
+    expect(ja["settings.voiceChannelRemote"]).toBeTruthy();
+    expect(ja["settings.voiceChannelDevice"]).toBeTruthy();
+    expect(ja["settings.voiceDevice"]).toBeTruthy();
+    expect(ja["settings.voiceDeviceHint"]).toBeTruthy();
+    expect(ja["settings.voiceDeviceCableWarning"]).toBeTruthy();
+  });
 });

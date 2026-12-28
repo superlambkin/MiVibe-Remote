@@ -388,6 +388,18 @@
   color: var(--text-faint);
 }
 
+.field__hint--warn {
+  color: var(--amber);
+}
+
+/* the recording device of Windows, under the choice of the channel */
+.settings__device {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
 /* A choice between a few ways, like the theme and the language. */
 .segmented {
   display: inline-flex;

@@ -15,6 +15,10 @@ export interface AppConfig {
     asr_timeout?: number;
     min_hold_ms?: number;
     release_debounce_ms?: number;
+    /** Where the sound comes from: the remote, or a device of Windows. */
+    audio_source?: string;
+    /** The name of the recording device of Windows. */
+    audio_device?: string;
   };
   [key: string]: unknown;
 }
@@ -179,6 +183,20 @@ export interface GlassCapturesDelete {
   missing: string[];
 }
 
+/** A recording device of Windows. */
+export interface VoiceDevice {
+  index: number;
+  name: string;
+  /** The way of Windows that records it: WASAPI, WDM-KS, DirectSound or MME. */
+  hostapi?: string;
+}
+
+export interface VoiceDevicesResponse {
+  devices: VoiceDevice[];
+  source: string;
+  device: string;
+}
+
 /** An application that has a profile of its own. */
 export interface PresetProcess {
   process: string;
@@ -266,6 +284,12 @@ export const api = {
       "/api/screen/marker",
       { method: "POST", body: JSON.stringify({ x, y }) }
     );
+  },
+  voiceDevices: async (): Promise<VoiceDevicesResponse> => {
+    if (MOCK_MODE) {
+      return { devices: [], source: "remote", device: "" };
+    }
+    return request<VoiceDevicesResponse>("/api/voice/devices");
   },
   switchTarget: async () => {
     if (MOCK_MODE) {
