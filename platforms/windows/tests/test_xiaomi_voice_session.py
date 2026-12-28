@@ -209,6 +209,22 @@ class VoiceSessionTests(unittest.TestCase):
         self.assertEqual(self.transcribed, [])
         self.assertEqual(self.injected, [])
 
+    def test_text_mode_off_says_why_nothing_happens(self) -> None:
+        """A press without any answer must leave a trace in the log."""
+
+        import io
+        from contextlib import redirect_stdout
+
+        session = self._session(text_mode=False)
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            session.press(now=0.0)
+            session.append_pcm([1, 2, 3])
+            session.release(now=1.0)
+            time.sleep(0.05)
+
+        self.assertIn("text_mode_disabled", stream.getvalue())
+
     def test_repeated_request_does_not_open_a_second_session(self) -> None:
         session = self._session()
 

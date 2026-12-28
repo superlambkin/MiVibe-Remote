@@ -166,6 +166,14 @@ class VoiceSession:
             )
             return True
         if not self.settings.text_mode:
+            # The path to the text is switched off in the settings.  The
+            # reason is written down, because a press without any answer
+            # looks like a broken remote.
+            print(
+                "XIAOMI VOICE text_mode_disabled "
+                "(the voice to text path is off in the settings)",
+                flush=True,
+            )
             return True
         samples = list(struct.unpack(f"<{len(pcm) // 2}h", pcm)) if pcm else []
         threading.Thread(
