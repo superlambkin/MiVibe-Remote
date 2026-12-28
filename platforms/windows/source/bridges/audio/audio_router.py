@@ -45,8 +45,12 @@ def find_output_device(name: str) -> int:
     return find_device(name, input_device=False)
 
 
-def find_input_device(name: str) -> int:
-    return find_device(name, input_device=True)
+def find_input_device(name: str, allow_cable: bool = False) -> int:
+    # The cable is the sound of the remote, so it is left out by default:
+    # a program that takes the sound of the remote and the cable at the
+    # same time would hear itself twice.  A program that wants the cable
+    # on purpose (the voice input of a device of Windows) asks for it.
+    return find_device(name, input_device=True, allow_cable=allow_cable)
 
 
 def list_input_devices() -> list[dict]:
@@ -106,7 +110,7 @@ def _api_rank(hostapi: str) -> int:
         return len(_PREFERRED_APIS)
 
 
-def find_device(name: str, input_device: bool) -> int:
+def find_device(name: str, input_device: bool, allow_cable: bool = False) -> int:
     exact: list[int] = []
     partial: list[int] = []
     needle = name.casefold()
@@ -119,7 +123,11 @@ def find_device(name: str, input_device: bool) -> int:
         if channels < 1:
             continue
         candidate = str(item["name"])
-        if input_device and "cable output" in candidate.casefold():
+        if (
+            input_device
+            and not allow_cable
+            and "cable output" in candidate.casefold()
+        ):
             continue
         if candidate.casefold() == needle:
             exact.append(index)

@@ -104,7 +104,9 @@ class VoiceSession:
         except Exception:
             return False
         try:
-            index = find_input_device(name)
+            # The cable is the sound of the remote, so it is asked for on
+            # purpose: the user chose it as the source of the voice input.
+            index = find_input_device(name, allow_cable=True)
         except Exception:
             return False
         if index is None or int(index) < 0:

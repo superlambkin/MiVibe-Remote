@@ -1465,6 +1465,43 @@ class UdpPcmOutput:
         self._closed = True
 
 
+def device_source_pcm(source, sample_rate: int) -> list[int]:
+    """The sound of a recording device of Windows, as 16 kHz mono.
+
+    The device of Windows records at 48 kHz, so every third sound is
+    kept to get the 16 kHz the voice input wants.  A device that breaks
+    gives no sound, so the bridge keeps running.
+    """
+
+    if source is None:
+        return []
+    wanted = int(sample_rate or 16000)
+    # The device records at 48 kHz, so three times as much is asked for.
+    try:
+        chunk = source.pull(wanted * 3)
+    except Exception as exc:  # noqa: BLE001 - a broken device must not stop us
+        print(f"VOICE DEVICE warning: {exc}", flush=True)
+        return []
+    if chunk is None:
+        return []
+    try:
+        import numpy as np
+
+        array = np.asarray(chunk).reshape(-1)
+        if array.size == 0:
+            return []
+        if array.dtype.kind == "f":
+            array = array * 32767.0
+        array = array.astype(np.int16)
+        if wanted > 0 and len(array) >= wanted * 2:
+            # The device gave 48 kHz, so every third sound is kept.
+            array = array[::3][:wanted]
+        return [int(item) for item in array]
+    except Exception as exc:  # noqa: BLE001 - a broken device must not stop us
+        print(f"VOICE DEVICE warning: {exc}", flush=True)
+        return []
+
+
 async def bridge_once(
     address: str,
     gain_db: float,
@@ -1499,6 +1536,9 @@ async def bridge_once(
     )
     voice_shortcut = VoiceShortcut(shortcut_hotkey, voice_shortcut_enabled)
     voice_session = VoiceSession(voice_settings)
+    # The thread that takes the sound of a device of Windows is stopped
+    # when the bridge ends, so it is made before the work begins.
+    device_stop = threading.Event()
 
     try:
         service, chars = await discover_atvv(device)
@@ -1553,6 +1593,32 @@ async def bridge_once(
         session_sent_start = output.sent_packets
         session_drop_start = output.dropped_chunks
         last_mic_off_at: float | None = None
+
+        def pump_device_source() -> None:
+            """Take the sound of a device of Windows while the mic is held.
+
+            The sound of the remote does not come then, so the sound of
+            the device is the only one.  It is read in a thread of its
+            own, so the loop of the bridge never waits for the device.
+            """
+
+            while not device_stop.is_set():
+                source = voice_session.device_source
+                if source is None:
+                    device_stop.wait(0.05)
+                    continue
+                samples = device_source_pcm(source, sample_rate)
+                if samples:
+                    voice_session.append_pcm(samples)
+                else:
+                    device_stop.wait(0.02)
+
+        device_thread = None
+        if voice_settings.audio_source == "device":
+            device_thread = threading.Thread(
+                target=pump_device_source, name="mivibe-voice-device", daemon=True
+            )
+            device_thread.start()
 
         def reset_decoder() -> None:
             """Drop the encoder state of the previous microphone hold."""
@@ -1612,6 +1678,23 @@ async def bridge_once(
                         reset_voice_session()
                         await write_command(tx, bytes((0x0C, 0x00)), "MIC_OPEN")
                         mic_opened = True
+                        if voice_settings.audio_source == "device":
+                            # The sound comes from a device of Windows and
+                            # not from the microphone of the remote.
+                            if voice_session.start_device_source(
+                                voice_settings.audio_device
+                            ):
+                                print(
+                                    "VOICE DEVICE opened "
+                                    f"name={voice_settings.audio_device!r}",
+                                    flush=True,
+                                )
+                            else:
+                                print(
+                                    "VOICE DEVICE warning: the device could not "
+                                    f"be opened: {voice_settings.audio_device!r}",
+                                    flush=True,
+                                )
                     else:
                         # G1/G3: a repeated or bouncing request must not open
                         # a second recording session.
@@ -1649,6 +1732,7 @@ async def bridge_once(
                     # The recorded audio is handed to a worker thread, so the
                     # bridge loop never waits for the ASR server (guard G6).
                     voice_session.release()
+                    voice_session.stop_device_source()
                     session_result = session_stats.summary(sample_rate)
                     last_mic_off_at = time.monotonic()
                     print(
@@ -1720,6 +1804,8 @@ async def bridge_once(
     finally:
         special_keys.reset_direct_hid_state()
         voice_shortcut.release()
+        device_stop.set()
+        voice_session.stop_device_source()
         voice_session.abort()
         if mic_opened and service is not None:
             try:
@@ -1928,6 +2014,8 @@ def main(argv: list[str] | None = None) -> int:
     if voice_settings.text_mode:
         print(
             f"XIAOMI VOICE TEXT MODE target={voice_settings.input_target} "
+            f"source={voice_settings.audio_source} "
+            f"device={voice_settings.audio_device!r} "
             f"asr_url={voice_settings.asr_url} "
             f"language={voice_settings.asr_language} "
             f"timeout={voice_settings.asr_timeout:.0f}s "

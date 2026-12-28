@@ -377,5 +377,23 @@ class VoiceDeviceSourceTests(unittest.TestCase):
         self.assertEqual(closed, [True])
 
 
+    def test_the_cable_is_asked_for_on_purpose(self) -> None:
+        # ケーブルはリモコンの音なので、既定では入れない。声の入力に
+        # 選んだときは、意図して要求する。
+        asked: list[bool] = []
+
+        def fake_find(name: str, allow_cable: bool = False) -> int:
+            asked.append(allow_cable)
+            return 32
+
+        session = VoiceSession(VoiceSessionSettings())
+        with mock.patch(
+            "bridges.audio.audio_router.find_input_device", fake_find
+        ), mock.patch("bridges.audio.audio_router.MicrophoneSource"):
+            self.assertTrue(session.start_device_source("CABLE Output"))
+        self.assertEqual(asked, [True])
+        session.stop_device_source()
+
+
 if __name__ == "__main__":
     unittest.main()
