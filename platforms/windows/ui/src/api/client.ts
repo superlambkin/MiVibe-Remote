@@ -155,11 +155,28 @@ export interface GlassCapture {
   modified?: number;
   width?: number;
   height?: number;
+  /** The kind of the picture: ble, fullres, ocr, live or photo. */
+  kind?: string;
+  /** The time of the shot, told from the name of the picture. */
+  taken_at?: string;
 }
 
 export interface GlassCapturesResponse {
   captures: GlassCapture[];
   captures_dir: string;
+}
+
+export interface GlassCapturesQuery {
+  captures: GlassCapture[];
+  total: number;
+  shown: number;
+  kinds: Record<string, number>;
+  captures_dir: string;
+}
+
+export interface GlassCapturesDelete {
+  deleted: string[];
+  missing: string[];
 }
 
 /** An application that has a profile of its own. */
@@ -356,6 +373,35 @@ export const api = {
       `/api/glass/captures/${encodeURIComponent(name)}`,
       { method: "DELETE" }
     );
+  },
+  queryGlassCaptures: async (query: {
+    kind?: string;
+    date_from?: string;
+    date_to?: string;
+    order?: string;
+  }): Promise<GlassCapturesQuery> => {
+    if (MOCK_MODE) {
+      return {
+        captures: [],
+        total: 0,
+        shown: 0,
+        kinds: {},
+        captures_dir: "",
+      };
+    }
+    return request<GlassCapturesQuery>("/api/glass/captures/query", {
+      method: "POST",
+      body: JSON.stringify(query),
+    });
+  },
+  deleteGlassCaptures: async (names: string[]): Promise<GlassCapturesDelete> => {
+    if (MOCK_MODE) {
+      return { deleted: [], missing: [] };
+    }
+    return request<GlassCapturesDelete>("/api/glass/captures/delete", {
+      method: "POST",
+      body: JSON.stringify({ names }),
+    });
   },
   clearLog: async (name: string) => {
     if (MOCK_MODE) {
