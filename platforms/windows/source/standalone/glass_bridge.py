@@ -80,6 +80,25 @@ def capture_taken_at(name: str) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%S")
 
 
+def read_schema() -> dict:
+    """The shape of the settings of the glasses.
+
+    The bridge is asked first, because the glasses are the master of
+    their own settings.  The local copy is used while the bridge does
+    not answer, so the window can still be drawn.
+    """
+
+    remote = _ask_json("/schema")
+    if isinstance(remote, dict) and remote.get("fields"):
+        remote["source"] = "bridge"
+        return remote
+    from standalone import glass_schema
+
+    local = glass_schema.local_schema()
+    local["source"] = "local"
+    return local
+
+
 def read_config() -> dict:
     """Read the settings of the glasses.
 

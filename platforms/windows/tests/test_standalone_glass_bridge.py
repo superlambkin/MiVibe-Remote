@@ -264,5 +264,30 @@ class _GlassBridgeTest(unittest.TestCase):
         self.assertEqual(len(kept), 1)
 
 
+    def test_the_shape_of_the_settings_is_carried(self) -> None:
+        schema = glass_bridge.read_schema()
+        total = sum(len(items) for items in schema["fields"].values())
+        self.assertEqual(total, 51)
+        self.assertEqual(
+            schema["groups"],
+            ["glasses", "wifi", "hotkeys", "audio", "agent", "image"],
+        )
+
+    def test_the_shape_is_taken_from_the_bridge_first(self) -> None:
+        glass_bridge._ask_json = lambda *args, **kwargs: {
+            "groups": ["glasses"],
+            "fields": {"glasses": [{"key": "name", "kind": "text"}]},
+        }
+        schema = glass_bridge.read_schema()
+        self.assertEqual(schema["groups"], ["glasses"])
+        self.assertEqual(schema["source"], "bridge")
+
+    def test_the_shape_falls_back_to_the_local_one(self) -> None:
+        glass_bridge._ask_json = lambda *args, **kwargs: None
+        schema = glass_bridge.read_schema()
+        self.assertEqual(schema["source"], "local")
+        self.assertTrue(schema["fields"])
+
+
 if __name__ == "__main__":
     unittest.main()
