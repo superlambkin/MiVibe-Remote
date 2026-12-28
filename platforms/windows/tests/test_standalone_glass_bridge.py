@@ -116,5 +116,37 @@ class _GlassBridgeTest(unittest.TestCase):
         self.assertIn("/config", asked)
 
 
+    def test_the_kind_of_a_picture_is_told_from_its_name(self) -> None:
+        from standalone.glass_bridge import capture_kind
+
+        self.assertEqual(capture_kind("ble_20261226_022501.jpg"), "ble")
+        self.assertEqual(capture_kind("fullres_20261226_020125.jpg"), "fullres")
+        self.assertEqual(capture_kind("ocr_20261226_023257.jpg"), "ocr")
+        self.assertEqual(capture_kind("live_20261226_010000.jpg"), "live")
+        self.assertEqual(capture_kind("photo_20261226_010000.jpg"), "photo")
+        self.assertEqual(capture_kind("something_else.jpg"), "")
+
+    def test_the_time_of_a_picture_is_told_from_its_name(self) -> None:
+        from standalone.glass_bridge import capture_taken_at
+
+        self.assertEqual(
+            capture_taken_at("ocr_20261226_023257.jpg"), "2026-12-26T02:32:57"
+        )
+        self.assertEqual(capture_taken_at("something.jpg"), "")
+
+    def test_the_list_carries_the_kind_and_the_time(self) -> None:
+        (self.captures / "ocr_20261226_023257.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+        listed = glass_bridge.list_captures()
+        self.assertEqual(listed[0]["kind"], "ocr")
+        self.assertEqual(listed[0]["taken_at"], "2026-12-26T02:32:57")
+
+    def test_the_size_of_a_picture_is_told(self) -> None:
+        (self.captures / "photo_20261226_010000.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+        listed = glass_bridge.list_captures()
+        # この偽の JPEG には寸法が無いので 0 のままである
+        self.assertEqual(listed[0]["width"], 0)
+        self.assertEqual(listed[0]["height"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,9 +8,11 @@ the master of their own data.
 
 from __future__ import annotations
 
+from datetime import datetime
 import json
 import os
 from pathlib import Path
+import re
 import time
 import urllib.error
 import urllib.request
@@ -21,6 +23,12 @@ from typing import Any
 GLASS_API_BASE = "http://127.0.0.1:8765"
 # The pictures are big, so the list only carries the meta data.
 THUMBNAIL_EDGE = 320
+# The kinds of the pictures that the glasses take.
+KINDS = ("ble", "fullres", "ocr", "live", "photo")
+# The name of a picture carries the time of the shot: ble_20261226_022501.jpg
+NAME_PATTERN = re.compile(
+    r"^(?P<kind>[a-z_]+?)_(?P<stamp>\d{8}_\d{6})\.(?:jpg|jpeg)$", re.IGNORECASE
+)
 
 
 def config_path() -> Path:
@@ -41,7 +49,35 @@ def captures_dir(config: dict | None = None) -> Path:
         configured = str(agent.get("save_captures_dir") or "")
     if configured:
         return Path(configured)
-    return Path(__file__).resolve().parents[3] / "AIGlasses" / "captures"
+    return Path(__file__).resolve().parents[5] / "AIGlasses" / "captures"
+
+
+def capture_kind(name: str) -> str:
+    """The kind of the picture, told from its name."""
+
+    match = NAME_PATTERN.match(str(name or ""))
+    if match is None:
+        return ""
+    kind = match.group("kind").casefold()
+    return kind if kind in KINDS else ""
+
+
+def capture_taken_at(name: str) -> str:
+    """The time of the shot, told from its name.
+
+    It is the time the shot started, so it is earlier than the time the
+    file was written.  The EXIF cannot be used, because the pictures that
+    were made clearer for the writing have no EXIF at all.
+    """
+
+    match = NAME_PATTERN.match(str(name or ""))
+    if match is None:
+        return ""
+    try:
+        moment = datetime.strptime(match.group("stamp"), "%Y%m%d_%H%M%S")
+    except ValueError:
+        return ""
+    return moment.strftime("%Y-%m-%dT%H:%M:%S")
 
 
 def read_config() -> dict:
@@ -115,7 +151,7 @@ def list_captures(config: dict | None = None) -> list[dict]:
         # The bridge may wrap the list in an object.
         remote = remote.get("captures")
     if isinstance(remote, list) and remote:
-        return [item for item in remote if isinstance(item, dict)]
+        return [_with_kind_and_time(item) for item in remote if isinstance(item, dict)]
     folder = captures_dir(config)
     entries: list[dict] = []
     try:
@@ -134,9 +170,21 @@ def list_captures(config: dict | None = None) -> list[dict]:
                 "modified": stat.st_mtime,
                 "width": 0,
                 "height": 0,
+                "kind": capture_kind(path.name),
+                "taken_at": capture_taken_at(path.name),
             }
         )
     return entries
+
+
+def _with_kind_and_time(entry: dict) -> dict:
+    """Add the kind and the time of the shot to a picture from the bridge."""
+
+    item = dict(entry)
+    name = str(item.get("name") or "")
+    item.setdefault("kind", capture_kind(name))
+    item.setdefault("taken_at", capture_taken_at(name))
+    return item
 
 
 def capture_path(name: str) -> Path | None:
