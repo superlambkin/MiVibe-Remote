@@ -625,7 +625,7 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
         elif path == "/api/lastkeys" and method == "GET":
             keys = context.recent_keys() if context.recent_keys else []
             payload = {"ok": True, "data": {"keys": keys}}
-        elif path == "/api/logs/clear" and method == "POST":
+        elif path == "/api/logs/empty" and method == "POST":
             payload = {
                 "ok": True,
                 "data": _clear_log(context, _read_body(request)),

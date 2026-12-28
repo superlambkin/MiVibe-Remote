@@ -98,13 +98,34 @@ def main() -> int:
         )
 
         # the copy button puts the shown log on the clipboard
-        page.locator(".logtool:not(.logtool--danger)").first.click()
-        page.wait_for_timeout(600)
-        try:
-            clipboard = page.evaluate("navigator.clipboard.readText()")
-        except Exception:
-            clipboard = ""
-        check("the log is on the clipboard", len(clipboard) > 0)
+        # A log without a line is skipped, so the check does not depend on
+        # what the workers happened to write.
+        index = page.evaluate(
+            """() => {
+                const logs = [...document.querySelectorAll('.log')];
+                return logs.findIndex((log) => log.innerText.trim().length > 0);
+            }"""
+        )
+        if index < 0:
+            check("the log is on the clipboard", False, "every log is empty")
+        else:
+            page.locator(".logtool:not(.logtool--danger)").nth(index).click()
+            page.wait_for_timeout(600)
+            try:
+                clipboard = page.evaluate("navigator.clipboard.readText()")
+            except Exception:
+                clipboard = ""
+            expected = page.locator(".log").nth(index).inner_text()
+            # The workers keep writing and the browser shows the line ends
+            # of the page, so only the beginning is compared.
+            def same(text: str) -> str:
+                return text.replace("\r\n", "\n").strip()
+
+            check(
+                "the log is on the clipboard",
+                bool(clipboard) and same(expected)[:100] in same(clipboard),
+                f"{len(clipboard)} characters",
+            )
         page.screenshot(path=str(OUT / f"ui-{language}-status.png"))
 
         browser.close()

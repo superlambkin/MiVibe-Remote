@@ -218,7 +218,7 @@ export const api = {
     if (MOCK_MODE) {
       return { name, cleared: true };
     }
-    return request<{ name: string; cleared: boolean }>("/api/logs/clear", {
+    return request<{ name: string; cleared: boolean }>("/api/logs/empty", {
       method: "POST",
       body: JSON.stringify({ name }),
     });

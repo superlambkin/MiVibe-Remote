@@ -286,7 +286,7 @@ class LogTests(unittest.TestCase):
 
     def test_a_log_can_be_cleared(self) -> None:
         body = json.dumps({"name": "host.log"}).encode("utf-8")
-        status, payload = self._call("POST", "/api/logs/clear", body)
+        status, payload = self._call("POST", "/api/logs/empty", body)
 
         self.assertEqual(status, 200)
         self.assertTrue(payload["data"]["cleared"])
@@ -294,7 +294,7 @@ class LogTests(unittest.TestCase):
 
     def test_the_log_keeps_working_after_it_was_cleared(self) -> None:
         body = json.dumps({"name": "host.log"}).encode("utf-8")
-        self._call("POST", "/api/logs/clear", body)
+        self._call("POST", "/api/logs/empty", body)
 
         with self.log.open("a", encoding="utf-8") as stream:
             stream.write("new line\n")
@@ -303,24 +303,24 @@ class LogTests(unittest.TestCase):
 
     def test_a_log_outside_the_folder_is_refused(self) -> None:
         body = json.dumps({"name": "../xiaomi.json"}).encode("utf-8")
-        status, _payload = self._call("POST", "/api/logs/clear", body)
+        status, _payload = self._call("POST", "/api/logs/empty", body)
 
         self.assertEqual(status, 400)
 
     def test_a_file_that_is_not_a_log_is_refused(self) -> None:
         body = json.dumps({"name": "xiaomi.json"}).encode("utf-8")
-        status, _payload = self._call("POST", "/api/logs/clear", body)
+        status, _payload = self._call("POST", "/api/logs/empty", body)
 
         self.assertEqual(status, 400)
 
     def test_an_unknown_log_is_refused(self) -> None:
         body = json.dumps({"name": "nothing.log"}).encode("utf-8")
-        status, _payload = self._call("POST", "/api/logs/clear", body)
+        status, _payload = self._call("POST", "/api/logs/empty", body)
 
         self.assertEqual(status, 404)
 
     def test_a_request_without_a_name_is_refused(self) -> None:
-        status, _payload = self._call("POST", "/api/logs/clear", b"{}")
+        status, _payload = self._call("POST", "/api/logs/empty", b"{}")
 
         self.assertEqual(status, 400)
 
