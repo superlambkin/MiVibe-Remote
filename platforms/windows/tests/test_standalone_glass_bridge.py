@@ -148,5 +148,106 @@ class _GlassBridgeTest(unittest.TestCase):
         self.assertEqual(listed[0]["height"], 0)
 
 
+    def _entry(self, name: str) -> dict:
+        return {
+            "name": name,
+            "bytes": 1,
+            "modified": 0.0,
+            "width": 0,
+            "height": 0,
+            "kind": glass_bridge.capture_kind(name),
+            "taken_at": glass_bridge.capture_taken_at(name),
+        }
+
+    def test_the_pictures_are_filtered_by_their_kind(self) -> None:
+        entries = [
+            self._entry("ble_20261226_010000.jpg"),
+            self._entry("ocr_20261226_020000.jpg"),
+            self._entry("fullres_20261228_030000.jpg"),
+        ]
+        kept = glass_bridge.filter_captures(entries, kind="ocr")
+        self.assertEqual([item["name"] for item in kept], ["ocr_20261226_020000.jpg"])
+
+    def test_the_pictures_are_filtered_by_the_date(self) -> None:
+        entries = [
+            self._entry("ocr_20261225_010000.jpg"),
+            self._entry("ocr_20261226_010000.jpg"),
+            self._entry("ocr_20261227_010000.jpg"),
+        ]
+        kept = glass_bridge.filter_captures(
+            entries, date_from="2026-12-26", date_to="2026-12-26"
+        )
+        self.assertEqual([item["name"] for item in kept], ["ocr_20261226_010000.jpg"])
+
+    def test_only_the_start_of_the_date_is_given(self) -> None:
+        entries = [
+            self._entry("ocr_20261225_010000.jpg"),
+            self._entry("ocr_20261226_235959.jpg"),
+        ]
+        kept = glass_bridge.filter_captures(entries, date_from="2026-12-26")
+        self.assertEqual([item["name"] for item in kept], ["ocr_20261226_235959.jpg"])
+
+    def test_only_the_end_of_the_date_is_given(self) -> None:
+        entries = [
+            self._entry("ocr_20261226_000001.jpg"),
+            self._entry("ocr_20261227_010000.jpg"),
+        ]
+        kept = glass_bridge.filter_captures(entries, date_to="2026-12-26")
+        self.assertEqual([item["name"] for item in kept], ["ocr_20261226_000001.jpg"])
+
+    def test_an_empty_date_does_not_limit(self) -> None:
+        entries = [
+            self._entry("ocr_20200101_010000.jpg"),
+            self._entry("ocr_20261226_010000.jpg"),
+        ]
+        kept = glass_bridge.filter_captures(entries, date_from="", date_to="")
+        self.assertEqual(len(kept), 2)
+
+    def test_the_end_before_the_start_lets_everything_through(self) -> None:
+        entries = [
+            self._entry("ocr_20261225_010000.jpg"),
+            self._entry("ocr_20261227_010000.jpg"),
+        ]
+        kept = glass_bridge.filter_captures(
+            entries, date_from="2026-12-27", date_to="2026-12-25"
+        )
+        self.assertEqual(len(kept), 2)
+
+    def test_the_newest_comes_first(self) -> None:
+        entries = [
+            self._entry("ocr_20261225_010000.jpg"),
+            self._entry("ocr_20261227_010000.jpg"),
+            self._entry("ocr_20261226_010000.jpg"),
+        ]
+        kept = glass_bridge.filter_captures(entries, order="newest")
+        self.assertEqual(
+            [item["name"] for item in kept],
+            [
+                "ocr_20261227_010000.jpg",
+                "ocr_20261226_010000.jpg",
+                "ocr_20261225_010000.jpg",
+            ],
+        )
+
+    def test_the_oldest_comes_first(self) -> None:
+        entries = [
+            self._entry("ocr_20261227_010000.jpg"),
+            self._entry("ocr_20261225_010000.jpg"),
+        ]
+        kept = glass_bridge.filter_captures(entries, order="oldest")
+        self.assertEqual(
+            [item["name"] for item in kept],
+            ["ocr_20261225_010000.jpg", "ocr_20261227_010000.jpg"],
+        )
+
+    def test_an_unknown_kind_lets_everything_through(self) -> None:
+        entries = [
+            self._entry("ble_20261226_010000.jpg"),
+            self._entry("ocr_20261226_010000.jpg"),
+        ]
+        kept = glass_bridge.filter_captures(entries, kind="nothing")
+        self.assertEqual(len(kept), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

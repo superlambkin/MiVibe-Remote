@@ -177,6 +177,46 @@ def list_captures(config: dict | None = None) -> list[dict]:
     return entries
 
 
+def filter_captures(
+    entries: list[dict],
+    kind: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    order: str = "newest",
+) -> list[dict]:
+    """The pictures that the user asked for, in the order the user asked for.
+
+    The date is the time of the shot, which is told by the name of the
+    picture.  An empty date means that there is no limit.
+    """
+
+    wanted_kind = str(kind or "").strip().casefold()
+    if wanted_kind not in KINDS:
+        wanted_kind = ""
+    start = str(date_from or "").strip()
+    end = str(date_to or "").strip()
+    if start and end and start > end:
+        # The start is after the end, so the period means nothing and
+        # everything is shown.
+        start = ""
+        end = ""
+
+    kept: list[dict] = []
+    for entry in entries:
+        if wanted_kind and entry.get("kind") != wanted_kind:
+            continue
+        day = str(entry.get("taken_at") or "")[:10]
+        if start and day and day < start:
+            continue
+        if end and day and day > end:
+            continue
+        kept.append(entry)
+
+    reverse = str(order or "newest").strip().casefold() != "oldest"
+    kept.sort(key=lambda item: str(item.get("taken_at") or ""), reverse=reverse)
+    return kept
+
+
 def _with_kind_and_time(entry: dict) -> dict:
     """Add the kind and the time of the shot to a picture from the bridge."""
 
