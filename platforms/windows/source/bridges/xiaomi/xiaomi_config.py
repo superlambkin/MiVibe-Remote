@@ -49,7 +49,19 @@ WECHAT_VOICE_TRIGGER_MODE = "hold"
 QIANWEN_VOICE_HOTKEY = ("rightctrl",)
 QIANWEN_VOICE_TRIGGER_MODE = "toggle"
 DEFAULT_VOICE_HOTKEY = CODEX_VOICE_HOTKEY
-PRESET_ORDER = ("codex", "workbuddy", "wechat", "qianwen")
+PRESET_ORDER = ("codex", "workbuddy", "wechat", "qianwen", "obsidian")
+# The name that the window shows for a profile of the factory.
+PRESET_NAMES = {
+    "codex": "Codex",
+    "workbuddy": "WorkBuddy",
+    "wechat": "WeChat",
+    "qianwen": "Qianwen",
+    "obsidian": "Obsidian",
+}
+# The applications that carry a profile of the factory.
+DEFAULT_PRESET_PROCESS_MAP = {
+    "Obsidian.exe": "obsidian",
+}
 SIDED_MODIFIER_KEYS = frozenset(
     {
         "leftctrl",
@@ -281,6 +293,19 @@ QIANWEN_START_COMMAND = (
 )
 
 
+OBSIDIAN_START_COMMAND = (
+    "$app = Get-StartApps | Where-Object { $_.Name -match 'Obsidian' } "
+    "| Select-Object -First 1; "
+    "if ($app) { Start-Process ('shell:AppsFolder\\' + $app.AppID) } "
+    "else { $paths = @("
+    "(Join-Path $env:LOCALAPPDATA 'Obsidian\\Obsidian.exe'), "
+    "(Join-Path $env:ProgramFiles 'Obsidian\\Obsidian.exe')"
+    ") | Where-Object { $_ -and (Test-Path $_) }; "
+    "$exe = $paths | Select-Object -First 1; "
+    "if ($exe) { Start-Process $exe } else { Start-Process 'Obsidian.exe' } }"
+)
+
+
 def codex_button_bindings() -> dict:
     bindings = copy.deepcopy(DEFAULT_BUTTON_BINDINGS)
     bindings["mic"] = [
@@ -377,6 +402,30 @@ def qianwen_button_bindings() -> dict:
     return bindings
 
 
+def obsidian_button_bindings() -> dict:
+    bindings = copy.deepcopy(DEFAULT_BUTTON_BINDINGS)
+    bindings["mic"] = [
+        {"type": "hotkey", "keys": list(CODEX_VOICE_HOTKEY)}
+    ]
+    bindings["power"] = [
+        {
+            "type": "command",
+            "args": [
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                OBSIDIAN_START_COMMAND,
+            ],
+            "label": "Obsidian",
+        }
+    ]
+    bindings["menu"] = [{"type": "hotkey", "keys": ["esc"]}]
+    return bindings
+
+
 def preset_button_bindings(preset: str) -> dict:
     if preset == "workbuddy":
         return workbuddy_button_bindings()
@@ -384,7 +433,25 @@ def preset_button_bindings(preset: str) -> dict:
         return wechat_button_bindings()
     if preset == "qianwen":
         return qianwen_button_bindings()
+    if preset == "obsidian":
+        return obsidian_button_bindings()
     return codex_button_bindings()
+
+
+def preset_process_map(config: dict) -> dict:
+    """Return the applications that carry a profile.
+
+    The factory knows Obsidian, and the user can add more.  The choice of
+    the user wins over the factory.
+    """
+
+    mapping = dict(DEFAULT_PRESET_PROCESS_MAP)
+    stored = config.get("preset_process_map")
+    if isinstance(stored, dict):
+        for process, profile in stored.items():
+            if str(process).strip() and str(profile or "").strip():
+                mapping[str(process)] = str(profile)
+    return mapping
 
 
 def custom_preset_definitions(keys_config: dict) -> dict:
@@ -472,6 +539,7 @@ def apply_preset_configuration(
         "workbuddy": (WORKBUDDY_VOICE_HOTKEY, WORKBUDDY_VOICE_TRIGGER_MODE),
         "wechat": (WECHAT_VOICE_HOTKEY, WECHAT_VOICE_TRIGGER_MODE),
         "qianwen": (QIANWEN_VOICE_HOTKEY, QIANWEN_VOICE_TRIGGER_MODE),
+        "obsidian": (CODEX_VOICE_HOTKEY, CODEX_VOICE_TRIGGER_MODE),
     }
     custom_preset = custom_preset_definitions(keys_config).get(preset)
     if isinstance(custom_preset, dict):
@@ -1279,6 +1347,56 @@ def load_keys_config(path: Path = KEYS_CONFIG_PATH) -> dict:
     config["mapping_schema_version"] = MAPPING_SCHEMA_VERSION
     config.setdefault("bindings", {})
     return config
+
+
+def merge_builtin_presets(config: dict, keys_config: dict) -> bool:
+    """Let the profiles of the factory take the place of the ones of the user.
+
+    A profile of the user that carries the name of a profile of the
+    factory (Obsidian) is merged into it, so the window shows one profile
+    and not two.  The settings of the user win, and the applications that
+    used the old profile follow the new one.
+
+    Returns whether something changed.
+    """
+
+    definitions = custom_preset_definitions(keys_config)
+    if not definitions:
+        return False
+    profiles = keys_config.get("preset_bindings")
+    renamed: dict[str, str] = {}
+    for preset_id in list(definitions.keys()):
+        details = definitions.get(preset_id)
+        if not isinstance(details, dict):
+            continue
+        name = str(details.get("name") or "").strip().casefold()
+        builtin = next(
+            (
+                preset
+                for preset in PRESET_ORDER
+                if PRESET_NAMES.get(preset, "").casefold() == name
+            ),
+            "",
+        )
+        if not builtin or builtin == preset_id:
+            continue
+        if isinstance(profiles, dict) and isinstance(profiles.get(preset_id), dict):
+            profiles[builtin] = copy.deepcopy(profiles[preset_id])
+        if isinstance(profiles, dict):
+            profiles.pop(preset_id, None)
+        definitions.pop(preset_id, None)
+        renamed[preset_id] = builtin
+    if not renamed:
+        return False
+    if isinstance(profiles, dict):
+        keys_config["preset_bindings"] = profiles
+    mapping = config.get("preset_process_map")
+    if isinstance(mapping, dict):
+        for process, profile in list(mapping.items()):
+            if str(profile) in renamed:
+                mapping[process] = renamed[str(profile)]
+        config["preset_process_map"] = mapping
+    return True
 
 
 def migrate_keys_config(path: Path = KEYS_CONFIG_PATH) -> dict:

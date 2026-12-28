@@ -34,6 +34,7 @@ export function ProfilePanel({
   const { t } = useI18n();
   const [presets, setPresets] = useState<string[]>([]);
   const [custom, setCustom] = useState<CustomPreset[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -41,6 +42,7 @@ export function ProfilePanel({
       const info = await api.presets();
       setPresets(info.presets);
       setCustom(info.custom ?? []);
+      setNames(info.names ?? {});
     } catch (error) {
       // The panel would look empty without a reason.
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
@@ -66,8 +68,10 @@ export function ProfilePanel({
     }
   };
 
+  // The name of a profile: the factory knows its own, and the user can
+  // name the profiles of their own.
   const nameOf = (id: string) =>
-    custom.find((item) => item.id === id)?.name ?? id;
+    names[id] ?? custom.find((item) => item.id === id)?.name ?? id;
 
   const openSettings = () => {
     window.location.hash = "presets";

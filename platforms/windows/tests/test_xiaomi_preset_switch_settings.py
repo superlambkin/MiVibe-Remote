@@ -231,7 +231,9 @@ class PresetProcessApiTests(unittest.TestCase):
         body = json.dumps({"process": "Obsidian.exe"}).encode("utf-8")
         _status, payload = self._call("POST", "/api/preset/processes", body)
 
-        self.assertEqual(payload["data"]["processes"], [])
+        # The factory knows Obsidian, so it stays in the list.
+        rows = payload["data"]["processes"]
+        self.assertEqual([row["profile"] for row in rows], ["obsidian"])
 
     def test_the_follow_can_be_switched(self) -> None:
         body = json.dumps({"enabled": True}).encode("utf-8")

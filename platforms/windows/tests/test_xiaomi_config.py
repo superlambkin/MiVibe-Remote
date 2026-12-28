@@ -158,6 +158,17 @@ class XiaomiConfigTests(unittest.TestCase):
 
         active = xiaomi_config.cycle_preset_configuration(config, keys)
 
+        self.assertEqual(active, "obsidian")
+        self.assertEqual(config["voice_trigger_mode"], "hold")
+        self.assertEqual(config["voice_hotkey"], "rightalt")
+        self.assertEqual(
+            keys["button_bindings"]["power"][0]["label"],
+            "Obsidian",
+        )
+        self.assertEqual(keys["button_bindings"]["tv"][0]["type"], "preset_cycle")
+
+        active = xiaomi_config.cycle_preset_configuration(config, keys)
+
         self.assertEqual(active, "codex")
         self.assertEqual(config["voice_trigger_mode"], "hold")
         self.assertEqual(config["voice_hotkey"], "rightalt")
@@ -174,7 +185,7 @@ class XiaomiConfigTests(unittest.TestCase):
             "voice_shortcut_enabled": True,
         }
         keys["preset_bindings"][custom_id] = xiaomi_config.qianwen_button_bindings()
-        config["active_preset"] = "qianwen"
+        config["active_preset"] = "obsidian"
         keys["button_bindings"] = xiaomi_config.qianwen_button_bindings()
 
         active = xiaomi_config.cycle_preset_configuration(config, keys)
@@ -432,6 +443,85 @@ class XiaomiConfigTests(unittest.TestCase):
 
         self.assertFalse(empty["text_mode"])
         self.assertEqual(empty["min_hold_ms"], 1000)
+
+
+class BuiltinObsidianPresetTests(unittest.TestCase):
+    """Obsidian belongs to the factory."""
+
+    def test_obsidian_is_one_of_the_profiles_of_the_factory(self) -> None:
+        self.assertIn("obsidian", xiaomi_config.PRESET_ORDER)
+        self.assertEqual(xiaomi_config.PRESET_NAMES["obsidian"], "Obsidian")
+
+    def test_obsidian_has_its_own_bindings(self) -> None:
+        bindings = xiaomi_config.obsidian_button_bindings()
+
+        self.assertEqual(bindings["mic"][0]["type"], "hotkey")
+        self.assertEqual(bindings["power"][0]["type"], "command")
+        self.assertEqual(bindings["power"][0]["label"], "Obsidian")
+        self.assertIn("Obsidian", bindings["power"][0]["args"][-1])
+
+    def test_the_dispatcher_gives_the_bindings_of_obsidian(self) -> None:
+        bindings = xiaomi_config.preset_button_bindings("obsidian")
+
+        self.assertEqual(bindings["power"][0]["label"], "Obsidian")
+
+    def test_the_factory_knows_the_application_of_obsidian(self) -> None:
+        mapping = xiaomi_config.preset_process_map({})
+
+        self.assertEqual(mapping.get("Obsidian.exe"), "obsidian")
+
+    def test_the_choice_of_the_user_wins_over_the_factory(self) -> None:
+        mapping = xiaomi_config.preset_process_map(
+            {"preset_process_map": {"Obsidian.exe": "my_own"}}
+        )
+
+        self.assertEqual(mapping.get("Obsidian.exe"), "my_own")
+
+
+class MergeBuiltinPresetTests(unittest.TestCase):
+    """A profile of the user with the name of the factory takes its place."""
+
+    def _keys(self) -> dict:
+        keys = default_keys_config()
+        keys["custom_presets"]["custom_1"] = {
+            "name": "Obsidian",
+            "voice_hotkey": "rightalt",
+            "voice_trigger_mode": "hold",
+            "voice_shortcut_enabled": True,
+        }
+        keys["preset_bindings"]["custom_1"] = {
+            "power": [{"type": "command", "args": ["Obsidian.exe"], "label": "Obsidian"}]
+        }
+        return keys
+
+    def test_the_profile_of_the_user_becomes_the_one_of_the_factory(self) -> None:
+        config = default_config()
+        keys = self._keys()
+
+        changed = xiaomi_config.merge_builtin_presets(config, keys)
+
+        self.assertTrue(changed)
+        self.assertNotIn("custom_1", keys["custom_presets"])
+        self.assertIn("obsidian", keys["preset_bindings"])
+
+    def test_the_application_follows_the_profile_that_took_its_place(self) -> None:
+        config = default_config()
+        config["preset_process_map"] = {"Obsidian.exe": "custom_1"}
+        keys = self._keys()
+
+        xiaomi_config.merge_builtin_presets(config, keys)
+
+        self.assertEqual(config["preset_process_map"]["Obsidian.exe"], "obsidian")
+
+    def test_nothing_changes_without_a_profile_of_the_same_name(self) -> None:
+        config = default_config()
+        keys = default_keys_config()
+        keys["custom_presets"]["custom_1"] = {"name": "Music"}
+
+        changed = xiaomi_config.merge_builtin_presets(config, keys)
+
+        self.assertFalse(changed)
+        self.assertIn("custom_1", keys["custom_presets"])
 
 
 if __name__ == "__main__":

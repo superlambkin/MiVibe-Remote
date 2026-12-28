@@ -147,10 +147,7 @@ def _read_body(request) -> dict:
 def build_state(context: ApiContext) -> dict:
     """Collect everything the front end needs for one render."""
 
-    from bridges.xiaomi.xiaomi_config import (
-        custom_preset_definitions,
-        preset_switch_setting,
-    )
+    from bridges.xiaomi.xiaomi_config import preset_switch_setting
 
     config = _read_json(context.config_path)
     keys = _read_json(context.keys_path)
@@ -159,12 +156,8 @@ def build_state(context: ApiContext) -> dict:
     # The key with the switch action uses the target of the profile in use,
     # the same target that the switch key of the remote uses.
     cycle_target = str(preset_switch_setting(config, active).get("target") or active)
-    # The name that the user gave to a profile of their own.
-    preset_names = {
-        str(preset): str(details.get("name") or preset)
-        for preset, details in custom_preset_definitions(keys).items()
-        if isinstance(details, dict)
-    }
+    # The name that every profile shows.
+    preset_names = _preset_names(keys)
     return {
         "config": config,
         "bindings": keys,
@@ -492,9 +485,10 @@ def _follow_foreground(context: ApiContext) -> dict:
     app = detector()
     if app is None:
         raise ApiError(503, "フォアグラウンドのアプリを取得できませんでした")
+    from bridges.xiaomi.xiaomi_config import preset_process_map
+
     config = _read_json(context.config_path)
-    process_map = config.get("preset_process_map") or {}
-    profile = profile_for_process(app.process, process_map)
+    profile = profile_for_process(app.process, preset_process_map(config))
     data = {
         "process": app.process,
         "title": app.title,
@@ -512,10 +506,10 @@ def _follow_foreground(context: ApiContext) -> dict:
 def _process_map(context: ApiContext) -> list[dict]:
     """Return the applications that have a profile of their own."""
 
+    from bridges.xiaomi.xiaomi_config import preset_process_map
+
     config = _read_json(context.config_path)
-    mapping = config.get("preset_process_map")
-    if not isinstance(mapping, dict):
-        return []
+    mapping = preset_process_map(config)
     names = _preset_names(_read_json(context.keys_path))
     rows = []
     for process, profile in mapping.items():
@@ -533,9 +527,15 @@ def _process_map(context: ApiContext) -> list[dict]:
 
 
 def _preset_names(keys: dict) -> dict:
-    """Return the name that the user gave to every profile."""
+    """Return the name that every profile shows.
 
-    names: dict[str, str] = {}
+    The factory knows the name of its profiles, and the user can name the
+    profiles of their own.
+    """
+
+    from bridges.xiaomi.xiaomi_config import PRESET_NAMES
+
+    names: dict[str, str] = dict(PRESET_NAMES)
     definitions = keys.get("custom_presets")
     if isinstance(definitions, dict):
         for preset_id, details in definitions.items():
@@ -848,7 +848,15 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": _delete_preset(context, str(body.get("preset") or ""))}
         elif path == "/api/presets" and method == "GET":
             keys = _read_json(context.keys_path)
-            payload = {"ok": True, "data": {"presets": _preset_list(context), "active": _read_json(context.config_path).get("active_preset"), "custom": _custom_preset_payload(keys)}}
+            payload = {
+                "ok": True,
+                "data": {
+                    "presets": _preset_list(context),
+                    "active": _read_json(context.config_path).get("active_preset"),
+                    "custom": _custom_preset_payload(keys),
+                    "names": _preset_names(keys),
+                },
+            }
         elif path == "/api/autostart" and method == "GET":
             payload = {"ok": True, "data": build_state(context)["autostart"]}
         elif path == "/api/autostart" and method == "POST":

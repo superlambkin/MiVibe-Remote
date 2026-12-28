@@ -27,6 +27,7 @@ export function PresetSection({
   const { t } = useI18n();
   const [presets, setPresets] = useState<string[]>([]);
   const [custom, setCustom] = useState<CustomPreset[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
   const [target, setTarget] = useState("");
   const [launch, setLaunch] = useState(false);
   const [rows, setRows] = useState<SwitchTargetRow[]>([]);
@@ -40,6 +41,7 @@ export function PresetSection({
       const info = await api.presets();
       setPresets(info.presets);
       setCustom(info.custom ?? []);
+      setNames(info.names ?? {});
       const setting = await api.switchTarget();
       setTarget(setting.target);
       setLaunch(setting.launch);
@@ -102,8 +104,10 @@ export function PresetSection({
       await api.renamePreset(preset.id, name);
     });
 
+  // The name of a profile: the factory knows its own, and the user can
+  // name the profiles of their own.
   const nameOf = (id: string) =>
-    custom.find((item) => item.id === id)?.name ?? id;
+    names[id] ?? custom.find((item) => item.id === id)?.name ?? id;
 
   const toggleFollow = (enabled: boolean) =>
     run(async () => {

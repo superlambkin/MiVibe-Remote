@@ -24,6 +24,7 @@ from bridges.xiaomi.xiaomi_config import APPDATA, CONFIG_PATH, KEYS_CONFIG_PATH,
 from bridges.xiaomi.action_runner import run_action
 from bridges.xiaomi.xiaomi_config import (
     apply_preset_configuration,
+    preset_process_map,
     cycle_preset_configuration,
     load_config,
     available_preset_order,
@@ -260,10 +261,7 @@ class ForegroundWatcher:
         if app is None or not app.process:
             return ""
         self.last_process = app.process
-        mapping = config.get("preset_process_map")
-        if not isinstance(mapping, dict):
-            return ""
-        profile = profile_for_process(app.process, mapping)
+        profile = profile_for_process(app.process, preset_process_map(config))
         if not profile:
             return ""
         active = str(config.get("active_preset") or "")
@@ -530,8 +528,28 @@ class WebApp:
         try:
             migrate_config(CONFIG_PATH)
             migrate_keys_config(KEYS_CONFIG_PATH)
+            self._merge_builtin_presets()
         except Exception as exc:  # noqa: BLE001 - the start must go on
             _log(f"configuration migration failed: {type(exc).__name__}: {exc}")
+
+    @staticmethod
+    def _merge_builtin_presets() -> None:
+        """Let the profiles of the factory take the place of the ones of the user.
+
+        A profile of the user with the name of a profile of the factory
+        (Obsidian) becomes that profile, so the window shows one and not
+        two.
+        """
+
+        from bridges.xiaomi.xiaomi_config import merge_builtin_presets
+
+        config = load_config(CONFIG_PATH)
+        keys = load_keys_config(KEYS_CONFIG_PATH)
+        if not merge_builtin_presets(config, keys):
+            return
+        save_config(config, CONFIG_PATH)
+        save_keys_config(keys, KEYS_CONFIG_PATH)
+        _log("the profiles of the factory took the place of the ones of the user")
 
     @staticmethod
     def _publish_url(url: str) -> None:

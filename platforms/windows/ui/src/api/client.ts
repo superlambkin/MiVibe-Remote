@@ -156,6 +156,8 @@ export interface PresetInfo {
   presets: string[];
   active: string;
   custom?: CustomPreset[];
+  /** The name that every profile shows. */
+  names?: Record<string, string>;
 }
 
 export interface ForegroundInfo {
@@ -182,6 +184,7 @@ export const api = {
         presets: ["codex", "workbuddy", "wechat", "qianwen", "obsidian"],
         active: String(state.config.active_preset ?? "codex"),
         custom: [{ id: "obsidian", name: "Obsidian" }],
+        names: { obsidian: "Obsidian" },
       };
     }
     return request<PresetInfo>("/api/presets");
