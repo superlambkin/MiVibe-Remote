@@ -37,3 +37,6 @@ platforms/windows/ui/dist-single/
 
 # screen captures are kept in the vault, not in the repository
 platforms/windows/docs/ui-shots/
+
+# The Rust build of the HID tap
+platforms/windows/rust/hid_tap/target/

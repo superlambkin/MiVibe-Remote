@@ -12,8 +12,11 @@ from __future__ import annotations
 import os
 import json
 import socket
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 from typing import Callable
 import winreg
 
@@ -187,6 +190,154 @@ class XiaomiHidReportTap:
     @property
     def dependency_available(self) -> bool:
         return hid_tap_runtime.gadget_archive_available()
+
+    @staticmethod
+    def rust_command() -> list[str] | None:
+        """The command of the Rust tap, when the program is there.
+
+        The Rust program serves the socket of the Gadget and runs the
+        actions, so the Python side only keeps the settings and the
+        voice.
+        """
+
+        if os.name != "nt":
+            return None
+        if os.environ.get("MIVIBE_HID_TAP_IMPL", "rust").strip().lower() == "python":
+            return None
+        candidates: list[Path] = []
+        named = os.environ.get("MIVIBE_HID_TAP_BIN", "").strip()
+        if named:
+            candidates.append(Path(named))
+        app_data = Path(os.environ.get("APPDATA", str(Path.home()))) / "MiVibeRemote"
+        candidates.append(app_data / "bin" / "mivibe_tap.exe")
+        # The package keeps the program next to the other files.
+        bundle = getattr(sys, "_MEIPASS", "")
+        if bundle:
+            candidates.append(Path(bundle) / "mivibe_tap.exe")
+        source_root = Path(__file__).resolve().parents[3]
+        candidates.append(
+            source_root / "rust" / "hid_tap" / "target" / "release" / "mivibe_tap.exe"
+        )
+        for candidate in candidates:
+            if candidate.is_file():
+                return [str(candidate)]
+        return None
+
+    @staticmethod
+    def _log_stream():
+        """The log of the bridge, so the Rust tap writes into it.
+
+        The handle of the bridge is used, so both write at the same place
+        of the file.  A second handle would let them overwrite each other.
+        """
+
+        if sys.stdout is not None:
+            try:
+                sys.stdout.flush()
+                return sys.stdout
+            except (OSError, ValueError):
+                pass
+        app_data = Path(os.environ.get("APPDATA", str(Path.home())))
+        folder = app_data / "MiVibeRemote" / "logs"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            return (folder / "bridge.log").open("a", encoding="utf-8")
+        except OSError:
+            return None
+
+    def _run_rust(self) -> None:
+        """Let the Rust tap serve the socket and run the actions.
+
+        The Rust program owns the socket, so it starts before the
+        injection: the Gadget connects to it as soon as it is there.
+        """
+
+        command = self.rust_command()
+        if not command:
+            return
+        keys_path = Path(os.environ.get("APPDATA", str(Path.home()))) / "MiVibeRemote"
+        keys_path = keys_path / "xiaomi_keys.json"
+        control = os.environ.get("REMOTE_BRIDGE_CONTROL_PORT", "31690")
+        full = [
+            *command,
+            "--port",
+            str(hid_tap_runtime.HID_TAP_PORT),
+            "--keys",
+            str(keys_path),
+            "--control",
+            f"127.0.0.1:{control}",
+        ]
+        injection_attempted_pid: int | None = None
+        last_wait_log: float | None = None
+        while not self.stop_event.is_set():
+            # A window without a console has no standard handles to give
+            # away, so the log of the bridge is handed over directly.
+            stream = self._log_stream()
+            try:
+                process = subprocess.Popen(
+                    full, stdout=stream, stderr=subprocess.STDOUT
+                )
+            finally:
+                # The handle of the bridge belongs to the bridge.
+                if stream is not None and stream is not sys.stdout:
+                    stream.close()
+            print(f"XIAOMI HID TAP rust started pid={process.pid}", flush=True)
+            started = time.monotonic()
+            try:
+                while not self.stop_event.is_set():
+                    pid = find_rc003_hidogatt_host_pid()
+                    if pid is None:
+                        now = time.monotonic()
+                        if last_wait_log is None or now - last_wait_log >= 30.0:
+                            last_wait_log = now
+                            print(describe_host_state(None), flush=True)
+                        self.stop_event.wait(self.retry_delay)
+                        continue
+                    if pid != injection_attempted_pid:
+                        injection_attempted_pid = None
+                    if injection_attempted_pid is None:
+                        try:
+                            if not hid_tap_runtime.gadget_archive_available():
+                                raise FileNotFoundError(
+                                    "verified RC003 Gadget asset is missing"
+                                )
+                            if hid_tap_runtime.read_injection_marker() != pid:
+                                if not launch_elevated_injector(pid):
+                                    raise PermissionError("UAC injection was declined")
+                                hid_tap_runtime.write_injection_marker(pid)
+                            injection_attempted_pid = pid
+                            print(
+                                f"XIAOMI HID TAP injection ready pid={pid}",
+                                flush=True,
+                            )
+                        except Exception as exc:
+                            print(
+                                f"XIAOMI HID TAP injection retry {type(exc).__name__}: {exc}",
+                                flush=True,
+                            )
+                            self.stop_event.wait(self.retry_delay)
+                    if process.poll() is not None:
+                        print(
+                            f"XIAOMI HID TAP rust exited code={process.returncode}",
+                            flush=True,
+                        )
+                        break
+                    self.stop_event.wait(0.5)
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=3.0)
+                    except Exception:
+                        process.kill()
+            if self.stop_event.is_set():
+                return
+            # A tap that dies at once has a reason, so the restart waits
+            # longer than the usual retry.
+            wait = self.retry_delay
+            if time.monotonic() - started < 2.0:
+                wait = self.retry_delay * 3
+            self.stop_event.wait(wait)
 
     def _accept_within(self, server: socket.socket, seconds: float):
         """Wait a short time for a Gadget that is already there.
@@ -393,6 +544,9 @@ class XiaomiHidReportTap:
     def _run(self) -> None:
         """Serve the small x64 Gadget socket and request one UAC injection."""
 
+        if self.rust_command():
+            self._run_rust()
+            return
         injection_attempted_pid: int | None = None
         last_wait_log: float | None = None
         while not self.stop_event.is_set():

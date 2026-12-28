@@ -197,6 +197,25 @@ foreach ($productDefinition in $selectedProducts) {
     throw "npm was not found and the front end is not built. Run npm run build in ui."
   }
 
+  # The Rust tap serves the socket of the Gadget and runs the actions.
+  # Without it the bridge falls back to its own Python path.
+  $RustProject = Join-Path $Project "rust\hid_tap"
+  $RustBinary = Join-Path $RustProject "target\release\mivibe_tap.exe"
+  if (Get-Command cargo -ErrorAction SilentlyContinue) {
+    Write-Host "building the Rust tap..."
+    Push-Location $RustProject
+    try {
+      & cargo build --release
+      if ($LASTEXITCODE -ne 0) { throw "the Rust tap build failed: $LASTEXITCODE" }
+    }
+    finally {
+      Pop-Location
+    }
+  }
+  elseif (-not (Test-Path -LiteralPath $RustBinary)) {
+    Write-Warning "cargo was not found, so the package uses the Python path of the tap."
+  }
+
   & $BuildPython -m PyInstaller `
     --noconfirm `
     --clean `

@@ -40,12 +40,19 @@ if not (ui_dist / "index.html").is_file():
         "Missing the built front end. Run npm run build in platforms/windows/ui."
     )
 
+# The Rust tap serves the socket of the Gadget and runs the actions.
+rust_tap = source.parent / "rust" / "hid_tap" / "target" / "release" / "mivibe_tap.exe"
+rust_tap_datas = []
+if rust_tap.is_file():
+    rust_tap_datas = [(str(rust_tap), ".")]
+
 datas = [
     (str(frida_gadget), "bridges/xiaomi/assets"),
     (str(ui_dist), "ui"),
     (str(update_config), "update"),
     (str(author_douyin), "about"),
     (str(author_xiaohongshu), "about"),
+    *rust_tap_datas,
     *winrt_datas,
 ]
 

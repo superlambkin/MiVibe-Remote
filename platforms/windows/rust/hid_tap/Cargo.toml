@@ -1,0 +1,19 @@
+[package]
+name = "mivibe_tap"
+version = "0.2.1"
+edition = "2021"
+description = "The HID tap of MiVibeRemote: the reports of the remote become the actions."
+
+[[bin]]
+name = "mivibe_tap"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"

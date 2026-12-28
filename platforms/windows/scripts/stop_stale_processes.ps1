@@ -21,7 +21,7 @@ $lines = @()
 
 function Get-MivibeProcesses {
     $found = @()
-    foreach ($name in @('python.exe', 'pythonw.exe', 'MiVibeRemote.exe')) {
+    foreach ($name in @('python.exe', 'pythonw.exe', 'MiVibeRemote.exe', 'mivibe_tap.exe')) {
         $found += @(Get-CimInstance Win32_Process -Filter "Name='$name'" -ErrorAction SilentlyContinue)
     }
     return $found
