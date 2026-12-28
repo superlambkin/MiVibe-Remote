@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 import ast
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -85,7 +86,7 @@ class StandalonePackageTests(unittest.TestCase):
         text = (ROOT / "delivery" / "build-standalone-packages.ps1").read_text(
             encoding="utf-8-sig"
         )
-        self.assertIn('[string] $Version = "0.2.0"', text)
+        self.assertIn('[string] $Version = "0.2.1"', text)
         self.assertIn('[string[]] $Product = @("xiaomi")', text)
         self.assertIn('Folder = "MiVibeRemote"', text)
         self.assertIn('Exe = "MiVibeRemote.exe"', text)
@@ -93,6 +94,34 @@ class StandalonePackageTests(unittest.TestCase):
         self.assertIn('Checksum = $checksumPath', text)
         self.assertIn("source declares $declaredVersion", text)
         self.assertIn("$Version = $declaredVersion", text)
+
+    def test_every_part_declares_the_same_version(self) -> None:
+        """The window and the application must not tell different versions."""
+
+        def declared(path: str) -> str:
+            text = (ROOT / path).read_text(encoding="utf-8")
+            match = re.search(r'APP_VERSION = "([^"]+)"', text)
+            self.assertIsNotNone(match, path)
+            return match.group(1)
+
+        version = declared("source/bridges/xiaomi/xiaomi_config.py")
+        for name in (
+            "source/standalone/web_main.py",
+            "source/standalone/xiaomi_main.py",
+        ):
+            self.assertEqual(declared(name), version, name)
+
+        window = (ROOT / "ui" / "src" / "App.tsx").read_text(encoding="utf-8")
+        self.assertIn(f'const FALLBACK_VERSION = "{version}"', window)
+
+    def test_the_build_script_reads_the_version_of_the_entry(self) -> None:
+        """The version of the installer comes from the entry of the package."""
+
+        text = (ROOT / "delivery" / "build-standalone-packages.ps1").read_text(
+            encoding="utf-8-sig"
+        )
+        self.assertIn('Entry = "source\\standalone\\web_main.py"', text)
+        self.assertNotIn('Entry = "source\\standalone\\xiaomi_main.py"', text)
 
     def test_xiaomi_settings_has_redistributable_remote_fallback(self) -> None:
         text = (

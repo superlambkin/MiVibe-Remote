@@ -32,6 +32,10 @@ type Theme = "dark" | "light";
 
 const THEME_STORAGE_KEY = "mivibe.theme";
 
+// The version of the window when the application cannot be reached.  The
+// test of the packages keeps it the same as the one of the application.
+const FALLBACK_VERSION = "0.2.1";
+
 function readStoredTheme(): Theme {
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
@@ -166,6 +170,10 @@ function Shell() {
 
   const status = state?.status ?? {};
 
+  // The version comes from the process that owns the configuration, so the
+  // window and the application can never tell different versions.
+  const version = String(state?.config?.version ?? FALLBACK_VERSION);
+
   const strip = [
     { label: t("status.bridge"), alive: Boolean(status.bridge_alive) },
     { label: t("status.audio"), alive: Boolean(status.audio_alive) },
@@ -207,7 +215,7 @@ function Shell() {
         </nav>
 
         <div className="rail__foot">
-          <div>MyMiVibeRemote 0.2.0</div>
+          <div>MyMiVibeRemote {version}</div>
           <div>GPL-3.0 · fork of wyuzhi/MiVibe-Remote</div>
         </div>
       </aside>
