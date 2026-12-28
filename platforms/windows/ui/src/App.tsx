@@ -325,7 +325,13 @@ function Shell() {
             ) : null}
             {section === "doctor" ? <DoctorSection /> : null}
             {section === "monitor" ? <KeyMonitor /> : null}
-            {section === "status" ? <StatusSection state={state} /> : null}
+            {section === "status" ? (
+              <StatusSection
+                state={state}
+                notify={notify}
+                onChanged={() => void loadState()}
+              />
+            ) : null}
             {section === "help" ? (
               <HelpSection
                 config={state?.config ?? null}

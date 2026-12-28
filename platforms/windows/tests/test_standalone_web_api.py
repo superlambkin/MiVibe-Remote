@@ -260,5 +260,111 @@ class RequestHandlingTests(unittest.TestCase):
         self.assertEqual(status, 404)
 
 
+class LogTests(unittest.TestCase):
+    """The logs of the status window can be copied and emptied."""
+
+    def setUp(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temporary.cleanup)
+        self.context = _context(self._temporary.name)
+        self.log = self.context.log_dir / "host.log"
+        self.log.write_text("first line\nsecond line\n", encoding="utf-8")
+
+    def _call(self, method: str, path: str, body: bytes = b""):
+        request = _Request(method, path, body)
+        status, payload = handle_request(request, self.context)
+        return status, json.loads(payload.decode("utf-8"))
+
+    def test_the_logs_are_listed(self) -> None:
+        state = build_state(self.context)
+
+        names = [entry["name"] for entry in state["logs"]]
+
+        self.assertIn("host.log", names)
+        entry = next(item for item in state["logs"] if item["name"] == "host.log")
+        self.assertIn("first line", entry["lines"])
+
+    def test_a_log_can_be_cleared(self) -> None:
+        body = json.dumps({"name": "host.log"}).encode("utf-8")
+        status, payload = self._call("POST", "/api/logs/clear", body)
+
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["data"]["cleared"])
+        self.assertEqual(self.log.read_text(encoding="utf-8"), "")
+
+    def test_the_log_keeps_working_after_it_was_cleared(self) -> None:
+        body = json.dumps({"name": "host.log"}).encode("utf-8")
+        self._call("POST", "/api/logs/clear", body)
+
+        with self.log.open("a", encoding="utf-8") as stream:
+            stream.write("new line\n")
+
+        self.assertIn("new line", self.log.read_text(encoding="utf-8"))
+
+    def test_a_log_outside_the_folder_is_refused(self) -> None:
+        body = json.dumps({"name": "../xiaomi.json"}).encode("utf-8")
+        status, _payload = self._call("POST", "/api/logs/clear", body)
+
+        self.assertEqual(status, 400)
+
+    def test_a_file_that_is_not_a_log_is_refused(self) -> None:
+        body = json.dumps({"name": "xiaomi.json"}).encode("utf-8")
+        status, _payload = self._call("POST", "/api/logs/clear", body)
+
+        self.assertEqual(status, 400)
+
+    def test_an_unknown_log_is_refused(self) -> None:
+        body = json.dumps({"name": "nothing.log"}).encode("utf-8")
+        status, _payload = self._call("POST", "/api/logs/clear", body)
+
+        self.assertEqual(status, 404)
+
+    def test_a_request_without_a_name_is_refused(self) -> None:
+        status, _payload = self._call("POST", "/api/logs/clear", b"{}")
+
+        self.assertEqual(status, 400)
+
+    def test_a_log_of_the_system_code_page_stays_readable(self) -> None:
+        # A message of Windows comes in the code page of the system, which
+        # is not UTF-8.
+        message = (
+            "OSError: [WinError 10048] 通常、各ソケット アドレスに対して"
+            "プロトコル、ネットワーク アドレス"
+        )
+        self.log.write_bytes(message.encode("mbcs"))
+
+        state = build_state(self.context)
+        entry = next(item for item in state["logs"] if item["name"] == "host.log")
+        text = "\n".join(entry["lines"])
+
+        self.assertIn("アドレス", text)
+        self.assertNotIn("\ufffd", text)
+
+    def test_a_log_with_two_code_pages_stays_readable(self) -> None:
+        self.log.write_bytes(
+            "ブリッジを起動しました\n".encode("utf-8")
+            + (
+                "OSError: [WinError 10048] 通常、各ソケット アドレスに対して"
+                "プロトコル、ネットワーク アドレス"
+            ).encode("mbcs")
+        )
+
+        state = build_state(self.context)
+        entry = next(item for item in state["logs"] if item["name"] == "host.log")
+        text = "\n".join(entry["lines"])
+
+        self.assertIn("ブリッジを起動しました", text)
+        self.assertIn("アドレス", text)
+        self.assertNotIn("\ufffd", text)
+
+    def test_a_log_of_utf8_stays_readable(self) -> None:
+        self.log.write_text("ブリッジを起動しました\n", encoding="utf-8")
+
+        state = build_state(self.context)
+        entry = next(item for item in state["logs"] if item["name"] == "host.log")
+
+        self.assertIn("ブリッジを起動しました", "\n".join(entry["lines"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -214,6 +214,15 @@ export const api = {
     }
     return request<{ keys: KeyEvent[] }>("/api/lastkeys");
   },
+  clearLog: async (name: string) => {
+    if (MOCK_MODE) {
+      return { name, cleared: true };
+    }
+    return request<{ name: string; cleared: boolean }>("/api/logs/clear", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+  },
   createPreset: async (name: string) => {
     if (MOCK_MODE) {
       return { id: `custom_${name}`, name, presets: [] };

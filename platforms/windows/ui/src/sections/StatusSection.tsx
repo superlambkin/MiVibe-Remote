@@ -1,8 +1,17 @@
 import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
-import type { AppState } from "../api/client";
+import { copyText } from "../components/clipboard";
+import { api, type AppState } from "../api/client";
 
-export function StatusSection({ state }: { state: AppState | null }) {
+export function StatusSection({
+  state,
+  notify,
+  onChanged,
+}: {
+  state: AppState | null;
+  notify: (message: string, tone: "ok" | "error") => void;
+  onChanged?: () => void;
+}) {
   const { t } = useI18n();
   const status = state?.status ?? {};
 
@@ -16,6 +25,34 @@ export function StatusSection({ state }: { state: AppState | null }) {
       alive: Boolean(status.audio_alive),
     },
   ];
+
+  const copy = async (name: string, text: string) => {
+    const copied = await copyText(text);
+    if (copied) {
+      notify(`${t("status.copied")}: ${name}`, "ok");
+      return;
+    }
+    notify(
+      `${t("common.error")}: ${t("status.copyFailed")}`,
+      "error"
+    );
+  };
+
+  const clear = async (name: string) => {
+    if (!window.confirm(t("status.clearConfirm").replace("{name}", name))) {
+      return;
+    }
+    try {
+      await api.clearLog(name);
+      notify(`${t("status.cleared")}: ${name}`, "ok");
+      onChanged?.();
+    } catch (error) {
+      notify(
+        `${t("common.error")}: ${(error as Error).message}`,
+        "error"
+      );
+    }
+  };
 
   return (
     <div>
@@ -46,14 +83,35 @@ export function StatusSection({ state }: { state: AppState | null }) {
         </div>
       </Card>
 
-      {state?.logs?.map((entry) => (
-        <Card
-          key={entry.name}
-          title={`${t("status.logs")} · ${entry.name}`}
-        >
-          <div className="log">{entry.lines.join("\n")}</div>
-        </Card>
-      ))}
+      {state?.logs?.map((entry) => {
+        const text = entry.lines.join("\n");
+        return (
+          <Card
+            key={entry.name}
+            title={`${t("status.logs")} · ${entry.name}`}
+            aside={
+              <span className="logtools">
+                <button
+                  className="logtool"
+                  onClick={() => void copy(entry.name, text)}
+                  title={t("status.copyHint")}
+                >
+                  ⧉ {t("status.copy")}
+                </button>
+                <button
+                  className="logtool logtool--danger"
+                  onClick={() => void clear(entry.name)}
+                  title={t("status.clearHint")}
+                >
+                  ✕ {t("status.clear")}
+                </button>
+              </span>
+            }
+          >
+            <div className="log">{text}</div>
+          </Card>
+        );
+      })}
     </div>
   );
 }

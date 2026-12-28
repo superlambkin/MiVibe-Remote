@@ -166,17 +166,96 @@ def build_state(context: ApiContext) -> dict:
     }
 
 
+def _pick_log_encoding(runs: list[bytes]) -> str:
+    """Return the code page that fits every part of a log.
+
+    A message of Windows comes in the code page of the writer, which is
+    not always the code page of the system.  The code page that reads all
+    the parts of the file is the one that was used.
+    """
+
+    for encoding in ("mbcs", "cp932", "cp936", "cp949", "cp1252"):
+        try:
+            for run in runs:
+                run.decode(encoding)
+        except (UnicodeDecodeError, LookupError):
+            continue
+        return encoding
+    return "utf-8"
+
+
+def _decode_log(raw: bytes) -> str:
+    """Read a log, whatever code page its writer used.
+
+    The Python part of a log is UTF-8.  The parts that are not UTF-8 come
+    from another program, so they are read with the code page that fits
+    all of them.
+    """
+
+    lines = raw.splitlines()
+    decoded: list[str] = []
+    runs: list[bytes] = []
+    for line in lines:
+        try:
+            decoded.append(line.decode("utf-8"))
+        except UnicodeDecodeError:
+            decoded.append("")
+            runs.append(line)
+    if not runs:
+        return "\n".join(decoded)
+    encoding = _pick_log_encoding(runs)
+    index = 0
+    for position, line in enumerate(lines):
+        try:
+            line.decode("utf-8")
+            continue
+        except UnicodeDecodeError:
+            pass
+        decoded[position] = runs[index].decode(encoding, errors="replace")
+        index += 1
+    return "\n".join(decoded)
+
+
 def _log_tail(log_dir: Path, lines: int = 80) -> list[dict]:
     entries: list[dict] = []
     if not log_dir.is_dir():
         return entries
     for path in sorted(log_dir.glob("*.log")):
         try:
-            content = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            raw = path.read_bytes()
         except OSError:
             continue
+        content = _decode_log(raw).splitlines()
         entries.append({"name": path.name, "lines": content[-lines:]})
     return entries
+
+
+def _clear_log(context: ApiContext, payload: dict) -> dict:
+    """Empty one log file.
+
+    The workers keep the file open in append mode, so emptying it does not
+    stop them from writing.  Only a plain log file of the log folder is
+    accepted, so the request cannot reach another file.
+    """
+
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        raise ApiError(400, "ログ名が指定されていません")
+    if Path(name).name != name or not name.endswith(".log"):
+        raise ApiError(400, "ログ名が正しくありません")
+    try:
+        target = (context.log_dir / name).resolve()
+        target.relative_to(context.log_dir.resolve())
+    except (OSError, ValueError):
+        raise ApiError(400, "ログ名が正しくありません") from None
+    if not target.is_file():
+        raise ApiError(404, "ログが見つかりません")
+    try:
+        with target.open("w", encoding="utf-8"):
+            pass
+    except OSError as exc:
+        raise ApiError(500, f"ログを消去できません: {exc}") from None
+    return {"name": name, "cleared": True}
 
 
 def _doctor_payload() -> dict:
@@ -546,6 +625,11 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
         elif path == "/api/lastkeys" and method == "GET":
             keys = context.recent_keys() if context.recent_keys else []
             payload = {"ok": True, "data": {"keys": keys}}
+        elif path == "/api/logs/clear" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _clear_log(context, _read_body(request)),
+            }
         elif path == "/api/foreground" and method == "GET":
             payload = {"ok": True, "data": _follow_foreground(context)}
         elif path == "/api/preset/create" and method == "POST":

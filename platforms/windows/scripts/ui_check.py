@@ -36,7 +36,11 @@ def main() -> int:
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        page = browser.new_page(viewport={"width": 1400, "height": 1000})
+        browser_context = browser.new_context(
+            viewport={"width": 1400, "height": 1000},
+            permissions=["clipboard-read", "clipboard-write"],
+        )
+        page = browser_context.new_page()
         page.goto(f"{BASE}/#buttons")
         page.wait_for_timeout(1500)
         page.evaluate(
@@ -79,6 +83,29 @@ def main() -> int:
         page.wait_for_timeout(1200)
         check("the settings show the switches", page.locator(".toggle").count() >= 3)
         page.screenshot(path=str(OUT / f"ui-{language}-settings.png"))
+
+        # the status screen copies and empties every log
+        page.goto(f"{BASE}/#status")
+        page.wait_for_timeout(1500)
+        check("the logs are listed", page.locator(".log").count() >= 1)
+        check(
+            "every log offers a copy button",
+            page.locator(".logtool").count() >= page.locator(".log").count(),
+        )
+        check(
+            "every log offers a clear button",
+            page.locator(".logtool--danger").count() >= page.locator(".log").count(),
+        )
+
+        # the copy button puts the shown log on the clipboard
+        page.locator(".logtool:not(.logtool--danger)").first.click()
+        page.wait_for_timeout(600)
+        try:
+            clipboard = page.evaluate("navigator.clipboard.readText()")
+        except Exception:
+            clipboard = ""
+        check("the log is on the clipboard", len(clipboard) > 0)
+        page.screenshot(path=str(OUT / f"ui-{language}-status.png"))
 
         browser.close()
 

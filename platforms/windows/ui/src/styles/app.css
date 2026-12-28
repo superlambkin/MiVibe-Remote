@@ -713,6 +713,40 @@
   word-break: break-word;
 }
 
+/* the tools of a log: copy it to the clipboard, empty it */
+.logtools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.logtool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-faint);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 150ms var(--ease-out), background 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
+}
+
+.logtool:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.logtool--danger:hover {
+  color: var(--coral);
+  border-color: var(--coral);
+  background: var(--coral-soft);
+}
+
 /* ------------------------------------------------------------ mapping */
 
 .mapping__summary {
