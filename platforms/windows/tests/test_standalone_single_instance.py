@@ -165,5 +165,32 @@ class RoleDispatchTests(unittest.TestCase):
         self.assertEqual(code, 0)
 
 
+class TrayTitleTests(unittest.TestCase):
+    """The tip of the icon shows the profile that is in use."""
+
+    def test_the_tip_shows_the_profile_of_the_factory(self) -> None:
+        app = web_main.WebApp()
+
+        with mock.patch.object(
+            web_main, "load_config", return_value={"active_preset": "obsidian"}
+        ):
+            self.assertEqual(app._tray_title(), "MyMiVibeRemote - Obsidian")
+
+    def test_the_tip_shows_the_name_of_a_profile_of_the_user(self) -> None:
+        app = web_main.WebApp()
+        keys = {"custom_presets": {"custom_1": {"name": "Music"}}}
+
+        with mock.patch.object(
+            web_main, "load_config", return_value={"active_preset": "custom_1"}
+        ), mock.patch.object(web_main, "load_keys_config", return_value=keys):
+            self.assertEqual(app._tray_title(), "MyMiVibeRemote - Music")
+
+    def test_the_tip_stays_simple_without_a_profile(self) -> None:
+        app = web_main.WebApp()
+
+        with mock.patch.object(web_main, "load_config", return_value={}):
+            self.assertEqual(app._tray_title(), "MyMiVibeRemote")
+
+
 if __name__ == "__main__":
     unittest.main()

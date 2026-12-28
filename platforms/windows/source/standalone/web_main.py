@@ -23,6 +23,7 @@ from standalone.web_server import UiServer, find_free_port
 from bridges.xiaomi.xiaomi_config import APPDATA, CONFIG_PATH, KEYS_CONFIG_PATH, load_config
 from bridges.xiaomi.action_runner import run_action
 from bridges.xiaomi.xiaomi_config import (
+    PRESET_NAMES,
     apply_preset_configuration,
     preset_process_map,
     cycle_preset_configuration,
@@ -283,6 +284,7 @@ class WebApp:
         self.control = ControlListener(self)
         self.events = EventHub()
         self.foreground = ForegroundWatcher(self)
+        self.tray_icon = None
 
     # -- api -----------------------------------------------------------
     def _apply_preset(self, preset: str) -> str:
@@ -294,6 +296,7 @@ class WebApp:
         save_config(config, CONFIG_PATH)
         save_keys_config(keys, KEYS_CONFIG_PATH)
         _log(f"preset activated {applied}")
+        self._refresh_tray_title()
         return applied
 
     def apply_profile(self, preset: str) -> str:
@@ -399,8 +402,51 @@ class WebApp:
             pystray.MenuItem("Restart bridge", restart_bridge),
             pystray.MenuItem("Quit", quit_app),
         )
-        icon = pystray.Icon("mivibe", icon=self._icon_image(), title="MyMiVibeRemote", menu=menu)
+        icon = pystray.Icon(
+            "mivibe",
+            icon=self._icon_image(),
+            title=self._tray_title(),
+            menu=menu,
+        )
+        self.tray_icon = icon
         return icon
+
+    def _tray_title(self) -> str:
+        """The name of the profile that is in use, for the tip of the icon."""
+
+        try:
+            config = load_config(CONFIG_PATH)
+            active = str(config.get("active_preset") or "")
+        except Exception:  # noqa: BLE001 - the tip is a bonus
+            active = ""
+        if not active:
+            return "MyMiVibeRemote"
+        name = PRESET_NAMES.get(active, "")
+        if not name:
+            try:
+                from bridges.xiaomi.xiaomi_config import custom_preset_definitions
+
+                details = custom_preset_definitions(
+                    load_keys_config(KEYS_CONFIG_PATH)
+                ).get(active)
+                if isinstance(details, dict):
+                    name = str(details.get("name") or "")
+            except Exception:  # noqa: BLE001 - the tip is a bonus
+                name = ""
+        if not name:
+            name = active
+        return f"MyMiVibeRemote - {name}"
+
+    def _refresh_tray_title(self) -> None:
+        """Show the profile that is in use in the tip of the icon."""
+
+        icon = getattr(self, "tray_icon", None)
+        if icon is None:
+            return
+        try:
+            icon.title = self._tray_title()
+        except Exception:  # noqa: BLE001 - the tip is a bonus
+            pass
 
     @staticmethod
     def _icon_image():
