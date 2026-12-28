@@ -3,6 +3,10 @@
 A mapping that was recorded with a click on the screen carries the
 position of that click.  Showing a circle there shows where the click
 would land, without moving the pointer of the user.
+
+The circle is a small window on its own, cut into a circle.  It stays
+above the other windows and never takes the focus away from the window
+of the user.
 """
 
 from __future__ import annotations
@@ -13,58 +17,93 @@ import time
 
 
 WS_POPUP = 0x80000000
-WS_EX_LAYERED = 0x00080000
+WS_EX_TOPMOST = 0x00000008
 WS_EX_TRANSPARENT = 0x00000020
 WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_NOACTIVATE = 0x08000000
-WS_EX_TOPMOST = 0x00000008
 SW_SHOW = 5
-ULW_ALPHA = 0x02
-AC_SRC_OVER = 0x00
-AC_SRC_ALPHA = 0x01
-BI_RGB = 0
-DIB_RGB_COLORS = 0
 HWND_TOPMOST = -1
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+SWP_NOACTIVATE = 0x0010
+SWP_SHOWWINDOW = 0x0040
+PM_REMOVE = 0x0001
+WM_PAINT = 0x000F
+WM_DESTROY = 0x0002
+
+CLASS_NAME = "MiVibeRemoteMarker"
+BRUSH = 0x005C60F4  # the colour of the circle (COLORREF is BGR: 244, 96, 92)
 
 
-class _BitmapInfoHeader(ctypes.Structure):
+class _WindowClass(ctypes.Structure):
     _fields_ = [
-        ("biSize", wintypes.DWORD),
-        ("biWidth", ctypes.c_long),
-        ("biHeight", ctypes.c_long),
-        ("biPlanes", wintypes.WORD),
-        ("biBitCount", wintypes.WORD),
-        ("biCompression", wintypes.DWORD),
-        ("biSizeImage", wintypes.DWORD),
-        ("biXPelsPerMeter", ctypes.c_long),
-        ("biYPelsPerMeter", ctypes.c_long),
-        ("biClrUsed", wintypes.DWORD),
-        ("biClrImportant", wintypes.DWORD),
+        ("style", wintypes.UINT),
+        (
+            "wnd_proc",
+            ctypes.WINFUNCTYPE(
+                ctypes.c_long,
+                wintypes.HWND,
+                wintypes.UINT,
+                wintypes.WPARAM,
+                wintypes.LPARAM,
+            ),
+        ),
+        ("class_extra", ctypes.c_int),
+        ("window_extra", ctypes.c_int),
+        ("instance", wintypes.HINSTANCE),
+        ("icon", wintypes.HICON),
+        ("cursor", wintypes.HANDLE),
+        ("background", wintypes.HBRUSH),
+        ("menu_name", wintypes.LPCWSTR),
+        ("class_name", wintypes.LPCWSTR),
     ]
 
 
-class _BitmapInfo(ctypes.Structure):
-    _fields_ = [("bmiHeader", _BitmapInfoHeader), ("bmiColors", wintypes.DWORD * 3)]
+def _prepare(user32, gdi32, kernel32):
+    """Tell the system how the handles and the messages look."""
 
-
-class _Point(ctypes.Structure):
-    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
-
-
-class _Size(ctypes.Structure):
-    _fields_ = [("cx", ctypes.c_long), ("cy", ctypes.c_long)]
-
-
-class _BlendFunction(ctypes.Structure):
-    _fields_ = [
-        ("BlendOp", wintypes.BYTE),
-        ("BlendFlags", wintypes.BYTE),
-        ("SourceConstantAlpha", wintypes.BYTE),
-        ("AlphaFormat", wintypes.BYTE),
+    user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD,
+        wintypes.LPCWSTR,
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.HWND,
+        wintypes.HMENU,
+        wintypes.HINSTANCE,
+        wintypes.LPVOID,
     ]
+    user32.CreateWindowExW.restype = wintypes.HWND
+    user32.RegisterClassW.argtypes = [ctypes.POINTER(_WindowClass)]
+    user32.RegisterClassW.restype = wintypes.ATOM
+    user32.DefWindowProcW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    user32.DefWindowProcW.restype = ctypes.c_long
+    user32.SetWindowRgn.argtypes = [wintypes.HWND, wintypes.HANDLE, wintypes.BOOL]
+    user32.SetWindowRgn.restype = ctypes.c_int
+    user32.PeekMessageW.argtypes = [
+        ctypes.POINTER(wintypes.MSG),
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.UINT,
+        wintypes.UINT,
+    ]
+    user32.PeekMessageW.restype = wintypes.BOOL
+    user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+    gdi32.CreateSolidBrush.restype = wintypes.HBRUSH
+    gdi32.CreateEllipticRgn.restype = wintypes.HANDLE
 
 
-def show_marker(x: int, y: int, size: int = 52, milliseconds: int = 1600) -> bool:
+def show_marker(x: int, y: int, size: int = 60, milliseconds: int = 2200) -> bool:
     """Show a circle on the screen at the point.
 
     The circle is a window on its own, so it stays above everything and
@@ -75,57 +114,28 @@ def show_marker(x: int, y: int, size: int = 52, milliseconds: int = 1600) -> boo
         return False
     user32 = ctypes.windll.user32
     gdi32 = ctypes.windll.gdi32
+    kernel32 = ctypes.windll.kernel32
+    _prepare(user32, gdi32, kernel32)
 
-    side = max(16, int(size))
-    header = _BitmapInfoHeader()
-    header.biSize = ctypes.sizeof(_BitmapInfoHeader)
-    header.biWidth = side
-    header.biHeight = -side
-    header.biPlanes = 1
-    header.biBitCount = 32
-    header.biCompression = BI_RGB
-    info = _BitmapInfo()
-    info.bmiHeader = header
+    def procedure(hwnd, message, wparam, lparam):
+        return user32.DefWindowProcW(hwnd, message, wparam, lparam)
 
-    screen = user32.GetDC(None)
-    if not screen:
-        return False
-    memory = ctypes.create_string_buffer(side * side * 4)
-    bitmap = gdi32.CreateDIBSection(
-        screen, ctypes.byref(info), DIB_RGB_COLORS, ctypes.byref(memory), None, 0
-    )
-    if not bitmap:
-        user32.ReleaseDC(None, screen)
-        return False
+    callback = ctypes.WINFUNCTYPE(
+        ctypes.c_long, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+    )(procedure)
 
-    # The circle is written into the picture of the window.
-    centre = (side - 1) / 2.0
-    radius = side / 2.0 - 1.0
-    for row in range(side):
-        for column in range(side):
-            distance = ((column - centre) ** 2 + (row - centre) ** 2) ** 0.5
-            offset = (row * side + column) * 4
-            if distance <= radius - 2.0:
-                alpha = 235
-                red, green, blue = 244, 96, 92
-            elif distance <= radius:
-                alpha = int(235 * (radius - distance) / 2.0)
-                red, green, blue = 244, 96, 92
-            else:
-                alpha = 0
-                red = green = blue = 0
-            memory[offset] = blue
-            memory[offset + 1] = green
-            memory[offset + 2] = red
-            memory[offset + 3] = alpha
+    side = max(24, int(size))
+    window_class = _WindowClass()
+    window_class.style = 0x0008 | 0x0002
+    window_class.wnd_proc = callback
+    window_class.instance = kernel32.GetModuleHandleW(None)
+    window_class.background = gdi32.CreateSolidBrush(wintypes.COLORREF(BRUSH))
+    window_class.class_name = CLASS_NAME
+    user32.RegisterClassW(ctypes.byref(window_class))
 
     window = user32.CreateWindowExW(
-        WS_EX_LAYERED
-        | WS_EX_TRANSPARENT
-        | WS_EX_TOOLWINDOW
-        | WS_EX_NOACTIVATE
-        | WS_EX_TOPMOST,
-        "STATIC",
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
+        CLASS_NAME,
         "",
         WS_POPUP,
         int(x) - side // 2,
@@ -134,42 +144,36 @@ def show_marker(x: int, y: int, size: int = 52, milliseconds: int = 1600) -> boo
         side,
         None,
         None,
-        None,
+        window_class.instance,
         None,
     )
     if not window:
-        gdi32.DeleteObject(bitmap)
-        user32.ReleaseDC(None, screen)
         return False
 
-    device = gdi32.CreateCompatibleDC(screen)
-    old = gdi32.SelectObject(device, bitmap)
-    position = _Point(0, 0)
-    destination = _Point(int(x) - side // 2, int(y) - side // 2)
-    extent = _Size(side, side)
-    blend = _BlendFunction()
-    blend.BlendOp = AC_SRC_OVER
-    blend.SourceConstantAlpha = 255
-    blend.AlphaFormat = AC_SRC_ALPHA
-    user32.UpdateLayeredWindow(
-        window,
-        screen,
-        ctypes.byref(destination),
-        ctypes.byref(extent),
-        device,
-        ctypes.byref(position),
-        0,
-        ctypes.byref(blend),
-        ULW_ALPHA,
-    )
-    user32.ShowWindow(window, SW_SHOW)
-    user32.SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002)
+    # The window is cut into a circle.
+    region = gdi32.CreateEllipticRgn(0, 0, side, side)
+    if region:
+        user32.SetWindowRgn(window, region, True)
 
-    time.sleep(max(0.2, float(milliseconds) / 1000.0))
+    user32.ShowWindow(window, SW_SHOW)
+    user32.SetWindowPos(
+        window,
+        HWND_TOPMOST,
+        0,
+        0,
+        0,
+        0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+    )
+
+    # The window needs messages, so that it can paint itself.
+    message = wintypes.MSG()
+    deadline = time.monotonic() + max(0.2, float(milliseconds) / 1000.0)
+    while time.monotonic() < deadline:
+        while user32.PeekMessageW(ctypes.byref(message), None, 0, 0, PM_REMOVE):
+            user32.TranslateMessage(ctypes.byref(message))
+            user32.DispatchMessageW(ctypes.byref(message))
+        time.sleep(0.01)
 
     user32.DestroyWindow(window)
-    gdi32.SelectObject(device, old)
-    gdi32.DeleteObject(bitmap)
-    gdi32.DeleteDC(device)
-    user32.ReleaseDC(None, screen)
     return True

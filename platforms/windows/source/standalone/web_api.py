@@ -496,8 +496,10 @@ def _show_marker(context: ApiContext, payload: dict) -> dict:
     def run() -> None:
         try:
             show_marker(x, y)
-        except Exception:  # noqa: BLE001 - the marker is a help
-            pass
+        except Exception as exc:  # noqa: BLE001 - the marker is a help
+            import traceback
+
+            traceback.print_exc()
 
     # The marker stays a moment, so the answer comes right away.
     threading.Thread(target=run, name="mivibe-marker", daemon=True).start()

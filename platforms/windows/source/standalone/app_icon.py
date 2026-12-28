@@ -8,6 +8,7 @@ smaller afterwards, so the small sizes stay smooth.
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 
 
 # The colours of the picture.
@@ -105,6 +106,49 @@ def write_icon(path: Path, sizes: tuple[int, ...] = (16, 24, 32, 48, 64, 128, 25
     images = [draw_icon(size) for size in sizes]
     images[-1].save(path, format="ICO", sizes=[(size, size) for size in sizes])
     return path
+
+
+def icon_path() -> Path:
+    """The file of the icon, in the source and in the package."""
+
+    bundle = getattr(sys, "_MEIPASS", "")
+    if bundle:
+        return Path(bundle) / "bridges" / "xiaomi" / "assets" / "MiVibeRemote.ico"
+    return (
+        Path(__file__).resolve().parents[1]
+        / "bridges"
+        / "xiaomi"
+        / "assets"
+        / "MiVibeRemote.ico"
+    )
+
+
+def set_window_icon(title: str) -> bool:
+    """Give the window of the application the picture of the tray.
+
+    The taskbar shows the picture of the window, so it has to be set
+    there as well.
+    """
+
+    import ctypes
+
+    if not hasattr(ctypes, "windll"):
+        return False
+    user32 = ctypes.windll.user32
+    path = icon_path()
+    if not path.is_file():
+        return False
+    window = user32.FindWindowW(None, title)
+    if not window:
+        return False
+    # IMAGE_ICON | LR_LOADFROMFILE
+    icon = user32.LoadImageW(None, str(path), 1, 0, 0, 0x00000010 | 0x00000040)
+    if not icon:
+        return False
+    # WM_SETICON with the small icon and with the big one of the taskbar.
+    user32.SendMessageW(window, 0x0080, icon, 0)
+    user32.SendMessageW(window, 0x0080, icon, 1)
+    return True
 
 
 if __name__ == "__main__":

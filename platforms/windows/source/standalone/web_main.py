@@ -456,6 +456,27 @@ class WebApp:
 
         return draw_icon(64)
 
+    def _set_window_icon(self) -> None:
+        """Give the window the picture of the tray.
+
+        The taskbar shows the picture of the window, so it has to be set
+        there as well.  The window appears a little after the start, so
+        the picture is given in a thread of its own.
+        """
+
+        from standalone.app_icon import set_window_icon
+
+        def run() -> None:
+            for _ in range(60):
+                try:
+                    if set_window_icon("MyMiVibeRemote"):
+                        return
+                except Exception:  # noqa: BLE001 - the picture is a bonus
+                    pass
+                time.sleep(0.5)
+
+        threading.Thread(target=run, name="mivibe-window-icon", daemon=True).start()
+
     def _run_tray(self) -> None:
         icon = self._build_tray()
         threading.Thread(target=icon.run, name="mivibe-tray", daemon=True).start()
@@ -557,6 +578,7 @@ class WebApp:
                 background_color="#070910",
             )
             self._run_tray()
+            self._set_window_icon()
             webview.start(debug=False)
         finally:
             # Closing the window ends the web view, and the workers have to

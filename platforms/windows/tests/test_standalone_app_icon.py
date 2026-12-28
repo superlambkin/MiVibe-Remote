@@ -66,6 +66,14 @@ class AppIconTests(unittest.TestCase):
         for size in (16, 32, 48, 64, 128, 256):
             self.assertIn((size, size), sizes)
 
+    def test_the_icon_of_the_package_is_found(self) -> None:
+        from standalone.app_icon import icon_path
+
+        path = icon_path()
+
+        self.assertTrue(path.name.endswith(".ico"))
+        self.assertTrue(path.is_file(), path)
+
 
 class MarkerApiTests(unittest.TestCase):
     """A point of a click on the screen can be shown again."""
