@@ -60,11 +60,6 @@ export function GlassSection({
       setConfig(settings.config ?? {});
       setAvailable(Boolean(settings.available));
       setCapturesDir(settings.captures_dir ?? "");
-      const pictures = await api.glassCaptures();
-      setCaptures(pictures.captures ?? []);
-      if (pictures.captures_dir) {
-        setCapturesDir(pictures.captures_dir);
-      }
     } catch (error) {
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
     }
@@ -105,7 +100,74 @@ export function GlassSection({
     try {
       await api.deleteGlassCapture(name);
       notify(`${t("glass.deleted")}: ${name}`, "ok");
-      await load();
+      await query();
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The filters of the pictures.  The server does the picking, so the
+  // screen only sends what the user asked for.
+  const [kind, setKind] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [order, setOrder] = useState("newest");
+  const [total, setTotal] = useState(0);
+  const [kinds, setKinds] = useState<Record<string, number>>({});
+  const [selecting, setSelecting] = useState(false);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [opened, setOpened] = useState<GlassCapture | null>(null);
+
+  const query = useCallback(async () => {
+    try {
+      const answer = await api.queryGlassCaptures({
+        kind,
+        date_from: dateFrom,
+        date_to: dateTo,
+        order,
+      });
+      setCaptures(answer.captures ?? []);
+      setTotal(answer.total ?? 0);
+      setKinds(answer.kinds ?? {});
+      if (answer.captures_dir) {
+        setCapturesDir(answer.captures_dir);
+      }
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    }
+  }, [kind, dateFrom, dateTo, order, notify, t]);
+
+  useEffect(() => {
+    void query();
+  }, [query]);
+
+  const toggleChosen = (name: string) => {
+    setChosen((current) => {
+      const next = new Set(current);
+      if (next.has(name)) {
+        next.delete(name);
+      } else {
+        next.add(name);
+      }
+      return next;
+    });
+  };
+
+  const deleteChosen = async () => {
+    const names = [...chosen];
+    if (names.length === 0) return;
+    const question = t("glass.deleteConfirm").replace("{count}", String(names.length));
+    if (!window.confirm(question)) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const answer = await api.deleteGlassCaptures(names);
+      notify(`${t("glass.deleted")}: ${answer.deleted.length}`, "ok");
+      setChosen(new Set());
+      await query();
     } catch (error) {
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
     } finally {
@@ -199,16 +261,101 @@ export function GlassSection({
       </Card>
 
       <Card title={t("glass.capturesTitle")} hint={capturesDir}>
+        <div className="gallerybar">
+          <div className="gallerybar__chips">
+            {(["", "ble", "fullres", "ocr", "live", "photo"] as const).map((item) => (
+              <button
+                type="button"
+                key={item || "all"}
+                className={`chip${kind === item ? " chip--on" : ""}`}
+                onClick={() => setKind(item)}
+              >
+                {item === ""
+                  ? t("glass.filterAll")
+                  : t(`glass.kind${item[0].toUpperCase()}${item.slice(1)}` as never)}
+                {item === "" ? "" : ` ${kinds[item] ?? 0}`}
+              </button>
+            ))}
+          </div>
+          <div className="gallerybar__dates">
+            <label>
+              {t("glass.filterDateFrom")}
+              <input
+                className="input"
+                type="date"
+                value={dateFrom}
+                onChange={(event) => setDateFrom(event.target.value)}
+              />
+            </label>
+            <label>
+              {t("glass.filterDateTo")}
+              <input
+                className="input"
+                type="date"
+                value={dateTo}
+                onChange={(event) => setDateTo(event.target.value)}
+              />
+            </label>
+            <label>
+              {t("glass.filterOrder")}
+              <select
+                className="input"
+                value={order}
+                onChange={(event) => setOrder(event.target.value)}
+              >
+                <option value="newest">{t("glass.orderNewest")}</option>
+                <option value="oldest">{t("glass.orderOldest")}</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className={`btn${selecting ? " btn--primary" : ""}`}
+              onClick={() => setSelecting(!selecting)}
+            >
+              {t("glass.selectMode")}
+            </button>
+            {selecting ? (
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => void deleteChosen()}
+                disabled={busy || chosen.size === 0}
+              >
+                {t("glass.deleteSelected")} ({chosen.size})
+              </button>
+            ) : null}
+          </div>
+          <p className="muted">
+            {t("glass.shownCount")
+              .replace("{total}", String(total))
+              .replace("{shown}", String(captures.length))}
+          </p>
+        </div>
         {captures.length > 0 ? (
           <div className="gallery">
             {captures.map((capture) => (
               <figure className="gallery__item" key={capture.name}>
-                <img
-                  className="gallery__image"
-                  src={`/api/glass/captures/${encodeURIComponent(capture.name)}`}
-                  alt={capture.name}
-                  loading="lazy"
-                />
+                {selecting ? (
+                  <label className="gallery__pick">
+                    <input
+                      type="checkbox"
+                      checked={chosen.has(capture.name)}
+                      onChange={() => toggleChosen(capture.name)}
+                    />
+                  </label>
+                ) : null}
+                <button
+                  type="button"
+                  className="gallery__open"
+                  onClick={() => setOpened(capture)}
+                >
+                  <img
+                    className="gallery__image"
+                    src={`/api/glass/captures/${encodeURIComponent(capture.name)}`}
+                    alt={capture.name}
+                    loading="lazy"
+                  />
+                </button>
                 <figcaption className="gallery__caption">
                   <span className="gallery__name">{capture.name}</span>
                   <span className="gallery__size">
@@ -230,6 +377,33 @@ export function GlassSection({
           <p className="muted">{t("glass.noCaptures")}</p>
         )}
       </Card>
+
+      {opened ? (
+        <div className="lightbox" role="dialog" aria-modal="true">
+          <div className="lightbox__panel">
+            <img
+              className="lightbox__image"
+              src={`/api/glass/captures/${encodeURIComponent(opened.name)}`}
+              alt={opened.name}
+            />
+            <div className="lightbox__meta">
+              <p className="lightbox__name">{opened.name}</p>
+              <p className="muted">{opened.taken_at ?? ""}</p>
+              <p className="muted">
+                {Math.round((opened.bytes ?? 0) / 1024)} KB
+                {opened.width ? ` · ${opened.width}×${opened.height}` : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setOpened(null)}
+            >
+              {t("glass.close")}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

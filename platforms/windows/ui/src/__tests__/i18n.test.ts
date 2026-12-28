@@ -58,9 +58,32 @@ describe("the japanese dictionary", () => {
         "doctor.detail.config.summary",
         "glass.group.agent",
         "glass.group.wifi",
+        "glass.kindBle",
+        "glass.kindFullres",
+        "glass.kindOcr",
         "preset.active",
         "settings.voiceTargetAsr",
       ].sort()
     );
+  });
+
+  it("has the words of the filters of the pictures", () => {
+    expect(ja["glass.filterKind"]).toBeTruthy();
+    expect(ja["glass.filterAll"]).toBeTruthy();
+    expect(ja["glass.filterDateFrom"]).toBeTruthy();
+    expect(ja["glass.filterDateTo"]).toBeTruthy();
+    expect(ja["glass.filterOrder"]).toBeTruthy();
+    expect(ja["glass.orderNewest"]).toBeTruthy();
+    expect(ja["glass.orderOldest"]).toBeTruthy();
+    expect(ja["glass.selectMode"]).toBeTruthy();
+    expect(ja["glass.deleteSelected"]).toBeTruthy();
+    expect(ja["glass.deleteConfirm"]).toBeTruthy();
+    expect(ja["glass.shownCount"]).toBeTruthy();
+    expect(ja["glass.close"]).toBeTruthy();
+    expect(ja["glass.kindBle"]).toBeTruthy();
+    expect(ja["glass.kindFullres"]).toBeTruthy();
+    expect(ja["glass.kindOcr"]).toBeTruthy();
+    expect(ja["glass.kindLive"]).toBeTruthy();
+    expect(ja["glass.kindPhoto"]).toBeTruthy();
   });
 });
