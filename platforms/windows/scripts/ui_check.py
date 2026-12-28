@@ -50,7 +50,7 @@ def main() -> int:
         page.reload()
         page.wait_for_timeout(1500)
 
-        check("the rail lists seven sections", page.locator(".rail__item").count() == 7)
+        check("the rail lists eight sections", page.locator(".rail__item").count() == 8)
         check("the status strip shows four values", page.locator(".strip__item").count() == 4)
         check("the saved mappings are listed", page.locator(".savedlist__row").count() >= 1)
         # A key that switches the profile names the profile it switches to,
@@ -121,6 +121,19 @@ def main() -> int:
             page.locator(".switchrow__select").count() >= 1,
         )
         page.screenshot(path=str(OUT / f"ui-{language}-presets.png"))
+
+        # the glasses show their settings and the pictures they took
+        page.goto(f"{BASE}/#glass")
+        page.wait_for_timeout(2500)
+        check(
+            "the glasses show their settings",
+            page.locator(".glassfield").count() >= 15,
+        )
+        check(
+            "the glasses show the pictures they took",
+            page.locator(".gallery__item").count() >= 1,
+        )
+        page.screenshot(path=str(OUT / f"ui-{language}-glass.png"))
 
         # the status screen copies and empties every log
         page.goto(f"{BASE}/#status")

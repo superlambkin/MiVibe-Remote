@@ -80,7 +80,11 @@ class _Handler(SimpleHTTPRequestHandler):
             return
         if self.path.split("?", 1)[0].startswith("/api/"):
             status, body = handle_request(self, self.context)
-            self._send(status, body, "application/json; charset=utf-8")
+            # A picture of the AI glasses comes as it is.
+            content_type = "application/json; charset=utf-8"
+            if body[:2] == b"\xff\xd8":
+                content_type = "image/jpeg"
+            self._send(status, body, content_type)
             return
         self._serve_static()
 

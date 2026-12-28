@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+
+SOURCE = Path(__file__).resolve().parents[1] / "source"
+sys.path.insert(0, str(SOURCE))
+
+from standalone import glass_bridge
+
+
+class _GlassBridgeTest(unittest.TestCase):
+    """The bridge of the AI glasses of POC_028."""
+
+    def setUp(self) -> None:
+        self._folder = tempfile.TemporaryDirectory()
+        self.root = Path(self._folder.name)
+        self.config_file = self.root / "config.json"
+        self.captures = self.root / "captures"
+        self.captures.mkdir()
+        self.config_file.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "glasses": {"name": "HS600"},
+                    "agent": {"save_captures_dir": str(self.captures)},
+                    "unknown_section": {"keep": "me"},
+                }
+            ),
+            encoding="utf-8",
+        )
+        self._old_config = glass_bridge.config_path
+        self._old_captures = glass_bridge.captures_dir
+        self._old_ask = glass_bridge._ask_json
+        self._old_offline = glass_bridge._offline_until
+
+        glass_bridge.config_path = lambda: self.config_file
+        glass_bridge.captures_dir = lambda config=None: self.captures
+        glass_bridge._ask_json = lambda *args, **kwargs: None
+        glass_bridge._offline_until = 0.0
+
+    def tearDown(self) -> None:
+        glass_bridge.config_path = self._old_config
+        glass_bridge.captures_dir = self._old_captures
+        glass_bridge._ask_json = self._old_ask
+        glass_bridge._offline_until = self._old_offline
+        self._folder.cleanup()
+
+    def test_the_config_is_read_from_the_file(self) -> None:
+        config = glass_bridge.read_config()
+        self.assertEqual(config["glasses"]["name"], "HS600")
+        self.assertEqual(config["unknown_section"], {"keep": "me"})
+
+    def test_a_broken_config_does_not_raise(self) -> None:
+        self.config_file.write_text("{ not json", encoding="utf-8")
+        self.assertEqual(glass_bridge.read_config(), {})
+
+    def test_writing_keeps_the_keys_that_are_not_given(self) -> None:
+        written = glass_bridge.write_config({"wifi": {"home_ssid": "NewNet"}})
+        self.assertEqual(written["wifi"]["home_ssid"], "NewNet")
+        self.assertEqual(written["unknown_section"], {"keep": "me"})
+        on_disk = json.loads(self.config_file.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["wifi"]["home_ssid"], "NewNet")
+        self.assertEqual(on_disk["unknown_section"], {"keep": "me"})
+
+    def test_writing_a_broken_config_keeps_the_old_one(self) -> None:
+        self.config_file.write_text("{ not json", encoding="utf-8")
+        glass_bridge.write_config({"wifi": {"home_ssid": "NewNet"}})
+        on_disk = json.loads(self.config_file.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["wifi"]["home_ssid"], "NewNet")
+
+    def test_the_pictures_are_listed_with_their_meta_data(self) -> None:
+        (self.captures / "ble_20261226_022501.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+        (self.captures / "note.txt").write_text("not a picture", encoding="utf-8")
+        listed = glass_bridge.list_captures()
+        self.assertEqual([item["name"] for item in listed], ["ble_20261226_022501.jpg"])
+        self.assertEqual(listed[0]["bytes"], 4)
+
+    def test_the_list_may_come_wrapped_in_an_object(self) -> None:
+        glass_bridge._ask_json = lambda *args, **kwargs: {
+            "captures": [{"name": "photo.jpg", "bytes": 10}]
+        }
+        listed = glass_bridge.list_captures()
+        self.assertEqual([item["name"] for item in listed], ["photo.jpg"])
+
+    def test_a_name_cannot_leave_the_folder(self) -> None:
+        self.assertIsNone(glass_bridge.capture_path("../config.json"))
+        self.assertIsNone(glass_bridge.capture_path("..\\config.json"))
+        self.assertIsNone(glass_bridge.capture_path(".hidden"))
+        self.assertIsNone(glass_bridge.capture_path("nothing.jpg"))
+
+    def test_a_picture_can_be_deleted(self) -> None:
+        picture = self.captures / "photo.jpg"
+        picture.write_bytes(b"\xff\xd8\xff\xd9")
+        self.assertTrue(glass_bridge.delete_capture("photo.jpg"))
+        self.assertFalse(picture.exists())
+        self.assertFalse(glass_bridge.delete_capture("photo.jpg"))
+
+    def test_the_bridge_is_asked_first(self) -> None:
+        asked: list[str] = []
+
+        def fake(path: str, payload=None, method: str = "GET", timeout: float = 2.0):
+            asked.append(path)
+            if path == "/config":
+                return {"glasses": {"name": "FromBridge"}}
+            return None
+
+        glass_bridge._ask_json = fake
+        config = glass_bridge.read_config()
+        self.assertEqual(config["glasses"]["name"], "FromBridge")
+        self.assertIn("/config", asked)
+
+
+if __name__ == "__main__":
+    unittest.main()

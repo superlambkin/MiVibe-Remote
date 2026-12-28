@@ -140,6 +140,28 @@ export interface CustomPreset {
   name: string;
 }
 
+/** The settings of the AI glasses of POC_028. */
+export type GlassConfig = Record<string, unknown>;
+
+export interface GlassConfigResponse {
+  config: GlassConfig;
+  captures_dir: string;
+  available: boolean;
+}
+
+export interface GlassCapture {
+  name: string;
+  bytes?: number;
+  modified?: number;
+  width?: number;
+  height?: number;
+}
+
+export interface GlassCapturesResponse {
+  captures: GlassCapture[];
+  captures_dir: string;
+}
+
 /** An application that has a profile of its own. */
 export interface PresetProcess {
   process: string;
@@ -299,6 +321,36 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ profile }),
     });
+  },
+  glassConfig: async (): Promise<GlassConfigResponse> => {
+    if (MOCK_MODE) {
+      return { config: {}, captures_dir: "", available: false };
+    }
+    return request<GlassConfigResponse>("/api/glass/config");
+  },
+  saveGlassConfig: async (config: GlassConfig) => {
+    if (MOCK_MODE) {
+      return { config, available: false };
+    }
+    return request<{ config: GlassConfig; available: boolean }>(
+      "/api/glass/config",
+      { method: "POST", body: JSON.stringify({ config }) }
+    );
+  },
+  glassCaptures: async (): Promise<GlassCapturesResponse> => {
+    if (MOCK_MODE) {
+      return { captures: [], captures_dir: "" };
+    }
+    return request<GlassCapturesResponse>("/api/glass/captures");
+  },
+  deleteGlassCapture: async (name: string) => {
+    if (MOCK_MODE) {
+      return { name, deleted: true };
+    }
+    return request<{ name: string; deleted: boolean }>(
+      `/api/glass/captures/${encodeURIComponent(name)}`,
+      { method: "DELETE" }
+    );
   },
   clearLog: async (name: string) => {
     if (MOCK_MODE) {

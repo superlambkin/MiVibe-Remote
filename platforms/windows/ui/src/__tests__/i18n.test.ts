@@ -56,6 +56,8 @@ describe("the japanese dictionary", () => {
         "buttons.save",
         "doctor.asr",
         "doctor.detail.config.summary",
+        "glass.group.agent",
+        "glass.group.wifi",
         "preset.active",
         "settings.voiceTargetAsr",
       ].sort()

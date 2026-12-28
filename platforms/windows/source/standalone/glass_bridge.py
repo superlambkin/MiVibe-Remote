@@ -1,0 +1,227 @@
+"""The AI glasses of POC_028 seen from MiVibeRemote (POC_027A).
+
+The glasses keep their own settings in ``%APPDATA%\\AIGlasses\\config.json``
+and their pictures in the folder the settings name.  This module reads
+both, and it asks the bridge of the glasses first, so the glasses stay
+the master of their own data.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import time
+import urllib.error
+import urllib.request
+from typing import Any
+
+
+# The bridge of the glasses answers on this port.
+GLASS_API_BASE = "http://127.0.0.1:8765"
+# The pictures are big, so the list only carries the meta data.
+THUMBNAIL_EDGE = 320
+
+
+def config_path() -> Path:
+    """The file with the settings of the glasses."""
+
+    app_data = Path(os.environ.get("APPDATA", str(Path.home())))
+    return app_data / "AIGlasses" / "config.json"
+
+
+def captures_dir(config: dict | None = None) -> Path:
+    """The folder with the pictures of the glasses."""
+
+    if config is None:
+        config = read_config()
+    agent = config.get("agent") if isinstance(config, dict) else None
+    configured = ""
+    if isinstance(agent, dict):
+        configured = str(agent.get("save_captures_dir") or "")
+    if configured:
+        return Path(configured)
+    return Path(__file__).resolve().parents[3] / "AIGlasses" / "captures"
+
+
+def read_config() -> dict:
+    """Read the settings of the glasses.
+
+    The bridge of the glasses is asked first.  When it does not answer,
+    the file is read, so the settings are visible even when the glasses
+    are not running.
+    """
+
+    remote = _ask_json("/config")
+    if isinstance(remote, dict) and remote:
+        return remote
+    path = config_path()
+    try:
+        raw = path.read_text(encoding="utf-8-sig")
+    except OSError:
+        return {}
+    try:
+        loaded = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def write_config(changes: dict) -> dict:
+    """Write the settings of the glasses.
+
+    Only the keys that are given are changed, so the settings that the
+    glasses do not know yet are kept.
+    """
+
+    if not isinstance(changes, dict):
+        return read_config()
+    current = read_config()
+    merged = _merge(current, changes)
+    remote = _ask_json("/config", payload=merged, method="POST")
+    if isinstance(remote, dict) and remote:
+        return remote
+    path = config_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f".{path.name}.tmp")
+        temporary.write_text(
+            json.dumps(merged, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        os.replace(temporary, path)
+    except OSError:
+        pass
+    return merged
+
+
+def _merge(current: dict, changes: dict) -> dict:
+    """Put the changes into the settings, keeping the other keys."""
+
+    merged = dict(current)
+    for key, value in changes.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def list_captures(config: dict | None = None) -> list[dict]:
+    """Return the pictures of the glasses with their meta data."""
+
+    remote = _ask_json("/captures")
+    if isinstance(remote, dict):
+        # The bridge may wrap the list in an object.
+        remote = remote.get("captures")
+    if isinstance(remote, list) and remote:
+        return [item for item in remote if isinstance(item, dict)]
+    folder = captures_dir(config)
+    entries: list[dict] = []
+    try:
+        paths = sorted(folder.glob("*.jpg"))
+    except OSError:
+        return entries
+    for path in paths:
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        entries.append(
+            {
+                "name": path.name,
+                "bytes": stat.st_size,
+                "modified": stat.st_mtime,
+                "width": 0,
+                "height": 0,
+            }
+        )
+    return entries
+
+
+def capture_path(name: str) -> Path | None:
+    """The file of a picture, when the name is safe."""
+
+    if not name or "/" in name or "\\" in name or name.startswith("."):
+        return None
+    folder = captures_dir()
+    candidate = (folder / name).resolve()
+    try:
+        candidate.relative_to(folder.resolve())
+    except ValueError:
+        return None
+    return candidate if candidate.is_file() else None
+
+
+def delete_capture(name: str) -> bool:
+    """Remove a picture of the glasses."""
+
+    path = capture_path(name)
+    if path is None:
+        return False
+    try:
+        path.unlink()
+    except OSError:
+        return False
+    return True
+
+
+def thumbnail(name: str) -> bytes | None:
+    """A small picture for the gallery."""
+
+    path = capture_path(name)
+    if path is None:
+        return None
+    try:
+        from PIL import Image
+
+        with Image.open(path) as image:
+            image.thumbnail((THUMBNAIL_EDGE, THUMBNAIL_EDGE))
+            if image.mode != "RGB":
+                image = image.convert("RGB")
+            import io
+
+            buffer = io.BytesIO()
+            image.save(buffer, format="JPEG", quality=82)
+            return buffer.getvalue()
+    except Exception:  # noqa: BLE001 - the picture itself is the fallback
+        try:
+            return path.read_bytes()
+        except OSError:
+            return None
+
+
+# When the bridge of the glasses does not answer, the file is read
+# instead.  The bridge is asked again after this time, so it is noticed
+# when it starts.
+_OFFLINE_SECONDS = 30.0
+_offline_until = 0.0
+
+
+def _ask_json(
+    path: str, payload: dict | None = None, method: str = "GET", timeout: float = 2.0
+) -> Any:
+    """Ask the bridge of the glasses, when it answers."""
+
+    global _offline_until
+    if time.monotonic() < _offline_until:
+        return None
+    url = f"{GLASS_API_BASE}{path}"
+    data = None
+    headers = {}
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read()
+    except (urllib.error.URLError, OSError, ValueError):
+        # The bridge is not there, so the file is read instead.  It is not
+        # asked again for a while, so the answer comes right away.
+        _offline_until = time.monotonic() + _OFFLINE_SECONDS
+        return None
+    try:
+        return json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None

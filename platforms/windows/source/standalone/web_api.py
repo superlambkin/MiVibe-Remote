@@ -775,6 +775,51 @@ def _check_origin(request) -> None:
     raise ApiError(403, "このリクエストは許可されていません")
 
 
+def _glass_config() -> dict:
+    """The settings of the AI glasses."""
+
+    from standalone import glass_bridge
+
+    config = glass_bridge.read_config()
+    return {
+        "config": config,
+        "captures_dir": str(glass_bridge.captures_dir(config)),
+        "available": bool(config),
+    }
+
+
+def _glass_save_config(payload: dict) -> dict:
+    """Write the settings of the AI glasses."""
+
+    from standalone import glass_bridge
+
+    changes = payload.get("config")
+    if not isinstance(changes, dict):
+        raise ApiError(400, "設定がありません")
+    config = glass_bridge.write_config(changes)
+    return {"config": config, "available": bool(config)}
+
+
+def _glass_captures() -> dict:
+    """The pictures of the AI glasses."""
+
+    from standalone import glass_bridge
+
+    config = glass_bridge.read_config()
+    return {
+        "captures": glass_bridge.list_captures(config),
+        "captures_dir": str(glass_bridge.captures_dir(config)),
+    }
+
+
+def _glass_capture_bytes(name: str) -> bytes | None:
+    """A small picture of the AI glasses."""
+
+    from standalone import glass_bridge
+
+    return glass_bridge.thumbnail(name)
+
+
 def _log_traceback() -> None:
     """Write the traceback where the output of the process goes.
 
@@ -811,6 +856,25 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                     bool(body.get("launch")),
                 ),
             }
+        elif path == "/api/glass/config" and method == "GET":
+            payload = {"ok": True, "data": _glass_config()}
+        elif path == "/api/glass/config" and method == "POST":
+            payload = {"ok": True, "data": _glass_save_config(_read_body(request))}
+        elif path == "/api/glass/captures" and method == "GET":
+            payload = {"ok": True, "data": _glass_captures()}
+        elif path.startswith("/api/glass/captures/") and method == "GET":
+            name = path[len("/api/glass/captures/") :]
+            data = _glass_capture_bytes(name)
+            if data is None:
+                raise ApiError(404, "画像が見つかりません")
+            return 200, data
+        elif path.startswith("/api/glass/captures/") and method == "DELETE":
+            from standalone import glass_bridge
+
+            name = path[len("/api/glass/captures/") :]
+            if not glass_bridge.delete_capture(name):
+                raise ApiError(404, "画像を消せませんでした")
+            payload = {"ok": True, "data": {"name": name, "deleted": True}}
         elif path == "/api/screen/marker" and method == "POST":
             payload = {"ok": True, "data": _show_marker(context, _read_body(request))}
         elif path == "/api/screen/capture" and method == "POST":
