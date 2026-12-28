@@ -15,9 +15,20 @@ interface ButtonsSectionProps {
   onDirtyChange?: (dirty: boolean) => void;
   notify: (message: string, tone: "ok" | "error") => void;
   voiceHotkey?: string;
+  /** The profile that a key with the cycle action switches to now. */
+  cycleTarget?: string;
+  /** The settings of the voice input, for the row of the microphone. */
+  voice?: {
+    text_mode?: boolean;
+    input_target?: string;
+  };
 }
 
-function describe(action: MappingAction | undefined, cycleLabel: string): string {
+function describe(
+  action: MappingAction | undefined,
+  cycleLabel: string,
+  cycleTarget = ""
+): string {
   if (!action) return "";
   switch (action.type) {
     case "hotkey":
@@ -33,7 +44,8 @@ function describe(action: MappingAction | undefined, cycleLabel: string): string
     case "command":
       return action.label ?? String(action.args?.[0] ?? "");
     case "preset_cycle":
-      return cycleLabel;
+      // The row says which profile the key switches to.
+      return cycleTarget ? `${cycleLabel} → ${cycleTarget}` : cycleLabel;
     default:
       return action.type;
   }
@@ -45,6 +57,8 @@ export function ButtonsSection({
   onDirtyChange,
   notify,
   voiceHotkey = "rightalt",
+  cycleTarget = "",
+  voice,
 }: ButtonsSectionProps) {
   const { t } = useI18n();
   const [selected, setSelected] = useState("power");
@@ -58,18 +72,37 @@ export function ButtonsSection({
   const assignments = bindings.button_bindings ?? {};
   const current = assignments[selected]?.[0];
 
+  // What the microphone does when it is pressed.
+  const voiceAction = useMemo(() => {
+    if (!voice?.text_mode) return t("buttons.voiceActionOff");
+    if ((voice.input_target ?? "asr") === "windows") {
+      return t("buttons.voiceActionWindows");
+    }
+    return t("buttons.voiceActionAsr");
+  }, [voice?.text_mode, voice?.input_target, t]);
+
   // What is stored right now, so the user can see the saved mapping.
   const savedRows = useMemo(
     () =>
       REMOTE_BUTTONS.map((button) => {
         const action = assignments[button.id]?.[0];
+        if (button.id === "mic") {
+          // The microphone starts the voice input, not a shortcut of its own.
+          return {
+            id: button.id,
+            label: button.label,
+            action: voiceAction,
+          };
+        }
         return {
           id: button.id,
           label: button.label,
-          action: action ? describe(action, "") : "",
+          action: action
+            ? describe(action, t("preset.cycleAction"), cycleTarget)
+            : "",
         };
       }).filter((row) => row.action !== ""),
-    [assignments]
+    [assignments, cycleTarget, voiceAction, t]
   );
 
   const update = useCallback(
@@ -254,12 +287,12 @@ export function ButtonsSection({
         }
         aside={
           <Pill tone={current ? "ok" : "idle"}>
-            {current ? describe(current, t("preset.cycleAction")) : t("buttons.empty")}
+            {current ? describe(current, t("preset.cycleAction"), cycleTarget) : t("buttons.empty")}
           </Pill>
         }
       >
         <div className="mapping__summary">
-          {current ? describe(current, t("preset.cycleAction")) : t("buttons.empty")}
+          {current ? describe(current, t("preset.cycleAction"), cycleTarget) : t("buttons.empty")}
         </div>
 
         {appPath ? (

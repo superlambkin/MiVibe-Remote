@@ -53,6 +53,16 @@ def main() -> int:
         check("the rail lists seven sections", page.locator(".rail__item").count() == 7)
         check("the status strip shows four values", page.locator(".strip__item").count() == 4)
         check("the saved mappings are listed", page.locator(".savedlist__row").count() >= 1)
+        # A key that switches the profile names the profile it switches to,
+        # and the microphone says what it does.
+        cycle_label = {
+            "ja": "プリセット切替",
+            "zh": "预设切换",
+            "en": "Switch profile",
+        }.get(language, "プリセット切替")
+        saved_text = page.locator(".savedlist__rows").inner_text()
+        if cycle_label in saved_text:
+            check("the preset switch names its target", "→" in saved_text)
         check(
             "the restart button is present",
             page.get_by_role(

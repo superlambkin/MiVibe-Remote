@@ -321,6 +321,8 @@ function Shell() {
                   }}
                   notify={notify}
                   voiceHotkey={String(state?.config?.voice_hotkey ?? "rightalt")}
+                  cycleTarget={String(state?.cycle_target ?? "")}
+                  voice={state?.config?.voice}
                 />
               </>
             ) : null}

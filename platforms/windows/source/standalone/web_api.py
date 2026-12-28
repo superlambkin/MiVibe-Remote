@@ -147,9 +147,14 @@ def _read_body(request) -> dict:
 def build_state(context: ApiContext) -> dict:
     """Collect everything the front end needs for one render."""
 
+    from bridges.xiaomi.xiaomi_config import available_preset_order, next_preset
+
     config = _read_json(context.config_path)
     keys = _read_json(context.keys_path)
     command = context.autostart_command()
+    order = available_preset_order(keys)
+    active = str(config.get("active_preset") or "")
+    cycle_target = next_preset(active, order) if active else ""
     return {
         "config": config,
         "bindings": keys,
@@ -163,6 +168,8 @@ def build_state(context: ApiContext) -> dict:
             "command": command,
         },
         "logs": _log_tail(context.log_dir),
+        # The profile that a key with the cycle action switches to now.
+        "cycle_target": cycle_target,
     }
 
 

@@ -63,6 +63,8 @@ export interface AppState {
   status: WorkerStatus;
   autostart: AutostartState;
   logs: LogEntry[];
+  /** The profile that a key with the cycle action switches to now. */
+  cycle_target?: string;
 }
 
 export interface DoctorItem {
