@@ -70,6 +70,8 @@ export interface AppState {
   config: AppConfig;
   bindings: KeyBindings;
   status: WorkerStatus;
+  /** The battery of the remote and of the glasses, in percent. */
+  battery?: { remote?: number | null; glasses?: number | null };
   autostart: AutostartState;
   logs: LogEntry[];
   /** The profile that a key with the cycle action switches to now. */

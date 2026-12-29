@@ -277,6 +277,24 @@ def _with_kind_and_time(entry: dict) -> dict:
     return item
 
 
+def battery() -> dict:
+    """The battery of the glasses, in percent.
+
+    The glasses are asked over Bluetooth through their bridge, so it
+    takes a moment.  When they do not answer, the reason is returned.
+    """
+
+    answer = _ask_json("/battery", timeout=20.0)
+    if isinstance(answer, dict) and answer.get("data") is not None:
+        answer = answer.get("data")
+    if not isinstance(answer, dict):
+        return {"battery": None, "error": "the glasses did not answer"}
+    return {
+        "battery": answer.get("battery"),
+        "error": str(answer.get("error") or ""),
+    }
+
+
 def test_agent() -> dict:
     """Try the program of the LLM of the glasses.
 

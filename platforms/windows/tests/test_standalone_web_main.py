@@ -128,6 +128,31 @@ class RestartTests(unittest.TestCase):
         self.assertFalse(ended)
 
 
+class TrayTitleTests(unittest.TestCase):
+    """The tip of the icon of the tray shows the devices and their batteries."""
+
+    def _title(self, remote: int | None, glasses: int | None) -> str:
+        app = web_main.WebApp()
+        app.control.battery = remote
+        app.glasses_battery = glasses
+        with mock.patch.object(
+            web_main, "load_config", return_value={"active_preset": "codex"}
+        ):
+            return app._tray_title()
+
+    def test_the_batteries_are_in_the_tip(self) -> None:
+        title = self._title(85, 40)
+        self.assertIn("85%", title)
+        self.assertIn("40%", title)
+
+    def test_a_device_without_a_battery_is_shown_as_unknown(self) -> None:
+        title = self._title(None, None)
+        self.assertIn("—", title)
+
+    def test_the_profile_is_still_in_the_tip(self) -> None:
+        self.assertIn("MyMiVibeRemote", self._title(85, 40))
+
+
 class ForegroundWatcherTests(unittest.TestCase):
     """The profile of the app in front only changes when the app changes."""
 

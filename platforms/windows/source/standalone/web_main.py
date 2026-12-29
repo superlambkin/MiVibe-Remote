@@ -146,6 +146,8 @@ class ControlListener:
         self.thread: threading.Thread | None = None
         self.stop_event = threading.Event()
         self.keys: list[dict] = []
+        # The battery of the remote, in percent.
+        self.battery: int | None = None
 
     def start(self) -> None:
         """Claim the control port.
@@ -215,6 +217,17 @@ class ControlListener:
         elif message == "SHOW:preset":
             applied = self.app.apply_switch_target()
             _log(f"switch key applied the profile {applied}")
+        elif message.startswith("BATT:"):
+            # The battery of the remote, in percent.
+            parts = message.split(":")
+            try:
+                self.battery = int(parts[1])
+            except (IndexError, ValueError):
+                return
+            self.app.events.publish(
+                {"type": "battery", "battery": self.battery}
+            )
+            self.app._refresh_tray_title()
         elif message == "QUIT":
             # Another copy of the application was started, so this one
             # ends and the new one takes its place.
@@ -289,6 +302,49 @@ class ForegroundWatcher:
         return applied
 
 
+class BatteryWatcher:
+    """Ask the glasses now and then, so the window can show their battery.
+
+    The glasses are asked over Bluetooth, which takes a moment, so it
+    happens in a thread of its own.
+    """
+
+    def __init__(self, app: "WebApp", interval: float = 30.0) -> None:
+        self.app = app
+        self.interval = max(5.0, float(interval))
+        self.stop_event = threading.Event()
+        self.thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self.thread is not None:
+            return
+        self.thread = threading.Thread(
+            target=self._run, name="mivibe-battery", daemon=True
+        )
+        self.thread.start()
+
+    def stop(self) -> None:
+        self.stop_event.set()
+
+    def _run(self) -> None:
+        while not self.stop_event.is_set():
+            try:
+                self.refresh()
+            except Exception as exc:  # noqa: BLE001 - the battery is a bonus
+                _log(f"the battery of the glasses failed {type(exc).__name__}: {exc}")
+            self.stop_event.wait(self.interval)
+
+    def refresh(self) -> None:
+        """Ask the glasses for their battery and keep the answer."""
+
+        from standalone import glass_bridge
+
+        answer = glass_bridge.battery()
+        level = answer.get("battery")
+        self.app.glasses_battery = int(level) if isinstance(level, int) else None
+        self.app._refresh_tray_title()
+
+
 class WebApp:
     """The tray application with the React window."""
 
@@ -301,6 +357,9 @@ class WebApp:
         self.events = EventHub()
         self.foreground = ForegroundWatcher(self)
         self.tray_icon = None
+        # The battery of the glasses, in percent.
+        self.glasses_battery: int | None = None
+        self.battery = BatteryWatcher(self)
 
     # -- api -----------------------------------------------------------
     def _apply_preset(self, preset: str) -> str:
@@ -344,6 +403,14 @@ class WebApp:
         _log(f"preset cycled to {applied}")
         return applied
 
+    def _battery(self) -> dict:
+        """The battery of the remote and of the glasses, in percent."""
+
+        return {
+            "remote": self.control.battery,
+            "glasses": self.glasses_battery,
+        }
+
     def _context(self) -> ApiContext:
         return ApiContext(
             config_path=CONFIG_PATH,
@@ -358,6 +425,7 @@ class WebApp:
             cycle_preset=self._cycle_preset,
             run_power_action=self._run_power_action,
             recent_keys=self.control.recent,
+            battery=self._battery,
             events=self.events,
             available_presets=lambda: list(
                 available_preset_order(load_keys_config(KEYS_CONFIG_PATH))
@@ -472,30 +540,54 @@ class WebApp:
         return icon
 
     def _tray_title(self) -> str:
-        """The name of the profile that is in use, for the tip of the icon."""
+        """The tip of the icon of the tray.
+
+        It shows the profile that is in use, whether the remote and the
+        glasses are connected, and how much battery they have left.
+        """
 
         try:
             config = load_config(CONFIG_PATH)
             active = str(config.get("active_preset") or "")
         except Exception:  # noqa: BLE001 - the tip is a bonus
             active = ""
-        if not active:
-            return "MyMiVibeRemote"
-        name = PRESET_NAMES.get(active, "")
-        if not name:
-            try:
-                from bridges.xiaomi.xiaomi_config import custom_preset_definitions
+        name = ""
+        if active:
+            name = PRESET_NAMES.get(active, "")
+            if not name:
+                try:
+                    from bridges.xiaomi.xiaomi_config import custom_preset_definitions
 
-                details = custom_preset_definitions(
-                    load_keys_config(KEYS_CONFIG_PATH)
-                ).get(active)
-                if isinstance(details, dict):
-                    name = str(details.get("name") or "")
-            except Exception:  # noqa: BLE001 - the tip is a bonus
-                name = ""
-        if not name:
-            name = active
-        return f"MyMiVibeRemote - {name}"
+                    details = custom_preset_definitions(
+                        load_keys_config(KEYS_CONFIG_PATH)
+                    ).get(active)
+                    if isinstance(details, dict):
+                        name = str(details.get("name") or "")
+                except Exception:  # noqa: BLE001 - the tip is a bonus
+                    name = ""
+            if not name:
+                name = active
+        parts = ["MyMiVibeRemote"]
+        if name:
+            parts.append(name)
+        parts.extend(self._tray_devices())
+        return " - ".join(parts)
+
+    def _tray_devices(self) -> list[str]:
+        """The devices that are connected, with the battery they have left."""
+
+        parts: list[str] = []
+        remote = self.control.battery
+        if remote is not None:
+            parts.append(f"RC {remote}%")
+        else:
+            parts.append("RC —")
+        glasses = self.glasses_battery
+        if glasses is not None:
+            parts.append(f"GL {glasses}%")
+        else:
+            parts.append("GL —")
+        return parts
 
     def _refresh_tray_title(self) -> None:
         """Show the profile that is in use in the tip of the icon."""
@@ -684,6 +776,7 @@ class WebApp:
         # leaving orphaned workers behind.
         self.control.start()
         self.foreground.start()
+        self.battery.start()
         try:
             self.workers.start()
             self._apply_startup_profile()

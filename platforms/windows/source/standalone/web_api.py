@@ -109,6 +109,8 @@ class ApiContext:
     apply_preset: Callable[[str], str] | None = None
     cycle_preset: Callable[[], str] | None = None
     recent_keys: Callable[[], list[dict]] | None = None
+    # The battery of the remote and of the glasses, in percent.
+    battery: Callable[[], dict] = lambda: {}
     foreground_app: Callable[[], Any] | None = None
     events: "EventHub | None" = None
     run_power_action: Callable[[], str] | None = None
@@ -203,6 +205,7 @@ def build_state(context: ApiContext) -> dict:
         "logs": _log_tail(context.log_dir),
         # The profile that a key with the cycle action switches to now.
         "cycle_target": cycle_target,
+        "battery": context.battery(),
         # The name of every profile of the user, so the window can show it.
         "preset_names": preset_names,
         # The applications that have a profile of their own.

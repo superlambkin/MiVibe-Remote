@@ -80,6 +80,11 @@ XIAOMI_CONTROL_PORT = int(
 )
 TV_EVENT_IDS = frozenset(BUTTON_ALIASES["tv"])
 HID_SERVICE_UUID = "00001812-0000-1000-8000-00805f9b34fb"
+# The service and the characteristic of the battery of the remote.
+BATTERY_SERVICE_UUID = "0000180f-0000-1000-8000-00805f9b34fb"
+# The seconds between the readings of the battery.
+BATTERY_INTERVAL_S = 30.0
+BATTERY_LEVEL_UUID = "00002a19-0000-1000-8000-00805f9b34fb"
 HID_REPORT_UUID = "00002a4d-0000-1000-8000-00805f9b34fb"
 HID_REPORT_REFERENCE_UUID = "00002908-0000-1000-8000-00805f9b34fb"
 HID_CONTROL_POINT_UUID = "00002a4c-0000-1000-8000-00805f9b34fb"
@@ -1013,6 +1018,52 @@ def watch_key_mappings(
         time.sleep(max(0.5, float(interval)))
 
 
+async def read_battery_of(device) -> int | None:
+    """The battery of the remote in percent, when it can be read.
+
+    The battery is in the battery service of the device, so it is read
+    from there and not from the service of the keys.
+    """
+
+    try:
+        services_result = await device.get_gatt_services_with_cache_mode_async(
+            BluetoothCacheMode.UNCACHED
+        )
+    except Exception as exc:  # noqa: BLE001 - the battery is a bonus
+        print(f"XIAOMI BATTERY unavailable {type(exc).__name__}: {exc}", flush=True)
+        return None
+    for service in services_result.services:
+        if str(service.uuid).casefold() != BATTERY_SERVICE_UUID:
+            continue
+        try:
+            chars_result = await service.get_characteristics_with_cache_mode_async(
+                BluetoothCacheMode.UNCACHED
+            )
+            for characteristic in chars_result.characteristics:
+                if str(characteristic.uuid).casefold() != BATTERY_LEVEL_UUID:
+                    continue
+                try:
+                    result = await characteristic.read_value_with_cache_mode_async(
+                        BluetoothCacheMode.UNCACHED
+                    )
+                except Exception as exc:  # noqa: BLE001 - the battery is a bonus
+                    print(
+                        f"XIAOMI BATTERY unreadable {type(exc).__name__}: {exc}",
+                        flush=True,
+                    )
+                    return None
+                raw = buffer_bytes(result.value)
+                return int(raw[0]) if raw else None
+        except Exception as exc:  # noqa: BLE001 - the battery is a bonus
+            print(
+                f"XIAOMI BATTERY unavailable {type(exc).__name__}: {exc}",
+                flush=True,
+            )
+        finally:
+            service.close()
+    return None
+
+
 class XiaomiGattHidSession:
     """Read RC003 input reports directly when Windows HID is disabled."""
 
@@ -1648,12 +1699,21 @@ async def bridge_once(
             session_sent_start = output.sent_packets
             session_drop_start = output.dropped_chunks
 
+        last_battery_at: float = 0.0
         while not stop_event.is_set():
             try:
                 channel, payload = await asyncio.wait_for(events.get(), timeout=0.5)
             except asyncio.TimeoutError:
                 if int(device.connection_status) == 0:
                     raise ConnectionError("remote disconnected")
+                # The battery of the remote is read now and then, so the
+                # window can show it.
+                now = time.monotonic()
+                if now - last_battery_at >= BATTERY_INTERVAL_S:
+                    last_battery_at = now
+                    level = await read_battery_of(device)
+                    if level is not None:
+                        notify_control(f"BATT:{level}")
                 continue
 
             if channel == "control":

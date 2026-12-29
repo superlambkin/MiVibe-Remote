@@ -196,7 +196,11 @@ class TrayTitleTests(unittest.TestCase):
         with mock.patch.object(
             web_main, "load_config", return_value={"active_preset": "obsidian"}
         ):
-            self.assertEqual(app._tray_title(), "MyMiVibeRemote - Obsidian")
+            # The tip shows the profile and the devices with their
+            # batteries.
+            title = app._tray_title()
+
+        self.assertTrue(title.startswith("MyMiVibeRemote - Obsidian"))
 
     def test_the_tip_shows_the_name_of_a_profile_of_the_user(self) -> None:
         app = web_main.WebApp()
@@ -205,13 +209,13 @@ class TrayTitleTests(unittest.TestCase):
         with mock.patch.object(
             web_main, "load_config", return_value={"active_preset": "custom_1"}
         ), mock.patch.object(web_main, "load_keys_config", return_value=keys):
-            self.assertEqual(app._tray_title(), "MyMiVibeRemote - Music")
+            self.assertTrue(app._tray_title().startswith("MyMiVibeRemote - Music"))
 
     def test_the_tip_stays_simple_without_a_profile(self) -> None:
         app = web_main.WebApp()
 
         with mock.patch.object(web_main, "load_config", return_value={}):
-            self.assertEqual(app._tray_title(), "MyMiVibeRemote")
+            self.assertTrue(app._tray_title().startswith("MyMiVibeRemote"))
 
 
 if __name__ == "__main__":

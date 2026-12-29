@@ -27,6 +27,11 @@ export function StatusSection({
     },
   ];
 
+  // The battery of the remote and of the glasses, when they are read.
+  const battery = state?.battery ?? {};
+  const batteryOf = (level: number | null | undefined) =>
+    typeof level === "number" ? `${level}%` : "—";
+
   const copy = async (name: string, text: string) => {
     const copied = await copyText(text);
     if (copied) {
@@ -69,6 +74,18 @@ export function StatusSection({
               </div>
             </div>
           ))}
+          <div className="stat">
+            <div className="stat__label">{t("status.batteryRemote")}</div>
+            <div className="stat__value mono" style={{ fontSize: 14 }}>
+              {batteryOf(battery.remote)}
+            </div>
+          </div>
+          <div className="stat">
+            <div className="stat__label">{t("status.batteryGlasses")}</div>
+            <div className="stat__value mono" style={{ fontSize: 14 }}>
+              {batteryOf(battery.glasses)}
+            </div>
+          </div>
           <div className="stat">
             <div className="stat__label">{t("status.tap")}</div>
             <div className="stat__value">
