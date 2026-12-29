@@ -347,6 +347,68 @@ def prepare_secure_runtime() -> Path:
     return dll_path
 
 
+def psutil_module():
+    """The psutil module, or None when it is not there."""
+
+    try:
+        import psutil
+    except ImportError:
+        return None
+    return psutil
+
+
+def holder_of_the_port(port: int = HID_TAP_PORT) -> int | None:
+    """The process that holds the port of the tap, if any.
+
+    A tap of a previous run of the application can hold the port, and
+    then the new tap cannot start.  The old one is found here, so it can
+    be stopped.
+    """
+
+    if os.name != "nt":
+        return None
+    psutil = psutil_module()
+    if psutil is None:
+        return None
+    connections = []
+    for kind in ("tcp", "udp"):
+        try:
+            connections.extend(psutil.net_connections(kind=kind))
+        except Exception:  # noqa: BLE001 - the list may be refused
+            continue
+    for connection in connections:
+        address = getattr(connection, "laddr", None)
+        pid = getattr(connection, "pid", None)
+        if address is None or not pid:
+            continue
+        try:
+            if int(address.port) == int(port):
+                return int(pid)
+        except (AttributeError, TypeError, ValueError):
+            continue
+    return None
+
+
+def stop_the_process(pid: int) -> bool:
+    """Stop a process that is in the way, so the tap can take the port."""
+
+    if os.name != "nt" or pid <= 0:
+        return False
+    psutil = psutil_module()
+    if psutil is None:
+        return False
+    try:
+        process = psutil.Process(pid)
+        process.terminate()
+        try:
+            process.wait(timeout=3.0)
+        except psutil.TimeoutExpired:
+            process.kill()
+    except Exception:  # noqa: BLE001 - the process may already be gone
+        return False
+    return True
+
+
 def find_rc003_hidogatt_host_pid() -> int | None:
     """Locate the WUDFHost assigned to the paired RC003 HID service."""
 

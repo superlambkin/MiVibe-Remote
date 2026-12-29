@@ -18,7 +18,7 @@ mod mapping;
 use mapping::{Action, Mapping};
 use std::collections::HashSet;
 use std::net::{TcpListener, TcpStream, UdpSocket};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::io::Read;
@@ -441,13 +441,42 @@ fn main() {
         running: Arc::new(AtomicBool::new(true)),
     });
 
+    serve(
+        listener,
+        shared,
+        &options.control,
+        &options.keys,
+        options.refresh,
+    );
+}
+
+/// Serve the socket of the tap until the program ends.
+///
+/// The client of the Gadget stays connected, so its reading runs in a
+/// thread of its own.  Otherwise the loop below would never come back
+/// and the mapping would never be read again, so a change of the
+/// profile would not reach the keys.
+fn serve(
+    listener: TcpListener,
+    shared: Arc<Shared>,
+    control: &str,
+    keys: &Path,
+    refresh_seconds: u64,
+) {
+    // The socket does not wait, so the loop comes back for the reading
+    // of the mapping even when no client is there.
+    let _ = listener.set_nonblocking(true);
     let mut last_refresh = Instant::now();
     loop {
         match listener.accept() {
             Ok((mut stream, _address)) => {
                 let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
                 let _ = stream.set_nonblocking(false);
-                handle_stream(&mut stream, &shared, &options.control);
+                let shared = Arc::clone(&shared);
+                let control = control.to_string();
+                std::thread::spawn(move || {
+                    handle_stream(&mut stream, &shared, &control);
+                });
             }
             Err(ref exc) if exc.kind() == std::io::ErrorKind::WouldBlock => {
                 // Without a client the loop waits, so it does not use the
@@ -459,10 +488,10 @@ fn main() {
                 std::thread::sleep(Duration::from_millis(200));
             }
         }
-        if last_refresh.elapsed() >= Duration::from_secs(options.refresh) {
+        if last_refresh.elapsed() >= Duration::from_secs(refresh_seconds) {
             last_refresh = Instant::now();
             let mut mapping = shared.mapping.lock().unwrap();
-            if mapping.refresh(&options.keys) {
+            if mapping.refresh(keys) {
                 log("the mapping was read again");
             }
         }
@@ -483,6 +512,71 @@ mod tests {
         let usages = payload_usages(&payload);
         assert!(usages.contains(&0x66));
         assert!(!usages.contains(&0x0000));
+    }
+
+    /// The mapping is read again while the client stays connected.
+    ///
+    /// The client of the Gadget stays connected for hours, so the
+    /// reading of it runs in a thread of its own.  Otherwise the loop
+    /// of the server would never come back and the mapping would never
+    /// be read again, so a change of the profile would not reach the
+    /// keys.
+    #[test]
+    fn the_mapping_is_read_again_while_the_client_stays_connected() {
+        use std::io::Write;
+
+        let folder = std::env::temp_dir().join(format!(
+            "mivibe-tap-test-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&folder).unwrap();
+        let keys = folder.join("xiaomi_keys.json");
+        std::fs::write(
+            &keys,
+            r#"{"button_bindings": {"power": [{"type": "hotkey", "keys": ["a"]}]}}"#,
+        )
+        .unwrap();
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let shared = Arc::new(Shared {
+            mapping: Arc::new(std::sync::Mutex::new(Mapping::load(&keys))),
+            active: Arc::new(std::sync::Mutex::new(HashSet::new())),
+            repeats: Arc::new(Repeats::new()),
+            running: Arc::new(AtomicBool::new(true)),
+        });
+        let server = {
+            let shared = Arc::clone(&shared);
+            let keys = keys.clone();
+            std::thread::spawn(move || {
+                serve(listener, shared, "127.0.0.1:1", &keys, 0);
+            })
+        };
+
+        // The client stays connected, as the Gadget does.
+        let mut client = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let message = "{\"kind\":\"gatt_read\",\"raw\":\"000000660000000000\"}\n";
+        client.write_all(message.as_bytes()).unwrap();
+        client.flush().unwrap();
+
+        // The file changes, as it does when the profile changes.
+        std::fs::write(
+            &keys,
+            r#"{"button_bindings": {"power": [{"type": "hotkey", "keys": ["b"]}]}}"#,
+        )
+        .unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+
+        let mapping = shared.mapping.lock().unwrap();
+        let actions = mapping.actions_of("power");
+        assert_eq!(actions.len(), 1);
+        match &actions[0] {
+            Action::Hotkey(keys) => assert_eq!(keys, &vec!["b".to_string()]),
+            other => panic!("unexpected action: {other:?}"),
+        }
+        drop(mapping);
+        let _ = server;
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

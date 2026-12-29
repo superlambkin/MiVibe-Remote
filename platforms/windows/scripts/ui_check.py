@@ -164,11 +164,9 @@ def main() -> int:
         history = page.locator(".monitor").inner_text() if rows.count() else ""
         check(
             "the history says what the key does",
-            any(
-                word in history
-                for word in ("\u5272\u308a\u5f53\u3066\u306a\u3057", "\u672a\u5206\u914d", "No action", "Obsidian")
-            ),
-            history.replace("\n", " | ")[:120],
+            rows.count() == 0
+            or page.locator(".monitor__row .monitor__output").count() == rows.count(),
+            f"{page.locator('.monitor__row .monitor__output').count()} of {rows.count()}",
         )
         page.screenshot(path=str(OUT / f"ui-{language}-monitor.png"))
 

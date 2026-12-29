@@ -324,6 +324,17 @@ class XiaomiHidReportTap:
                             f"XIAOMI HID TAP rust exited code={process.returncode}",
                             flush=True,
                         )
+                        # A tap of an earlier run of the application can
+                        # hold the port, and then every new tap fails at
+                        # once.  The old one is stopped, so the new one
+                        # can take the port.
+                        holder = hid_tap_runtime.holder_of_the_port()
+                        if holder and holder != os.getpid():
+                            print(
+                                f"XIAOMI HID TAP the old tap {holder} holds the port",
+                                flush=True,
+                            )
+                            hid_tap_runtime.stop_the_process(holder)
                         break
                     self.stop_event.wait(0.5)
             finally:

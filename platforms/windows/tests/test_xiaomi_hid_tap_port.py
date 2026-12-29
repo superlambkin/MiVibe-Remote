@@ -16,6 +16,34 @@ sys.path.insert(0, str(SOURCE))
 from bridges.xiaomi import hid_report_tap, hid_tap_runtime
 
 
+class StaleTapTests(unittest.TestCase):
+    """A tap of an earlier run must not keep the port."""
+
+    def test_the_process_that_holds_the_port_is_found(self) -> None:
+        class FakeAddress:
+            port = 30684
+
+        class FakeConnection:
+            laddr = FakeAddress()
+            pid = 4242
+
+        with mock.patch.object(
+            hid_tap_runtime.psutil_module(),
+            "net_connections",
+            return_value=[FakeConnection()],
+        ) as connections:
+            self.assertEqual(hid_tap_runtime.holder_of_the_port(), 4242)
+        self.assertTrue(connections.called)
+
+    def test_no_process_is_found_when_the_port_is_free(self) -> None:
+        with mock.patch.object(
+            hid_tap_runtime.psutil_module(),
+            "net_connections",
+            return_value=[],
+        ):
+            self.assertIsNone(hid_tap_runtime.holder_of_the_port())
+
+
 class CanonicalHidTapPortTests(unittest.TestCase):
     """The app and the probe tools must agree on the HID tap port.
 
