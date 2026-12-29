@@ -393,6 +393,16 @@
 }
 
 /* the recording device of Windows, under the choice of the channel */
+/* the save button, shown only when something was changed */
+.savebar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-faint);
+}
+
 .settings__device {
   display: flex;
   flex-direction: column;

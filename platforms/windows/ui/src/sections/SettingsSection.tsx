@@ -10,15 +10,24 @@ import { Card, Field, Toggle } from "../components/Primitives";
 
 interface SettingsSectionProps {
   config: AppConfig;
+  /** Something was changed, so the settings have to be written. */
+  dirty: boolean;
   autostart: AutostartState;
   onConfigChange: (config: AppConfig) => void;
+  /** The settings were written, so nothing is changed any more. */
+  onConfigSaved?: () => void;
+  /** The changes were thrown away. */
+  onConfigDiscard?: () => void;
   notify: (message: string, tone: "ok" | "error") => void;
 }
 
 export function SettingsSection({
   config,
+  dirty,
   autostart,
   onConfigChange,
+  onConfigSaved,
+  onConfigDiscard,
   notify,
 }: SettingsSectionProps) {
   const { t } = useI18n();
@@ -45,6 +54,7 @@ export function SettingsSection({
     setBusy(true);
     try {
       await api.saveConfig(config);
+      onConfigSaved?.();
       notify(t("buttons.saved"), "ok");
     } catch (error) {
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
@@ -286,15 +296,26 @@ export function SettingsSection({
             {autostart.command}
           </div>
         ) : null}
-        <div className="actions" style={{ marginTop: 18 }}>
-          <button
-            className="btn btn--primary"
-            onClick={save}
-            disabled={busy}
-          >
-            {t("buttons.save")}
-          </button>
-        </div>
+        {dirty ? (
+          <div className="savebar">
+            <button
+              className="btn btn--primary"
+              onClick={save}
+              disabled={busy}
+            >
+              {t("buttons.save")}
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                onConfigDiscard?.();
+              }}
+              disabled={busy}
+            >
+              {t("common.discard")}
+            </button>
+          </div>
+        ) : null}
       </Card>
     </div>
   );

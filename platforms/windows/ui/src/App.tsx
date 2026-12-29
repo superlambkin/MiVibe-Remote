@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type AppState, type KeyBindings } from "./api/client";
+import { api, type AppConfig, type AppState, type KeyBindings } from "./api/client";
+import { sameConfig } from "./configChanged";
 import { I18nProvider, LANGUAGES, useI18n, type Language } from "./i18n";
 import { Toast } from "./components/Primitives";
 import { ButtonsSection } from "./sections/ButtonsSection";
@@ -87,6 +88,12 @@ function Shell() {
   const [loadError, setLoadError] = useState("");
   // While a mapping is being edited the poll must not overwrite it.
   const bindingsDirty = useRef(false);
+  // The same goes for the settings: the save button only shows up when
+  // something was changed, so the changes must not be overwritten.
+  const configDirty = useRef(false);
+  // The settings as they were written, so the window can tell whether
+  // something was changed.
+  const [savedConfig, setSavedConfig] = useState<AppConfig | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -112,8 +119,19 @@ function Shell() {
   const loadState = useCallback(async () => {
     try {
       const next = await api.state();
-      setState(next);
       setLoadError("");
+      setState((current) => {
+        if (!current) return next;
+        if (configDirty.current) {
+          // The user is changing the settings, so they are not overwritten.
+          return { ...next, config: current.config };
+        }
+        return next;
+      });
+      if (!configDirty.current) {
+        // The settings of the process are the ones that were written.
+        setSavedConfig(next.config ?? {});
+      }
       setBindings((current) =>
         bindingsDirty.current ? current : next.bindings ?? {}
       );
@@ -348,14 +366,31 @@ function Shell() {
             {section === "settings" ? (
               <SettingsSection
                 config={state?.config ?? {}}
+                dirty={
+                  savedConfig !== null &&
+                  !sameConfig(state?.config ?? {}, savedConfig)
+                }
                 autostart={
                   state?.autostart ?? { enabled: false, command: "" }
                 }
-                onConfigChange={(config) =>
+                onConfigChange={(config) => {
+                  configDirty.current = true;
                   setState((current) =>
                     current ? { ...current, config } : current
-                  )
-                }
+                  );
+                }}
+                onConfigSaved={() => {
+                  configDirty.current = false;
+                  setSavedConfig(state?.config ?? {});
+                }}
+                onConfigDiscard={() => {
+                  configDirty.current = false;
+                  if (savedConfig) {
+                    setState((current) =>
+                      current ? { ...current, config: savedConfig } : current
+                    );
+                  }
+                }}
                 notify={notify}
               />
             ) : null}
