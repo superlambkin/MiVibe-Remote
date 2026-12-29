@@ -134,7 +134,7 @@ def main() -> int:
             "the history says what the key does",
             any(
                 word in history
-                for word in ("\u5272\u308a\u5f53\u305f\u306a\u3057", "\u672a\u5206\u914d", "No action", "Obsidian")
+                for word in ("\u5272\u308a\u5f53\u3066\u306a\u3057", "\u672a\u5206\u914d", "No action", "Obsidian")
             ),
             history.replace("\n", " | ")[:120],
         )
