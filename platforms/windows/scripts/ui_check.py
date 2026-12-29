@@ -172,7 +172,9 @@ def main() -> int:
 
         # the doctor shows its rows
         page.goto(f"{BASE}/#doctor")
-        page.wait_for_timeout(2500)
+        # The report asks the glasses, which takes a moment.
+        page.wait_for_selector(".doctor__row", timeout=30000)
+        page.wait_for_timeout(500)
         check("the doctor lists its checks", page.locator(".doctor__row").count() == 8)
         # the glasses are checked as well as the remote
         check(
@@ -324,10 +326,13 @@ def main() -> int:
         )
         # the batteries of the remote and of the glasses are shown
         grid = page.locator(".statgrid").first.inner_text()
+        # The labels are shown in upper case by the style, so the words are
+        # compared without the case.
+        lowered = grid.casefold()
         check(
             "the battery of the remote is shown",
             any(
-                word in grid
+                word.casefold() in lowered
                 for word in ("リモコンの電池", "遥控器的电池", "The battery of the remote")
             ),
             grid.replace("\n", " | ")[:120],
@@ -335,7 +340,7 @@ def main() -> int:
         check(
             "the battery of the glasses is shown",
             any(
-                word in grid
+                word.casefold() in lowered
                 for word in ("AI グラスの電池", "AI 眼镜的电池", "The battery of the AI glasses")
             ),
             grid.replace("\n", " | ")[:120],
