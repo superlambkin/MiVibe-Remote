@@ -92,6 +92,15 @@ def main() -> int:
         page.goto(f"{BASE}/#settings")
         page.wait_for_timeout(1200)
         check("the settings show the switches", page.locator(".toggle").count() >= 3)
+        check(
+            "the save button is hidden while nothing was changed",
+            page.locator(".savebar").count() == 0,
+        )
+        # the voice channel can be picked
+        check(
+            "the voice input channel can be picked",
+            page.locator(".segmented__button").count() >= 2,
+        )
         page.screenshot(path=str(OUT / f"ui-{language}-settings.png"))
 
         # the preset settings have a screen of their own
@@ -127,7 +136,11 @@ def main() -> int:
         page.wait_for_timeout(2500)
         check(
             "the glasses show their settings",
-            page.locator(".glassfield").count() >= 15,
+            page.locator(".glassfield").count() >= 1,
+        )
+        check(
+            "the glasses show the tabs of the settings",
+            page.locator(".glasstab").count() == 6,
         )
         check(
             "the pictures of the glasses can be filtered",
