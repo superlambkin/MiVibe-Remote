@@ -93,6 +93,21 @@ def main() -> int:
             "the saved mappings can be moved by one pixel",
             page.locator(".savedlist__point .stepper").count() >= 4,
         )
+        # a key that sends keys can have a place, so the keys arrive at
+        # the window that is there
+        picks = page.locator(".savedlist__pick")
+        target_fields = 0
+        for index in range(picks.count()):
+            picks.nth(index).click()
+            page.wait_for_timeout(250)
+            if page.locator(".target__input").count() == 2:
+                target_fields = 2
+                break
+        check(
+            "the place a key is sent to can be written",
+            target_fields == 2,
+            f"{target_fields} fields",
+        )
         # A key that switches the profile names the profile it switches to,
         # and the microphone says what it does.
         cycle_label = {
