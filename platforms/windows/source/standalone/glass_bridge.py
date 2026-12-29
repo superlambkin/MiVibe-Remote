@@ -250,6 +250,19 @@ def _with_kind_and_time(entry: dict) -> dict:
     return item
 
 
+def test_agent() -> dict:
+    """Try the program of the LLM of the glasses.
+
+    The answer of the bridge says what happened, so the screen can show
+    it as it is.
+    """
+
+    answer = _ask_json("/agent/test", payload={}, method="POST", timeout=60.0)
+    if isinstance(answer, dict) and answer.get("data") is not None:
+        answer = answer.get("data")
+    return answer if isinstance(answer, dict) else {}
+
+
 def delete_captures(names: list[str]) -> tuple[list[str], list[str]]:
     """Delete many pictures at once.
 

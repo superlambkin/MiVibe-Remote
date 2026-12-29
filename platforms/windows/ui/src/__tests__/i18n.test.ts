@@ -127,4 +127,13 @@ describe("the japanese dictionary", () => {
     expect(ja["glass.savePicture"]).not.toBe(zh["glass.savePicture"]);
     expect(ja["glass.savePicture"]).not.toBe(en["glass.savePicture"]);
   });
+
+  it("has the words of testing the agent", () => {
+    expect(ja["glass.agentTest"]).toBeTruthy();
+    expect(ja["glass.agentTesting"]).toBeTruthy();
+    expect(ja["glass.agentTestOk"]).toBeTruthy();
+    expect(ja["glass.agentTestFailed"]).toBeTruthy();
+    expect(ja["glass.agentTest"]).not.toBe(zh["glass.agentTest"]);
+    expect(ja["glass.agentTest"]).not.toBe(en["glass.agentTest"]);
+  });
 });

@@ -900,6 +900,14 @@ def _glass_capture_save(context: ApiContext, payload: dict) -> dict:
     return {"path": path}
 
 
+def _glass_agent_test() -> dict:
+    """Try the program of the LLM of the glasses once."""
+
+    from standalone import glass_bridge
+
+    return glass_bridge.test_agent()
+
+
 def _glass_capture_bytes(name: str) -> bytes | None:
     """A small picture of the AI glasses."""
 
@@ -963,6 +971,11 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {
                 "ok": True,
                 "data": _glass_captures_delete(_read_body(request)),
+            }
+        elif path == "/api/glass/agent/test" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _glass_agent_test(),
             }
         elif path == "/api/glass/captures/save" and method == "POST":
             payload = {

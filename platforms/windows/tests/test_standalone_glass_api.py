@@ -195,6 +195,24 @@ class GlassRouteTests(unittest.TestCase):
         self.assertTrue(self.glass_config.exists())
 
 
+    def test_the_agent_of_the_glasses_is_tested(self) -> None:
+        from standalone import glass_bridge
+
+        answer = {
+            "cli": "C:/fake/claude.cmd",
+            "found": True,
+            "answer": "pong",
+            "seconds": 1.5,
+            "model": "sonnet",
+            "error": "",
+        }
+        with mock.patch.object(glass_bridge, "test_agent", return_value=answer):
+            status, payload = self._call("POST", "/api/glass/agent/test", b"{}")
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["data"]["answer"], "pong")
+        self.assertTrue(payload["data"]["found"])
+
     def test_a_picture_is_saved_where_the_user_wants(self) -> None:
         with mock.patch.object(
             self.context, "save_picture", return_value="D:\\pictures\\photo.jpg"

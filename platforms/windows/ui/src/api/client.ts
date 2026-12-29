@@ -190,6 +190,16 @@ export interface GlassPictureSaved {
   path: string;
 }
 
+/** What came of trying the program of the LLM of the glasses. */
+export interface GlassAgentTest {
+  cli: string;
+  found: boolean;
+  answer: string;
+  seconds: number;
+  model: string;
+  error: string;
+}
+
 /** A recording device of Windows. */
 export interface VoiceDevice {
   index: number;
@@ -487,6 +497,22 @@ export const api = {
     return request<GlassPictureSaved>("/api/glass/captures/save", {
       method: "POST",
       body: JSON.stringify({ name }),
+    });
+  },
+  testGlassAgent: async (): Promise<GlassAgentTest> => {
+    if (MOCK_MODE) {
+      return {
+        cli: "",
+        found: false,
+        answer: "",
+        seconds: 0,
+        model: "",
+        error: "",
+      };
+    }
+    return request<GlassAgentTest>("/api/glass/agent/test", {
+      method: "POST",
+      body: "{}",
     });
   },
   clearLog: async (name: string) => {

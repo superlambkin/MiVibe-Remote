@@ -278,6 +278,23 @@ export function GlassSection({
     }
   };
 
+  const testAgent = async () => {
+    setBusy(true);
+    notify(t("glass.agentTesting"), "ok");
+    try {
+      const answer = await api.testGlassAgent();
+      if (answer.error) {
+        notify(`${t("glass.agentTestFailed")}: ${answer.error}`, "error");
+        return;
+      }
+      notify(`${t("glass.agentTestOk")}: ${answer.answer}`, "ok");
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <Card
@@ -491,6 +508,18 @@ export function GlassSection({
             );
           })}
         </div>
+        {tab === "agent" ? (
+          <div className="glasstabs">
+            <button
+              type="button"
+              className="btn btn--small"
+              onClick={() => void testAgent()}
+              disabled={busy}
+            >
+              {t("glass.agentTest")}
+            </button>
+          </div>
+        ) : null}
       </Card>
 
       <Card title={t("glass.capturesTitle")} hint={capturesDir}>

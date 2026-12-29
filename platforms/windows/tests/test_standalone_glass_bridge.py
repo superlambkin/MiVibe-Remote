@@ -116,6 +116,30 @@ class _GlassBridgeTest(unittest.TestCase):
         self.assertIn("/config", asked)
 
 
+    def test_the_agent_of_the_glasses_is_tested(self) -> None:
+        asked: list[tuple] = []
+
+        def fake(path: str, payload=None, method: str = "GET", timeout: float = 2.0):
+            asked.append((path, payload, method))
+            return {
+                "cli": "C:/fake/claude.cmd",
+                "found": True,
+                "answer": "pong",
+                "seconds": 1.5,
+                "model": "sonnet",
+                "error": "",
+            }
+
+        glass_bridge._ask_json = fake
+        answer = glass_bridge.test_agent()
+        self.assertTrue(answer["found"])
+        self.assertEqual(answer["answer"], "pong")
+        self.assertIn(("/agent/test", {}, "POST"), asked)
+
+    def test_a_test_that_cannot_run_gives_nothing(self) -> None:
+        glass_bridge._ask_json = lambda *a, **k: None
+        self.assertEqual(glass_bridge.test_agent(), {})
+
     def test_the_kind_of_a_picture_is_told_from_its_name(self) -> None:
         from standalone.glass_bridge import capture_kind
 
