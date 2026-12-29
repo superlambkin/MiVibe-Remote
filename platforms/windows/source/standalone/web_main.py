@@ -567,9 +567,23 @@ class WebApp:
             os._exit(0)
 
     def _startup_profile(self) -> str:
-        """Return the profile that the start script asked for."""
+        """Return the profile that the application loads at the start.
 
-        return str(os.environ.get("MIVIBE_STARTUP_PROFILE", "") or "").strip()
+        The start script may name one, the settings keep one, and the
+        profile in use is the last one.
+        """
+
+        wanted = str(os.environ.get("MIVIBE_STARTUP_PROFILE", "") or "").strip()
+        if wanted:
+            return wanted
+        try:
+            config = load_config(CONFIG_PATH)
+        except Exception:  # noqa: BLE001 - the app starts anyway
+            config = {}
+        stored = str(config.get("startup_profile") or "").strip()
+        if stored:
+            return stored
+        return str(config.get("active_preset") or "").strip()
 
     def _apply_startup_profile(self) -> str:
         """Activate the profile that was selected at the start."""

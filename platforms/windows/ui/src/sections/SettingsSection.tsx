@@ -35,6 +35,8 @@ export function SettingsSection({
   const voice = config.voice ?? {};
   // The recording devices of Windows, so the user can pick one.
   const [voiceDevices, setVoiceDevices] = useState<VoiceDevice[]>([]);
+  // The profiles of the factory, so the profile is picked and not typed.
+  const presets = ["codex", "workbuddy", "wechat", "qianwen", "obsidian"];
 
   useEffect(() => {
     void api
@@ -107,13 +109,37 @@ export function SettingsSection({
             />
           </Field>
           <Field label={t("settings.preset")}>
-            <input
+            <select
               className="input"
               value={config.active_preset ?? "codex"}
               onChange={(event) =>
                 onConfigChange({ ...config, active_preset: event.target.value })
               }
-            />
+            >
+              {presets.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={t("settings.startupProfile")}>
+            <select
+              className="input"
+              value={config.startup_profile ?? config.active_preset ?? "codex"}
+              onChange={(event) =>
+                onConfigChange({
+                  ...config,
+                  startup_profile: event.target.value,
+                })
+              }
+            >
+              {presets.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
         <div style={{ marginTop: 16 }}>

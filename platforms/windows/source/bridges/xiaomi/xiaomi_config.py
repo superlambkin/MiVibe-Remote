@@ -800,6 +800,9 @@ def default_config() -> dict:
         "voice_trigger_mode": CODEX_VOICE_TRIGGER_MODE,
         "voice": default_voice_config(),
         "active_preset": "codex",
+        # The profile the application loads at the start.  It is a setting
+        # of its own, so it stays the same when the profile in use changes.
+        "startup_profile": "codex",
         "switch_targets": {},
         # The profile of the application in front, without asking.
         "preset_follow_foreground": False,

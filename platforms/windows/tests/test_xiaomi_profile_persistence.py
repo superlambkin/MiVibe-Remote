@@ -12,6 +12,8 @@ sys.path.insert(0, str(SOURCE))
 
 from bridges.xiaomi.xiaomi_config import (
     MAPPING_SCHEMA_VERSION,
+    apply_preset_configuration,
+    default_config,
     load_keys_config,
     save_keys_config,
 )
@@ -70,6 +72,27 @@ class CustomProfilePersistenceTests(unittest.TestCase):
 
         self.assertIn("obsidian", saved["custom_presets"])
         self.assertEqual(saved["mapping_schema_version"], MAPPING_SCHEMA_VERSION)
+
+
+class StartupProfileTests(unittest.TestCase):
+    """The profile of the start is a setting of its own."""
+
+    def test_the_startup_profile_is_a_setting_of_its_own(self) -> None:
+        config = default_config()
+        self.assertEqual(config.get("startup_profile"), config.get("active_preset"))
+
+    def test_the_startup_profile_is_kept_when_the_profile_changes(self) -> None:
+        config = default_config()
+        config["startup_profile"] = "codex"
+        keys = {}
+        apply_preset_configuration(config, keys, "wechat")
+        self.assertEqual(config.get("startup_profile"), "codex")
+        self.assertEqual(config.get("active_preset"), "wechat")
+
+    def test_the_start_does_not_ask_for_a_profile(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        text = (root / "start.bat").read_text(encoding="utf-8", errors="replace")
+        self.assertNotIn("choose_profile", text)
 
 
 if __name__ == "__main__":

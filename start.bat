@@ -3,9 +3,12 @@ rem ============================================================
 rem  MyMiVibeRemote - start (or restart) the application
 rem
 rem  Usage:
-rem    start.bat            choose a profile, stop the running instances, start
+rem    start.bat            stop the running instances and start
 rem    start.bat --no-stop  start without stopping what is running
 rem    start.bat --profile <id>  start with that profile
+rem
+rem  The profile of the start is kept in the settings of the
+rem  application, so this script does not ask any more.
 rem
 rem  NOTE: this file is intentionally ASCII-only. The console code
 rem  page on this machine is CP936, and non-ASCII text breaks
@@ -36,7 +39,8 @@ if /i "%~1"=="--profile" (
 goto parsed
 
 :parsed
-if "%PROFILE%"=="" call :choose_profile
+rem The profile of the start is a setting of the application, so the
+rem script does not ask.  A profile can still be named for one start.
 if not "%PROFILE%"=="" echo [MyMiVibeRemote] profile: %PROFILE%
 
 if "%SKIP_STOP%"=="0" (
@@ -62,16 +66,6 @@ echo [MyMiVibeRemote] started. open %UI_URL%
 exit /b 0
 
 rem ------------------------------------------------------------------
-rem  List the profiles and let the user pick one.
+rem  The profile of the start is chosen in the settings of the
+rem  application, so there is nothing to ask here any more.
 rem ------------------------------------------------------------------
-:choose_profile
-set "CHOICE_FILE=%TEMP%\mivibe_profile.txt"
-if exist "%CHOICE_FILE%" del /q "%CHOICE_FILE%"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%APP_DIR%\scripts\choose_profile.ps1" -OutFile "%CHOICE_FILE%"
-set "PROFILE="
-if exist "%CHOICE_FILE%" set /p "PROFILE=" < "%CHOICE_FILE%"
-exit /b 0
-
-:no_profiles
-echo [MyMiVibeRemote] no profiles found, starting with the default.
-exit /b 0

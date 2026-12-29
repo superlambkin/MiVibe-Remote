@@ -3,6 +3,8 @@ export interface AppConfig {
   address?: string;
   gain_db?: number;
   active_preset?: string;
+  /** The profile the application loads at the start. */
+  startup_profile?: string;
   raw_mapping_enabled?: boolean;
   voice_shortcut_enabled?: boolean;
   voice_trigger_mode?: string;
