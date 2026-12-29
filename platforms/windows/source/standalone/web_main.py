@@ -518,6 +518,24 @@ class WebApp:
 
         return Events(self)
 
+    def _watch_the_closing(self) -> None:
+        """Ask what the X button means, before the window goes away.
+
+        The event of the window can stop the closing, so the window can
+        go to the tray instead.
+        """
+
+        if self.window is None:
+            return
+        try:
+            self.window.events.closing += self._on_closing
+        except Exception as exc:  # noqa: BLE001 - the X button must not fail
+            _log(f"the closing event could not be watched: {exc}")
+
+    def _on_closing(self) -> bool:
+        # True lets the window close.
+        return self.on_closing()
+
     def apply_switch_target(self) -> str:
         """Activate the profile that the screen selected for the switch key.
 
@@ -626,8 +644,8 @@ class WebApp:
                 height=860,
                 min_size=(940, 620),
                 background_color="#070910",
-                events=self._window_events(),
             )
+            self._watch_the_closing()
             self._run_tray()
             self._set_window_icon()
             webview.start(debug=False)

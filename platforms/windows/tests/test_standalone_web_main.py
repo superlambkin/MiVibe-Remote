@@ -17,7 +17,7 @@ class ClosingTests(unittest.TestCase):
 
     def test_the_close_asks_whether_to_minimize_or_to_quit(self) -> None:
         source = Path(web_main.__file__).read_text(encoding="utf-8")
-        self.assertIn("events=self._window_events()", source)
+        self.assertIn("events.closing", source)
         self.assertIn("_ask_minimize_or_quit", source)
         self.assertIn("minimize_to_tray", source)
 

@@ -53,6 +53,15 @@ def main() -> int:
         check("the rail lists eight sections", page.locator(".rail__item").count() == 8)
         check("the status strip shows four values", page.locator(".strip__item").count() == 4)
         check("the saved mappings are listed", page.locator(".savedlist__row").count() >= 1)
+        # the saved mappings can be moved by hand
+        check(
+            "the saved mappings have a number for the place",
+            page.locator(".savedlist__point input[type='number']").count() >= 2,
+        )
+        check(
+            "the saved mappings can be moved by one pixel",
+            page.locator(".savedlist__point .stepper").count() >= 4,
+        )
         # A key that switches the profile names the profile it switches to,
         # and the microphone says what it does.
         cycle_label = {

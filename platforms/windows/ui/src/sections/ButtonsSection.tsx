@@ -126,6 +126,38 @@ export function ButtonsSection({
     }
   };
 
+  /**
+   * Move the place of a saved click by hand.
+   *
+   * The record of the screen is coarse, so the place is written with a
+   * number and moved with the small buttons.
+   */
+  const movePoint = async (
+    row: { id: string },
+    x: number,
+    y: number
+  ) => {
+    const actions = assignments[row.id] ?? [];
+    const action = actions[0];
+    if (!action || action.type !== "click") return;
+    const next = {
+      ...action,
+      x: Math.round(x),
+      y: Math.round(y),
+      label: `(${Math.round(x)}, ${Math.round(y)})`,
+    };
+    update([next]);
+    try {
+      await api.saveBindings({
+        ...bindings,
+        button_bindings: { ...assignments, [row.id]: [next] },
+      });
+      setDirty(false);
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    }
+  };
+
   const update = useCallback(
     (actions: MappingAction[]) => {
       onBindingsChange({
@@ -457,16 +489,100 @@ export function ButtonsSection({
           {savedRows.length > 0 ? (
             <div className="savedlist__rows">
               {savedRows.map((row) => (
-                <button
-                  type="button"
+                <div
                   className="savedlist__row"
                   key={row.id}
-                  onClick={() => void chooseSaved(row)}
-                  title={t("buttons.savedListHint")}
                 >
-                  <span className="savedlist__button">{row.label}</span>
-                  <span className="savedlist__action mono">{row.action}</span>
-                </button>
+                  <button
+                    type="button"
+                    className="savedlist__pick"
+                    onClick={() => void chooseSaved(row)}
+                    title={t("buttons.savedListHint")}
+                  >
+                    <span className="savedlist__button">{row.label}</span>
+                    <span className="savedlist__action mono">{row.action}</span>
+                  </button>
+                  {row.point ? (
+                    <span className="savedlist__point">
+                      <input
+                        type="number"
+                        aria-label={`${row.label} x`}
+                        value={Number(row.point?.x ?? 0)}
+                        onChange={(event) =>
+                          void movePoint(
+                            row,
+                            Number(event.target.value),
+                            row.point?.y ?? 0
+                          )
+                        }
+                      />
+                      <input
+                        type="number"
+                        aria-label={`${row.label} y`}
+                        value={Number(row.point?.y ?? 0)}
+                        onChange={(event) =>
+                          void movePoint(
+                            row,
+                            row.point?.x ?? 0,
+                            Number(event.target.value)
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="stepper"
+                        onClick={() =>
+                          void movePoint(
+                            row,
+                            (row.point?.x ?? 0) - 1,
+                            row.point?.y ?? 0
+                          )
+                        }
+                      >
+                        −1
+                      </button>
+                      <button
+                        type="button"
+                        className="stepper"
+                        onClick={() =>
+                          void movePoint(
+                            row,
+                            (row.point?.x ?? 0) + 1,
+                            row.point?.y ?? 0
+                          )
+                        }
+                      >
+                        +1
+                      </button>
+                      <button
+                        type="button"
+                        className="stepper"
+                        onClick={() =>
+                          void movePoint(
+                            row,
+                            row.point?.x ?? 0,
+                            (row.point?.y ?? 0) - 1
+                          )
+                        }
+                      >
+                        −1
+                      </button>
+                      <button
+                        type="button"
+                        className="stepper"
+                        onClick={() =>
+                          void movePoint(
+                            row,
+                            row.point?.x ?? 0,
+                            (row.point?.y ?? 0) + 1
+                          )
+                        }
+                      >
+                        +1
+                      </button>
+                    </span>
+                  ) : null}
+                </div>
               ))}
             </div>
           ) : (
