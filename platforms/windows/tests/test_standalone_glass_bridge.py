@@ -332,7 +332,9 @@ class _GlassBridgeTest(unittest.TestCase):
     def test_the_shape_of_the_settings_is_carried(self) -> None:
         schema = glass_bridge.read_schema()
         total = sum(len(items) for items in schema["fields"].values())
-        self.assertEqual(total, 53)
+        # The address of the API of the provider was added, so the shape
+        # has one setting more.
+        self.assertEqual(total, 54)
         self.assertEqual(
             schema["groups"],
             ["glasses", "wifi", "hotkeys", "audio", "agent", "image"],
