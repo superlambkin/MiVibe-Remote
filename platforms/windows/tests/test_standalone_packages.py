@@ -15,6 +15,33 @@ SETUP = ROOT / "delivery" / "standalone" / "setup"
 
 
 class StandalonePackageTests(unittest.TestCase):
+    def test_the_rust_tap_has_no_console_window(self) -> None:
+        # The tap is started by the bridge, which has no console.  Without
+        # the subsystem the tap opens a window of its own every time.
+        source = (
+            ROOT / "rust" / "hid_tap" / "src" / "main.rs"
+        ).read_text(encoding="utf-8")
+        self.assertIn('#![windows_subsystem = "windows"]', source)
+
+    def test_the_tap_is_started_without_a_window(self) -> None:
+        source = (
+            SOURCE / "bridges" / "xiaomi" / "hid_report_tap.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("CREATE_NO_WINDOW", source)
+
+    def test_the_netsh_of_the_interfaces_has_no_window(self) -> None:
+        source = (
+            SOURCE / "standalone" / "network_interfaces.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("CREATE_NO_WINDOW", source)
+
+    def test_the_run_script_keeps_no_console_open(self) -> None:
+        # The application is a tray app, so the script closes right away
+        # and the tray icon is the way to stop it.
+        text = (ROOT / "run.bat").read_text(encoding="utf-8", errors="replace")
+        self.assertNotIn("pause", text)
+        self.assertIn("pythonw", text)
+
     def test_three_independent_entries_exist(self) -> None:
         for name in ("xiaomi_main.py", "t1_main.py", "v60_main.py"):
             self.assertTrue((SOURCE / "standalone" / name).is_file(), name)

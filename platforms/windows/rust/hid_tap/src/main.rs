@@ -1,3 +1,7 @@
+// The tap is started by the bridge, which has no console.  Without this
+// the tap opens a window of its own every time it starts.
+#![windows_subsystem = "windows"]
+
 //! The HID tap of MiVibeRemote.
 //!
 //! The Gadget that sits in the remote sends the reports of the buttons

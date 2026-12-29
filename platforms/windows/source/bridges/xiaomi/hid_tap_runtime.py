@@ -298,6 +298,7 @@ def _lock_runtime_acl(path: Path) -> None:
             encoding="utf-8",
             errors="replace",
             check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if completed.returncode != 0:
             raise OSError(

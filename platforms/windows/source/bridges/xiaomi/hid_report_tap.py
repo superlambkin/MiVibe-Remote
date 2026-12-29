@@ -275,7 +275,10 @@ class XiaomiHidReportTap:
             stream = self._log_stream()
             try:
                 process = subprocess.Popen(
-                    full, stdout=stream, stderr=subprocess.STDOUT
+                    full,
+                    stdout=stream,
+                    stderr=subprocess.STDOUT,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
             finally:
                 # The handle of the bridge belongs to the bridge.

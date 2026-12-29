@@ -37,6 +37,7 @@ def _cards() -> dict[str, tuple[int, bool]]:
             encoding="utf-8",
             errors="replace",
             timeout=8,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, subprocess.SubprocessError):
         return found
