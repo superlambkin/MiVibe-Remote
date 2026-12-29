@@ -444,6 +444,18 @@ export function GlassSection({
                     >
                       {t("buttons.record")}
                     </button>
+                    {/* The hotkey can be cleared, so the glasses do not
+                        use it any more.  An empty hotkey is not read by
+                        the glasses, so they leave it alone. */}
+                    <button
+                      type="button"
+                      className="btn btn--small"
+                      onClick={() => void save(tab, field, "")}
+                      disabled={field.readonly}
+                      title={t("glass.hotkey.clearHint")}
+                    >
+                      {t("glass.hotkey.clear")}
+                    </button>
                   </span>
                 );
               }
