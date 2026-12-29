@@ -147,11 +147,16 @@ class _Hook:
         self._thread_id = 0
 
     def _procedure(self, code: int, wparam: int, lparam: int) -> int:
-        # The hook is called by the system, so it must never raise.
+        # The hook is called by the system, so it must never raise and it
+        # must not do anything that could fail.  Only the numbers of the
+        # click are taken here; everything else waits for the wait.
         try:
             if code == HC_ACTION and wparam == WM_RBUTTONDOWN:
                 data = ctypes.cast(lparam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
                 self.point = (int(data.pt.x), int(data.pt.y))
+        except Exception:  # noqa: BLE001 - the hook must never raise
+            pass
+        try:
             return int(call_next_hook(code, wparam, lparam))
         except Exception:  # noqa: BLE001 - the hook must never raise
             return 0
@@ -197,13 +202,16 @@ class _Hook:
             message = wintypes.MSG()
             try:
                 # The hook only works while the thread has a message loop.
+                # The loop waits in the system, so the thread holds the
+                # lock of Python as little as possible.
                 while not self._done.is_set():
                     if user32.PeekMessageW(
                         ctypes.byref(message), None, 0, 0, PM_REMOVE
                     ):
                         user32.TranslateMessage(ctypes.byref(message))
                         user32.DispatchMessageW(ctypes.byref(message))
-                    time.sleep(0.005)
+                    else:
+                        time.sleep(0.005)
             finally:
                 # The hook is taken away by the thread that installed it,
                 # so the system cannot call the callback after this.

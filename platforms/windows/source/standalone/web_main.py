@@ -656,6 +656,7 @@ def _attach_console_log() -> None:
 
     under_pythonw = str(sys.executable).lower().endswith("pythonw.exe")
     if not under_pythonw and sys.stdout is not None and sys.stderr is not None:
+        _enable_fault_handler()
         return
     try:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -664,6 +665,23 @@ def _attach_console_log() -> None:
         return
     sys.stdout = stream
     sys.stderr = stream
+    _enable_fault_handler()
+
+
+def _enable_fault_handler() -> None:
+    """Write the Python trace of a crash into the log.
+
+    A crash of a native part leaves nothing behind, so the place of the
+    crash is only known when Python writes it down itself.
+    """
+
+    try:
+        import faulthandler
+
+        if not faulthandler.is_enabled():
+            faulthandler.enable(file=sys.stderr, all_threads=True)
+    except Exception:  # noqa: BLE001 - the handler is a help, not a must
+        pass
 
 
 def main(argv: list[str] | None = None) -> int:
