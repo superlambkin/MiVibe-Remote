@@ -1,62 +1,57 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type GlassCapture, type GlassConfig } from "../api/client";
+import {
+  api,
+  type GlassCapture,
+  type GlassConfig,
+  type GlassFieldSpec,
+  type GlassSchema,
+} from "../api/client";
 import { useI18n } from "../i18n";
-import { Card, Pill } from "../components/Primitives";
+import { Card, Pill, Toggle } from "../components/Primitives";
 
 type GlassValue = string | number | boolean | string[] | undefined;
-
-interface GlassField {
-  group: string;
-  key: string;
-  type: "text" | "number" | "toggle" | "list";
-}
-
-/** The settings that are shown, in the order they are shown. */
-const FIELDS: GlassField[] = [
-  { group: "glasses", key: "name", type: "text" },
-  { group: "glasses", key: "address", type: "text" },
-  { group: "wifi", key: "home_ssid", type: "text" },
-  { group: "wifi", key: "ap_host", type: "text" },
-  { group: "wifi", key: "ap_password", type: "text" },
-  { group: "wifi", key: "keep_connected", type: "toggle" },
-  { group: "hotkeys", key: "capture_ble_photo", type: "text" },
-  { group: "hotkeys", key: "capture_wifi_fullres", type: "text" },
-  { group: "hotkeys", key: "toggle_voice_agent", type: "text" },
-  { group: "audio", key: "asr_url", type: "text" },
-  { group: "audio", key: "language", type: "text" },
-  { group: "audio", key: "tts_engine", type: "text" },
-  { group: "audio", key: "tts_voice", type: "text" },
-  { group: "audio", key: "voice_trigger_enabled", type: "toggle" },
-  { group: "agent", key: "provider", type: "text" },
-  { group: "agent", key: "save_captures_dir", type: "text" },
-  { group: "image", key: "ble_preset", type: "text" },
-  { group: "image", key: "wifi_preset", type: "text" },
-  { group: "image", key: "rotate_deg", type: "number" },
-];
-
-const GROUPS = ["glasses", "wifi", "hotkeys", "audio", "agent", "image"];
 
 /**
  * The AI glasses of POC_028.
  *
  * The glasses keep their own settings, so this screen reads them and
- * writes them back.  The pictures they took are shown here as well.
+ * writes them back.  The shape of the settings comes from the glasses,
+ * so every setting is drawn the way the glasses describe it.  The
+ * pictures they took are shown here as well.
  */
 export function GlassSection({
   notify,
 }: {
   notify: (message: string, tone: "ok" | "error") => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [config, setConfig] = useState<GlassConfig>({});
   const [captures, setCaptures] = useState<GlassCapture[]>([]);
   const [capturesDir, setCapturesDir] = useState("");
   const [available, setAvailable] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The shape of the settings, as the glasses tell it.
+  const [schema, setSchema] = useState<GlassSchema>({
+    groups: [],
+    fields: {},
+    source: "local",
+  });
+  const [tab, setTab] = useState("");
+  // The network cards of this machine, so one of them can be picked.
+  const [interfaces, setInterfaces] = useState<string[]>([]);
+  // The state of every setting while it is being saved.
+  const [pending, setPending] = useState<Record<string, "saving" | "error">>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  // The settings that are hidden are shown by the button.
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     try {
-      const settings = await api.glassConfig();
+      const [shape, settings] = await Promise.all([
+        api.glassSchema(),
+        api.glassConfig(),
+      ]);
+      setSchema(shape ?? { groups: [], fields: {}, source: "local" });
       setConfig(settings.config ?? {});
       setAvailable(Boolean(settings.available));
       setCapturesDir(settings.captures_dir ?? "");
@@ -65,8 +60,20 @@ export function GlassSection({
     }
   }, [notify, t]);
 
+  // The first tab of the glasses is shown when the shape is known.
+  useEffect(() => {
+    const groups = schema.groups;
+    if (groups.length > 0 && !tab) {
+      setTab(groups[0]);
+    }
+  }, [schema.groups, tab]);
+
   useEffect(() => {
     void load();
+    void api
+      .glassInterfaces()
+      .then((answer) => setInterfaces(answer.interfaces ?? []))
+      .catch(() => setInterfaces([]));
   }, [load]);
 
   const valueOf = (group: string, key: string): GlassValue => {
@@ -80,18 +87,41 @@ export function GlassSection({
     return undefined;
   };
 
-  const save = async (group: string, key: string, value: GlassValue) => {
-    setBusy(true);
+  /** The choices of a setting: the ones of the glasses or the cards. */
+  const choicesOf = (field: GlassFieldSpec): string[] => {
+    if (field.choices_from === "interfaces") {
+      return interfaces;
+    }
+    return field.choices ?? [];
+  };
+
+  /**
+   * Write one setting.  It is called when the field is left, so a word
+   * is not sent with every letter.
+   */
+  const save = async (group: string, field: GlassFieldSpec, value: GlassValue) => {
+    const name = `${group}.${field.key}`;
+    setPending((current) => ({ ...current, [name]: "saving" }));
     try {
       const section = { ...((config as Record<string, unknown>)[group] as object) };
-      (section as Record<string, unknown>)[key] = value;
+      (section as Record<string, unknown>)[field.key] = value;
       const result = await api.saveGlassConfig({ [group]: section });
       setConfig(result.config ?? {});
-      notify(`${t("glass.saved")}: ${group}.${key}`, "ok");
+      setErrors((current) => {
+        const next = { ...current };
+        delete next[name];
+        return next;
+      });
+      setPending((current) => {
+        const next = { ...current };
+        delete next[name];
+        return next;
+      });
+      notify(`${t("glass.saved")}: ${name}`, "ok");
     } catch (error) {
+      setPending((current) => ({ ...current, [name]: "error" }));
+      setErrors((current) => ({ ...current, [name]: (error as Error).message }));
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -187,77 +217,181 @@ export function GlassSection({
         }
       >
         {!available ? <p className="muted">{t("glass.missingHint")}</p> : null}
-        {GROUPS.map((group) => {
-          const fields = FIELDS.filter((field) => field.group === group);
-          if (fields.length === 0) return null;
-          return (
-            <div className="glassgroup" key={group}>
-              <p className="field__label">{t(`glass.group.${group}` as never)}</p>
-              <div className="glassgroup__fields">
-                {fields.map((field) => {
-                  const value = valueOf(field.group, field.key);
-                  if (field.type === "toggle") {
-                    return (
-                      <label className="glassfield" key={field.key}>
-                        <span className="glassfield__name">{field.key}</span>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(value)}
-                          onChange={(event) =>
-                            void save(field.group, field.key, event.target.checked)
-                          }
-                          disabled={busy}
-                        />
-                      </label>
-                    );
+        <div className="glasstabs">
+          {schema.groups.map((group) => (
+            <button
+              type="button"
+              key={group}
+              className={`glasstab${tab === group ? " glasstab--on" : ""}`}
+              onClick={() => setTab(group)}
+            >
+              {t(`glass.tab${group[0].toUpperCase()}${group.slice(1)}` as never)}
+            </button>
+          ))}
+        </div>
+        <div className="glassgroup__fields">
+          {(schema.fields[tab] ?? []).map((field) => {
+            const name = `${tab}.${field.key}`;
+            const value = valueOf(tab, field.key);
+            const choices = choicesOf(field);
+            const label =
+              language === "ja"
+                ? field.label_ja
+                : language === "zh"
+                  ? field.label_zh
+                  : field.label_en;
+            const help =
+              language === "ja"
+                ? field.help_ja
+                : language === "zh"
+                  ? field.help_zh
+                  : field.help_en;
+            const state = pending[name];
+            const error = errors[name];
+            // The settings that the code does not read, and the ones that
+            // the quality check holds, are shown with the reason.
+            const note = field.readonly
+              ? field.key === "voice_mic_device" ||
+                field.key === "tts_engine" ||
+                field.key === "tts_lock_voice" ||
+                field.key === "tts_normalize_loudness" ||
+                field.key === "keep_media_on_glasses"
+                ? t("glass.readonlyQa")
+                : t("glass.readonlyUnused")
+              : "";
+            const common = {
+              className: "glassfield",
+              key: field.key,
+            };
+            const body = () => {
+              if (field.kind === "bool") {
+                return (
+                  <Toggle
+                    checked={Boolean(value)}
+                    title={label}
+                    onChange={(next) => void save(tab, field, next)}
+                  />
+                );
+              }
+              if (field.kind === "enum" || choices.length > 0) {
+                return (
+                  <select
+                    className="input"
+                    value={String(value ?? "")}
+                    disabled={field.readonly}
+                    onChange={(event) =>
+                      void save(tab, field, event.target.value)
+                    }
+                  >
+                    {choices.length === 0 ? (
+                      <option value="">{String(value ?? "")}</option>
+                    ) : null}
+                    {choices.map((choice) => (
+                      <option key={choice} value={choice}>
+                        {choice}
+                      </option>
+                    ))}
+                  </select>
+                );
+              }
+              if (field.kind === "number") {
+                return (
+                  <input
+                    className="input input--mono"
+                    type="number"
+                    value={value === undefined ? "" : String(value)}
+                    disabled={field.readonly}
+                    min={field.minimum ?? undefined}
+                    max={field.maximum ?? undefined}
+                    step={field.step ?? undefined}
+                    onBlur={(event) => {
+                      const text = event.target.value;
+                      if (text === "") return;
+                      void save(tab, field, Number(text));
+                    }}
+                  />
+                );
+              }
+              if (field.kind === "list") {
+                return (
+                  <input
+                    className="input input--mono"
+                    value={Array.isArray(value) ? value.join(", ") : ""}
+                    disabled={field.readonly}
+                    onBlur={(event) =>
+                      void save(
+                        tab,
+                        field,
+                        event.target.value
+                          .split(",")
+                          .map((item) => item.trim())
+                          .filter(Boolean)
+                      )
+                    }
+                  />
+                );
+              }
+              return (
+                <input
+                  className="input input--mono"
+                  type={
+                    field.kind === "password" && !revealed.has(name)
+                      ? "password"
+                      : "text"
                   }
-                  if (field.type === "list") {
-                    return (
-                      <label className="glassfield" key={field.key}>
-                        <span className="glassfield__name">{field.key}</span>
-                        <input
-                          className="input input--mono"
-                          value={Array.isArray(value) ? value.join(", ") : ""}
-                          onChange={(event) =>
-                            void save(
-                              field.group,
-                              field.key,
-                              event.target.value
-                                .split(",")
-                                .map((item) => item.trim())
-                                .filter(Boolean)
-                            )
-                          }
-                          disabled={busy}
-                        />
-                      </label>
-                    );
-                  }
-                  return (
-                    <label className="glassfield" key={field.key}>
-                      <span className="glassfield__name">{field.key}</span>
-                      <input
-                        className="input input--mono"
-                        type={field.type === "number" ? "number" : "text"}
-                        value={value === undefined ? "" : String(value)}
-                        onChange={(event) =>
-                          void save(
-                            field.group,
-                            field.key,
-                            field.type === "number"
-                              ? Number(event.target.value)
-                              : event.target.value
-                          )
+                  value={value === undefined || value === null ? "" : String(value)}
+                  disabled={field.readonly}
+                  onBlur={(event) => void save(tab, field, event.target.value)}
+                />
+              );
+            };
+            return (
+              <div {...common}>
+                <span className="glassfield__name">{label}</span>
+                {body()}
+                {field.kind === "password" ? (
+                  <button
+                    type="button"
+                    className="glassfield__reveal"
+                    onClick={() =>
+                      setRevealed((current) => {
+                        const next = new Set(current);
+                        if (next.has(name)) {
+                          next.delete(name);
+                        } else {
+                          next.add(name);
                         }
-                        disabled={busy}
-                      />
-                    </label>
-                  );
-                })}
+                        return next;
+                      })
+                    }
+                  >
+                    {revealed.has(name) ? t("glass.hide") : t("glass.show")}
+                  </button>
+                ) : null}
+                {help ? <span className="glassfield__help">{help}</span> : null}
+                {field.kind === "number" &&
+                field.minimum !== null &&
+                field.maximum !== null ? (
+                  <span className="glassfield__help">
+                    {t("glass.rangeHint")
+                      .replace("{minimum}", String(field.minimum))
+                      .replace("{maximum}", String(field.maximum))}
+                    {field.unit ? ` ${field.unit}` : ""}
+                  </span>
+                ) : null}
+                {note ? <span className="glassfield__note">{note}</span> : null}
+                {state === "saving" ? (
+                  <span className="glassfield__state">…</span>
+                ) : null}
+                {state === "error" ? (
+                  <span className="glassfield__state glassfield__state--error">
+                    {error}
+                  </span>
+                ) : null}
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </Card>
 
       <Card title={t("glass.capturesTitle")} hint={capturesDir}>

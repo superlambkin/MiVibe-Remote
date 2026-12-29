@@ -61,6 +61,9 @@ describe("the japanese dictionary", () => {
         "glass.kindBle",
         "glass.kindFullres",
         "glass.kindOcr",
+        "glass.rangeHint",
+        "glass.tabAgent",
+        "glass.tabWifi",
         "preset.active",
         "settings.voiceTargetAsr",
       ].sort()
@@ -85,6 +88,21 @@ describe("the japanese dictionary", () => {
     expect(ja["glass.kindOcr"]).toBeTruthy();
     expect(ja["glass.kindLive"]).toBeTruthy();
     expect(ja["glass.kindPhoto"]).toBeTruthy();
+  });
+
+
+  it("has the words of the settings of the glasses", () => {
+    expect(ja["glass.tabGlasses"]).toBeTruthy();
+    expect(ja["glass.tabWifi"]).toBeTruthy();
+    expect(ja["glass.tabHotkeys"]).toBeTruthy();
+    expect(ja["glass.tabAudio"]).toBeTruthy();
+    expect(ja["glass.tabAgent"]).toBeTruthy();
+    expect(ja["glass.tabImage"]).toBeTruthy();
+    expect(ja["glass.readonlyUnused"]).toBeTruthy();
+    expect(ja["glass.readonlyQa"]).toBeTruthy();
+    expect(ja["glass.show"]).toBeTruthy();
+    expect(ja["glass.hide"]).toBeTruthy();
+    expect(ja["glass.rangeHint"]).toBeTruthy();
   });
 
   it("has the words of the voice channel", () => {

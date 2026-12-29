@@ -208,6 +208,8 @@ export interface GlassFieldSpec {
   help_zh: string;
   help_en: string;
   choices: string[];
+  /** Where the choices come from: the machine decides them. */
+  choices_from?: string;
   minimum: number | null;
   maximum: number | null;
   step: number | null;
@@ -219,11 +221,14 @@ export interface GlassFieldSpec {
 export interface GlassSchema {
   groups: string[];
   fields: Record<string, GlassFieldSpec[]>;
+  /** "bridge" when the glasses answered, "local" when the copy was used. */
+  source: string;
 }
 
-export interface GlassSchemaResponse {
-  schema: GlassSchema;
-  source: string;
+export type GlassSchemaResponse = GlassSchema;
+
+export interface GlassInterfacesResponse {
+  interfaces: string[];
 }
 
 /** An application that has a profile of its own. */
@@ -397,9 +402,15 @@ export const api = {
       body: JSON.stringify({ profile }),
     });
   },
+  glassInterfaces: async (): Promise<GlassInterfacesResponse> => {
+    if (MOCK_MODE) {
+      return { interfaces: [] };
+    }
+    return request<GlassInterfacesResponse>("/api/glass/interfaces");
+  },
   glassSchema: async (): Promise<GlassSchemaResponse> => {
     if (MOCK_MODE) {
-      return { schema: { groups: [], fields: {} }, source: "local" };
+      return { groups: [], fields: {}, source: "local" };
     }
     return request<GlassSchemaResponse>("/api/glass/schema");
   },
