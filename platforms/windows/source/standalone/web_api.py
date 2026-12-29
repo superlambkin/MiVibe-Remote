@@ -749,25 +749,35 @@ def _icon_candidates(context: ApiContext) -> dict:
 
 
 def _icon_candidate_bytes(context: ApiContext, name: str) -> bytes:
-    """The picture of one candidate, as the bytes of a PNG."""
+    """The picture of one candidate, as the bytes of a PNG.
+
+    The candidates are icon files, so the picture is made from the size
+    that the browser shows.  The answer is a PNG, because every browser
+    shows one.
+    """
+
+    import io
 
     from standalone import app_icon
 
     try:
-        picture = app_icon.candidate_picture(name)
+        app_icon.candidate_picture(name)
     except ValueError:
         raise ApiError(
             404,
             "アイコンが見つかりません",
             key="api.error.noSuchIcon",
         ) from None
-    if not picture.is_file():
+    picture = app_icon.draw_the_candidate(name, 128)
+    if picture is None:
         raise ApiError(
             404,
             "アイコンが見つかりません",
             key="api.error.noSuchIcon",
         )
-    return picture.read_bytes()
+    buffer = io.BytesIO()
+    picture.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 def _choose_icon(context: ApiContext, payload: dict) -> dict:

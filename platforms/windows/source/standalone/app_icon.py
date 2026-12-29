@@ -130,19 +130,23 @@ def candidate_names() -> tuple[str, ...]:
 
 
 def candidate_picture(name: str) -> Path:
-    """The file of the picture of one candidate."""
+    """The file of the picture of one candidate.
+
+    The candidates are icon files, so the small sizes are already in
+    them and they stay sharp in the tray.
+    """
 
     if name not in CANDIDATE_NAMES:
         raise ValueError(f"the candidate is not known: {name}")
-    return candidates_path() / f"{name}.png"
+    return candidates_path() / f"{name}.ico"
 
 
 def draw_the_candidate(name: str, size: int = 64):
     """The picture of one candidate, in the size that is asked for.
 
-    The picture is made big before it is made small, so the small sizes
-    stay smooth.  The colours are strong, so the icon can be seen in the
-    tray.
+    The size that is asked for is taken from the file of the candidate,
+    so the small sizes are the ones that were made for them and not a
+    smaller picture that was made smaller again.
     """
 
     from PIL import Image
@@ -154,6 +158,9 @@ def draw_the_candidate(name: str, size: int = 64):
         return draw_a_face(side)
     try:
         with Image.open(picture) as image:
+            frames = getattr(image, "ico", None)
+            if frames is not None and (side, side) in frames.sizes():
+                return frames.getimage((side, side)).convert("RGBA")
             return image.convert("RGBA").resize((side, side), Image.LANCZOS)
     except Exception as exc:  # noqa: BLE001 - the drawing is the answer
         _log(f"the picture of {name} could not be read: {exc}")
@@ -266,10 +273,16 @@ def write_the_desktop_icon(
     path.parent.mkdir(parents=True, exist_ok=True)
     if picture.is_file():
         with Image.open(picture) as image:
-            source = image.convert("RGBA")
-            images = [
-                source.resize((size, size), Image.LANCZOS) for size in sizes
-            ]
+            frames = getattr(image, "ico", None)
+            available = frames.sizes() if frames is not None else set()
+            images = []
+            for size in sizes:
+                if (size, size) in available:
+                    images.append(frames.getimage((size, size)).convert("RGBA"))
+                else:
+                    images.append(
+                        image.convert("RGBA").resize((size, size), Image.LANCZOS)
+                    )
     else:
         images = [draw_a_face(size) for size in sizes]
     return _save_the_icon(path, images, sizes)

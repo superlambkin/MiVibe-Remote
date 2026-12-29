@@ -45,6 +45,11 @@ if (${env:ProgramFiles(x86)}) {
 if ($env:ProgramFiles) {
   $innoCandidates += Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe"
 }
+# Inno Setup can also be installed for the user alone, and then it lies
+# in the folder of the programs of the user.
+if ($env:LOCALAPPDATA) {
+  $innoCandidates += Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"
+}
 
 $BuildPython = Resolve-Executable $PythonExecutable @("python.exe", "python") "Python 3.12"
 $InnoCompiler = Resolve-Executable $InnoCompilerPath $innoCandidates "Inno Setup 6 compiler"

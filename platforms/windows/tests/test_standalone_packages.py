@@ -69,7 +69,7 @@ class StandalonePackageTests(unittest.TestCase):
         )
         icons = SOURCE / "bridges" / "xiaomi" / "assets" / "icons"
         self.assertTrue(icons.is_dir(), icons)
-        pictures = sorted(icons.glob("*.png"))
+        pictures = sorted(icons.glob("*.ico"))
         self.assertEqual(len(pictures), 5, [p.name for p in pictures])
 
     def test_the_shortcut_of_the_desktop_shows_the_icon_file(self) -> None:

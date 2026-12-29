@@ -34,7 +34,7 @@ class IconCandidateTests(unittest.TestCase):
             picture = app_icon.candidate_picture(name)
 
             self.assertTrue(picture.is_file(), picture)
-            self.assertEqual(picture.suffix.lower(), ".png")
+            self.assertEqual(picture.suffix.lower(), ".ico")
 
     def test_every_candidate_can_be_drawn(self) -> None:
         for name in app_icon.candidate_names():
