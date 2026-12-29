@@ -40,7 +40,7 @@ from bridges.xiaomi.xiaomi_config import (
 
 LOG_DIR = APPDATA / "logs"
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.2.2"
+APP_VERSION = "0.3.0"
 
 
 def _log(message: str) -> None:
@@ -647,17 +647,15 @@ class WebApp:
             _log(f"window hide failed: {type(exc).__name__}: {exc}")
 
     def on_closing(self) -> bool:
-        """Ask what the X button means.
+        """What the X button of the window means.
 
-        True means the window goes to the tray and the app keeps running.
-        False means the app ends.
+        The window goes to the tray and the app keeps running, so the
+        remote keeps working in the background.  The app ends from the
+        tray, where the end is written.
         """
 
-        if _ask_minimize_or_quit():
-            self.minimize_to_tray()
-            return False
-        self.shutdown()
-        return True
+        self.minimize_to_tray()
+        return False
 
     def _watch_the_closing(self) -> None:
         """Ask what the X button means, before the window goes away.
@@ -888,31 +886,6 @@ def _ask_the_running_one_to_end(timeout: float = 12.0) -> bool:
             return True
         time.sleep(0.25)
     return False
-
-
-def _ask_minimize_or_quit() -> bool:
-    """Ask the user whether the window goes to the tray or the app ends.
-
-    True means the window goes to the tray.  The tray is the safe way
-    out, so it is also the answer when the question cannot be shown.
-    """
-
-    try:
-        import ctypes
-
-        MB_YESNO = 0x04
-        MB_ICONQUESTION = 0x20
-        IDYES = 6
-        answer = ctypes.windll.user32.MessageBoxW(
-            None,
-            "Close the window to the tray, or end the application?\n"
-            "(Yes: to the tray, No: end)",
-            "MyMiVibeRemote",
-            MB_YESNO | MB_ICONQUESTION,
-        )
-        return int(answer) == IDYES
-    except Exception:  # noqa: BLE001 - the tray is the safe way out
-        return True
 
 
 def _show_message(title: str, body: str) -> None:

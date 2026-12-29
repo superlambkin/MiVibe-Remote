@@ -19,7 +19,7 @@ import traceback
 
 
 APP_NAME = "MiVibe Remote"
-APP_VERSION = "0.2.2"
+APP_VERSION = "0.3.0"
 APP_ID = "MiVibeRemote"
 CONTROL_PORT = 31690
 

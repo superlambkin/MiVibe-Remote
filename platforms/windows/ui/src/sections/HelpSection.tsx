@@ -3,6 +3,7 @@ import { api, type AppConfig } from "../api/client";
 import { useI18n } from "../i18n";
 import { useApiCall } from "../components/useApiCall";
 import { Card, Field } from "../components/Primitives";
+import { RELEASE_HISTORY } from "../releaseHistory";
 
 interface HelpSectionProps {
   config: AppConfig | null;
@@ -66,6 +67,43 @@ export function HelpSection({
         <p className="muted" style={{ marginTop: 18 }}>
           {t("about.note")}
         </p>
+      </Card>
+
+      <Card title={t("help.history")} hint={t("help.historyHint")}>
+        {RELEASE_HISTORY.map((note) => (
+          <div className="release" key={note.version}>
+            <div className="release__head">
+              <span className="release__version mono">{note.version}</span>
+              <span className="release__date mono">{note.date}</span>
+            </div>
+            <div className="release__groups">
+              <div className="release__group">
+                <span className="release__label">{t("help.added")}</span>
+                <ul>
+                  {note.added.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="release__group">
+                <span className="release__label">{t("help.improved")}</span>
+                <ul>
+                  {note.improved.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="release__group">
+                <span className="release__label">{t("help.fixed")}</span>
+                <ul>
+                  {note.fixed.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        ))}
       </Card>
 
       <Card title={t("help.edit")} hint={t("help.editHint")}>

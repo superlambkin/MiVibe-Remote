@@ -1211,6 +1211,54 @@
   text-align: right;
 }
 
+/* the history of the versions */
+.release {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.release:last-child {
+  border-bottom: 0;
+}
+
+.release__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.release__version {
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.release__date {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.release__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.release__group ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.7;
+}
+
+.release__label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+
 /* the place a key is sent to */
 .target {
   margin-top: 16px;

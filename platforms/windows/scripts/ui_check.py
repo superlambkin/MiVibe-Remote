@@ -367,6 +367,20 @@ def main() -> int:
             )
         page.screenshot(path=str(OUT / f"ui-{language}-status.png"))
 
+        # the help tells what every version added and fixed
+        page.goto(f"{BASE}/#help")
+        page.wait_for_timeout(1200)
+        check(
+            "the help shows the history of the versions",
+            page.locator(".release").count() >= 2,
+            f"{page.locator('.release').count()} versions",
+        )
+        check(
+            "the history says what was added and fixed",
+            page.locator(".release__group").count() >= 6,
+            f"{page.locator('.release__group').count()} groups",
+        )
+
         # the preset switch releases the key that is selected
         page.goto(f"{BASE}/#buttons")
         page.wait_for_timeout(1500)
