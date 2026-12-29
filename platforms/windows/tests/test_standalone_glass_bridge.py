@@ -267,7 +267,7 @@ class _GlassBridgeTest(unittest.TestCase):
     def test_the_shape_of_the_settings_is_carried(self) -> None:
         schema = glass_bridge.read_schema()
         total = sum(len(items) for items in schema["fields"].values())
-        self.assertEqual(total, 51)
+        self.assertEqual(total, 53)
         self.assertEqual(
             schema["groups"],
             ["glasses", "wifi", "hotkeys", "audio", "agent", "image"],
