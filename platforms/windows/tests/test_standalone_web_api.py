@@ -166,6 +166,35 @@ class RequestHandlingTests(unittest.TestCase):
         self.assertIn("Obsidian.exe", payload["data"]["summary"])
         self.assertEqual(len(self.calls), 1)
 
+    def test_the_action_test_says_what_the_key_does(self) -> None:
+        # The words of the action are made by the screen, so they are in
+        # the language of the user.  The server only says what the key
+        # does.
+        self.context.keys_path.write_text(
+            json.dumps(
+                {
+                    "button_bindings": {
+                        "power": [
+                            {
+                                "type": "command",
+                                "label": "Obsidian.exe",
+                                "args": ["C:/apps/Obsidian.exe"],
+                            }
+                        ]
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        body = json.dumps({"button": "power"}).encode("utf-8")
+        status, payload = self._call("POST", "/api/action/test", body)
+
+        self.assertEqual(status, 200)
+        action = payload["data"]["action"]
+        self.assertEqual(action["type"], "command")
+        self.assertEqual(action["label"], "Obsidian.exe")
+        self.assertEqual(payload["data"]["path"], "C:/apps/Obsidian.exe")
+
     def test_action_test_rejects_an_unknown_button(self) -> None:
         body = json.dumps({"button": "nope"}).encode("utf-8")
         status, payload = self._call("POST", "/api/action/test", body)

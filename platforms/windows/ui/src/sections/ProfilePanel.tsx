@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type CustomPreset } from "../api/client";
 import { useI18n } from "../i18n";
+import { useApiCall } from "../components/useApiCall";
 import { Card, Pill } from "../components/Primitives";
+import { errorWords } from "../components/errorWords";
 
 export interface PresetInfo {
   presets: string[];
@@ -35,7 +37,7 @@ export function ProfilePanel({
   const [presets, setPresets] = useState<string[]>([]);
   const [custom, setCustom] = useState<CustomPreset[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useApiCall(notify);
 
   const load = useCallback(async () => {
     try {
@@ -45,7 +47,7 @@ export function ProfilePanel({
       setNames(info.names ?? {});
     } catch (error) {
       // The panel would look empty without a reason.
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+      notify(errorWords(t, error), "error");
     }
   }, [notify, t]);
 
@@ -54,18 +56,12 @@ export function ProfilePanel({
   }, [load]);
 
   const activate = async (preset: string) => {
-    setBusy(true);
-    try {
+    await run(async () => {
       await api.activatePreset(preset);
       notify(`${t("preset.switched")}: ${preset}`, "ok");
       await load();
       onChanged();
-    } catch (error) {
-      // A refused change must be shown, not swallowed.
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   // The name of a profile: the factory knows its own, and the user can

@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type KeyBindings, type MappingAction } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
 import { REMOTE_BUTTONS, RemoteMap } from "../components/RemoteMap";
-import {
-  MODIFIER_CODES,
-  describeTokens,
-  keyTokensFromCode,
-} from "../components/keyRecorder";
-import { describeAction } from "../components/actionText";
+import { describeTokens } from "../components/keyRecorder";
+import { useKeyRecorder } from "../components/useKeyRecorder";
+import { useApiCall } from "../components/useApiCall";
+import { describeAction, describeActionWithPath } from "../components/actionText";
+import { errorWords } from "../components/errorWords";
 
 interface ButtonsSectionProps {
   bindings: KeyBindings;
@@ -46,11 +45,8 @@ export function ButtonsSection({
   const { t } = useI18n();
   const [selected, setSelected] = useState("power");
   const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useApiCall(notify);
   const [capturing, setCapturing] = useState(false);
-  // The modifiers are remembered while they are held, so the left and the
-  // right side of the keyboard stay apart.
-  const heldModifiers = useRef<string[]>([]);
 
   const assignments = bindings.button_bindings ?? {};
   const current = assignments[selected]?.[0];
@@ -105,7 +101,7 @@ export function ButtonsSection({
         "ok"
       );
     } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+      notify(errorWords(t, error), "error");
     }
   };
 
@@ -144,7 +140,7 @@ export function ButtonsSection({
       await api.saveBindings({ ...bindings, button_bindings: buttonBindings });
       setDirty(false);
     } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+      notify(errorWords(t, error), "error");
     }
   };
 
@@ -161,18 +157,8 @@ export function ButtonsSection({
 
   // While recording, the next key press of the physical keyboard becomes
   // the shortcut of the selected button.
-  const recordShortcut = useCallback(
-    (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const held = heldModifiers.current;
-      if (MODIFIER_CODES.includes(event.code)) {
-        if (!held.includes(event.code)) held.push(event.code);
-        return;
-      }
-      const tokens = keyTokensFromCode([...held, event.code]);
-      held.length = 0;
-      if (tokens.length === 0) return;
+  const recordTokens = useCallback(
+    (tokens: string[]) => {
       update([
         {
           type: "hotkey",
@@ -185,21 +171,11 @@ export function ButtonsSection({
     [update]
   );
 
-  const releaseModifier = useCallback((event: KeyboardEvent) => {
-    const held = heldModifiers.current;
-    const index = held.indexOf(event.code);
-    if (index >= 0) held.splice(index, 1);
-  }, []);
-
-  useEffect(() => {
-    if (!capturing) return;
-    window.addEventListener("keydown", recordShortcut, true);
-    window.addEventListener("keyup", releaseModifier, true);
-    return () => {
-      window.removeEventListener("keydown", recordShortcut, true);
-      window.removeEventListener("keyup", releaseModifier, true);
-    };
-  }, [capturing, recordShortcut, releaseModifier]);
+  useKeyRecorder({
+    recording: capturing,
+    onTokens: recordTokens,
+    onCancel: () => setCapturing(false),
+  });
 
   // The window tells whether a mapping is being edited, so the poll of the
   // saved state does not throw the edit away.
@@ -213,8 +189,7 @@ export function ButtonsSection({
   }, [current]);
 
   const pickProgram = async () => {
-    setBusy(true);
-    try {
+    await run(async () => {
       const { path } = await api.pickFile();
       if (!path) return;
       update([
@@ -226,75 +201,59 @@ export function ButtonsSection({
         },
       ]);
       notify(`${t("buttons.app")}: ${path}`, "ok");
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const test = async () => {
-    setBusy(true);
-    try {
-      const { summary } = await api.testAction(selected);
-      notify(`${t("buttons.test")}: ${summary}`, "ok");
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    await run(async () => {
+      const answer = await api.testAction(selected);
+      // The words are made here, so they are in the language of the
+      // user.  The answer of the server is only the last resort.
+      const words = describeActionWithPath(
+        answer.action,
+        answer.path ?? "",
+        t("preset.cycleAction"),
+        cycleTarget
+      );
+      notify(`${t("buttons.test")}: ${words || answer.summary}`, "ok");
+    });
   };
 
   const captureClickPoint = async () => {
-    setBusy(true);
     notify(t("buttons.clickWaiting"), "ok");
-    try {
-      const point = await api.captureScreenPoint(10);
-      update([
-        {
-          type: "click",
-          x: point.x,
-          y: point.y,
-          button: point.button === "left" ? "left" : "right",
-          label: t("buttons.click"),
-        },
-      ]);
-      notify(
-        point.captured
-          ? `${t("buttons.clickCaptured")} (${point.x}, ${point.y})`
-          : `${t("buttons.clickTimeout")} (${point.x}, ${point.y})`,
-        point.captured ? "ok" : "error"
-      );
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    await run(async () => {
+        const point = await api.captureScreenPoint(10);
+        update([
+          {
+            type: "click",
+            x: point.x,
+            y: point.y,
+            button: point.button === "left" ? "left" : "right",
+            label: t("buttons.click"),
+          },
+        ]);
+        notify(
+          point.captured
+            ? `${t("buttons.clickCaptured")} (${point.x}, ${point.y})`
+            : `${t("buttons.clickTimeout")} (${point.x}, ${point.y})`,
+          point.captured ? "ok" : "error"
+        );
+    });
   };
 
   const restartBridge = async () => {
-    setBusy(true);
-    try {
+    await run(async () => {
       const result = await api.restartBridge();
       notify(`${t("buttons.restarted")} · pid ${result.pid}`, "ok");
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const save = async () => {
-    setBusy(true);
-    try {
+    await run(async () => {
       await api.saveBindings(bindings);
       setDirty(false);
       notify(t("buttons.saved"), "ok");
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (

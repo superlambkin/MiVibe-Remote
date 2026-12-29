@@ -665,9 +665,9 @@
     "label_zh": "提供方",
     "label_en": "Provider",
     "kind": "enum",
-    "help_ja": "対話に使う LLM",
-    "help_zh": "用于对话的 LLM",
-    "help_en": "The LLM that talks with the user",
+    "help_ja": "対話に使う LLM（今は CLI だけなので使われていません）",
+    "help_zh": "用于对话的 LLM（现在只有 CLI，所以这个设置没有被使用）",
+    "help_en": "The LLM that talks with the user (only a CLI is used now, so this setting is not read)",
     "choices": [
      "gemini",
      "anthropic",
@@ -682,7 +682,7 @@
     "step": null,
     "unit": "",
     "secret": false,
-    "readonly": false
+    "readonly": true
    },
    {
     "key": "fallback_providers",
@@ -690,9 +690,9 @@
     "label_zh": "备用提供方",
     "label_en": "Fallback providers",
     "kind": "list",
-    "help_ja": "主なプロバイダがだめなときの予備",
-    "help_zh": "主提供方不可用时使用",
-    "help_en": "The providers tried when the first one fails",
+    "help_ja": "主なプロバイダがだめなときの予備（今は使われていません）",
+    "help_zh": "主提供方不可用时使用（现在没有被使用）",
+    "help_en": "The providers tried when the first one fails (not used now)",
     "choices": [
      "gemini",
      "anthropic",
@@ -707,7 +707,7 @@
     "step": null,
     "unit": "",
     "secret": false,
-    "readonly": false
+    "readonly": true
    },
    {
     "key": "save_captures_dir",
@@ -757,9 +757,9 @@
     "label_zh": "API 密钥",
     "label_en": "API key",
     "kind": "password",
-    "help_ja": "CLI 之外の LLM を使うときの鍵",
-    "help_zh": "使用 CLI 以外的 LLM 时的密钥",
-    "help_en": "The key for an LLM that is not used through a CLI",
+    "help_ja": "CLI 之外の LLM を使うときの鍵（今は使われていません）",
+    "help_zh": "使用 CLI 以外的 LLM 时的密钥（现在没有被使用）",
+    "help_en": "The key for an LLM that is not used through a CLI (not used now)",
     "choices": [],
     "choices_from": "",
     "minimum": null,
@@ -767,7 +767,7 @@
     "step": null,
     "unit": "",
     "secret": true,
-    "readonly": false
+    "readonly": true
    },
    {
     "key": "claude_model",

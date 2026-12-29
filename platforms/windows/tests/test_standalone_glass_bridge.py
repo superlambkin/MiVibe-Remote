@@ -74,6 +74,47 @@ class _GlassBridgeTest(unittest.TestCase):
         on_disk = json.loads(self.config_file.read_text(encoding="utf-8"))
         self.assertEqual(on_disk["wifi"]["home_ssid"], "NewNet")
 
+    def test_the_mask_of_the_bridge_is_not_written_to_the_file(self) -> None:
+        # The bridge hides the secrets in its answer.  If that answer
+        # were written back, the real key would be lost for good.
+        self.config_file.write_text(
+            json.dumps({"wifi": {"ap_password": "the-real-one"}}),
+            encoding="utf-8",
+        )
+
+        def fake(path: str, payload=None, method: str = "GET", timeout: float = 2.0):
+            if method == "POST":
+                # The bridge does not take the change.
+                return None
+            return {"wifi": {"ap_password": "********"}}
+
+        glass_bridge._ask_json = fake
+        glass_bridge.write_config({"wifi": {"home_ssid": "NewNet"}})
+
+        on_disk = json.loads(self.config_file.read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["wifi"]["ap_password"], "the-real-one")
+        self.assertEqual(on_disk["wifi"]["home_ssid"], "NewNet")
+
+    def test_the_config_of_the_file_is_used_to_write(self) -> None:
+        # The bridge hides the secrets, so the file is the master of the
+        # settings that are written.
+        self.config_file.write_text(
+            json.dumps({"wifi": {"ap_password": "the-real-one"}}),
+            encoding="utf-8",
+        )
+        sent: list[dict] = []
+
+        def fake(path: str, payload=None, method: str = "GET", timeout: float = 2.0):
+            if method == "POST":
+                sent.append(payload or {})
+                return payload
+            return {"wifi": {"ap_password": "********"}}
+
+        glass_bridge._ask_json = fake
+        glass_bridge.write_config({"wifi": {"home_ssid": "NewNet"}})
+
+        self.assertEqual(sent[0]["wifi"]["ap_password"], "the-real-one")
+
     def test_the_pictures_are_listed_with_their_meta_data(self) -> None:
         (self.captures / "ble_20261226_022501.jpg").write_bytes(b"\xff\xd8\xff\xd9")
         (self.captures / "note.txt").write_text("not a picture", encoding="utf-8")

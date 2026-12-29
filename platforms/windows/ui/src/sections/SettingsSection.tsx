@@ -6,6 +6,7 @@ import {
   type VoiceDevice,
 } from "../api/client";
 import { useI18n } from "../i18n";
+import { useApiCall } from "../components/useApiCall";
 import { Card, Field, Toggle } from "../components/Primitives";
 
 interface SettingsSectionProps {
@@ -31,7 +32,7 @@ export function SettingsSection({
   notify,
 }: SettingsSectionProps) {
   const { t } = useI18n();
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useApiCall(notify);
   const voice = config.voice ?? {};
   // The recording devices of Windows, so the user can pick one.
   const [voiceDevices, setVoiceDevices] = useState<VoiceDevice[]>([]);
@@ -73,44 +74,29 @@ export function SettingsSection({
   };
 
   const save = async () => {
-    setBusy(true);
-    try {
+    await run(async () => {
       await api.saveConfig(config);
       onConfigSaved?.();
       notify(t("buttons.saved"), "ok");
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const toggleAutostart = async (enabled: boolean) => {
-    setBusy(true);
-    try {
+    await run(async () => {
       const result = await api.setAutostart(enabled);
       notify(
         `${t("settings.autostart")}: ${result.enabled ? t("common.on") : t("common.off")}`,
         "ok"
       );
       window.dispatchEvent(new CustomEvent("mivibe:state"));
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const restartBridge = async () => {
-    setBusy(true);
-    try {
+    await run(async () => {
       await api.restartBridge();
       notify(t("settings.bridgeRestarted"), "ok");
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (

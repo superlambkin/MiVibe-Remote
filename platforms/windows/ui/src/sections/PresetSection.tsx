@@ -7,6 +7,7 @@ import {
 } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, Pill, Toggle } from "../components/Primitives";
+import { errorWords } from "../components/errorWords";
 
 /**
  * The details of the profiles.
@@ -50,7 +51,7 @@ export function PresetSection({
       setProcesses(mapping.processes ?? []);
       setFollow(Boolean(mapping.follow));
     } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+      notify(errorWords(t, error), "error");
     }
   }, [notify, t]);
 
@@ -66,7 +67,7 @@ export function PresetSection({
       onChanged();
     } catch (error) {
       // A refused change must be shown, not swallowed.
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+      notify(errorWords(t, error), "error");
     } finally {
       setBusy(false);
     }
@@ -85,10 +86,16 @@ export function PresetSection({
     );
   };
 
-  const remove = (preset: CustomPreset) =>
-    run(async () => {
+  const remove = (preset: CustomPreset) => {
+    // The profile of the user is not easy to get back, so the app asks
+    // before it is gone.
+    if (!window.confirm(t("preset.deleteConfirm"))) {
+      return;
+    }
+    void run(async () => {
       await api.deletePreset(preset.id);
     });
+  };
 
   const create = () =>
     run(async () => {
@@ -143,7 +150,7 @@ export function PresetSection({
           <div className="switchtarget__head">
             <span className="field__label">{t("preset.switchTarget")}</span>
             <span className="switchtarget__hint">
-              {t("preset.switchTargetHint")}
+              {t("preset.switchTargetHint")} {t("preset.switchTargetPerProfile")}
             </span>
           </div>
           {rows.length > 0 ? (

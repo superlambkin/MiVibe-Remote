@@ -1,16 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../api/client";
+import { api, type KeyEvent } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
 import { RemoteMap } from "../components/RemoteMap";
 import { useAppEvents } from "../components/useAppEvents";
 import { outputFor } from "../components/actionText";
-
-export interface KeyEvent {
-  name: string;
-  usage: string;
-  at: string;
-}
 
 /**
  * The key monitor.  It shows what the remote actually sent, with the pressed
@@ -40,26 +34,8 @@ export function KeyMonitor() {
   }, []);
 
   useEffect(() => {
-    let alive = true;
-    const loadOnce = async () => {
-      try {
-        const state = await api.state();
-        if (alive) {
-          setBindings((state.bindings?.button_bindings ?? {}) as Record<
-            string,
-            unknown[]
-          >);
-          setCycleTarget(state.cycle_target ?? "");
-        }
-      } catch {
-        if (alive) setBindings({});
-      }
-    };
-    void loadOnce();
-    return () => {
-      alive = false;
-    };
-  }, []);
+    void load();
+  }, [load]);
 
   // The stream pushes every key as it arrives, so the list is live.
   useAppEvents(

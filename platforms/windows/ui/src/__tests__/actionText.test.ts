@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { describeAction, outputFor } from "../components/actionText";
+import {
+  describeAction,
+  describeActionWithPath,
+  outputFor,
+} from "../components/actionText";
 
 describe("the output of a key", () => {
   it("says what a command does", () => {
@@ -35,6 +39,27 @@ describe("the output of a key", () => {
 
   it("says nothing when there is no action", () => {
     expect(describeAction(undefined)).toBe("");
+  });
+});
+
+describe("the words of an action with its program", () => {
+  it("says the program it opens", () => {
+    expect(
+      describeActionWithPath(
+        { type: "command", label: "Obsidian.exe" },
+        "C:/apps/Obsidian.exe"
+      )
+    ).toBe("Obsidian.exe (C:/apps/Obsidian.exe)");
+  });
+
+  it("says the same words when there is no program", () => {
+    expect(
+      describeActionWithPath({ type: "command", label: "Obsidian.exe" })
+    ).toBe("Obsidian.exe");
+  });
+
+  it("says nothing when there is no action", () => {
+    expect(describeActionWithPath(undefined)).toBe("");
   });
 });
 

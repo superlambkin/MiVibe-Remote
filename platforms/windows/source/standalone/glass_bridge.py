@@ -99,17 +99,13 @@ def read_schema() -> dict:
     return local
 
 
-def read_config() -> dict:
-    """Read the settings of the glasses.
+def read_config_file() -> dict:
+    """Read the settings of the glasses from the file.
 
-    The bridge of the glasses is asked first.  When it does not answer,
-    the file is read, so the settings are visible even when the glasses
-    are not running.
+    The file holds the secrets as they are.  The answer of the bridge
+    hides them, so this is the one that is used to write.
     """
 
-    remote = _ask_json("/config")
-    if isinstance(remote, dict) and remote:
-        return remote
     path = config_path()
     try:
         raw = path.read_text(encoding="utf-8-sig")
@@ -122,6 +118,35 @@ def read_config() -> dict:
     return loaded if isinstance(loaded, dict) else {}
 
 
+def read_config() -> dict:
+    """Read the settings of the glasses.
+
+    The bridge of the glasses is asked first.  When it does not answer,
+    the file is read, so the settings are visible even when the glasses
+    are not running.
+    """
+
+    remote = _ask_json("/config")
+    if isinstance(remote, dict) and remote:
+        return remote
+    return read_config_file()
+
+
+def glasses_address(config: dict | None = None) -> str:
+    """The address of the AI glasses, as they say it.
+
+    The file of the glasses is the master of their settings, so it is
+    read here and not asked for over the network.
+    """
+
+    if config is None:
+        config = read_config_file()
+    glasses = config.get("glasses") if isinstance(config, dict) else None
+    if isinstance(glasses, dict):
+        return str(glasses.get("address") or "").strip()
+    return ""
+
+
 def write_config(changes: dict) -> dict:
     """Write the settings of the glasses.
 
@@ -131,8 +156,10 @@ def write_config(changes: dict) -> dict:
 
     if not isinstance(changes, dict):
         return read_config()
-    current = read_config()
-    merged = _merge(current, changes)
+    # The file is the master of the settings, so the changes are put into
+    # the settings of the file.  The answer of the bridge hides the
+    # secrets, and writing that answer back would lose them.
+    merged = _merge(read_config_file(), changes)
     remote = _ask_json("/config", payload=merged, method="POST")
     if isinstance(remote, dict) and remote:
         return remote

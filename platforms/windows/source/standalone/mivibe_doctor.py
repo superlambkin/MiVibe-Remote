@@ -73,6 +73,10 @@ HINT_KEYS = {
     "AIグラスの設定でアドレスを指定してください": "doctor.hint.glasses.address",
     "Windows の Bluetooth 設定でメガネをペアリングしてください": "doctor.hint.glasses.pairing",
     "winrt-Windows.Devices.Bluetooth を再インストールしてください": "doctor.hint.winrt.module",
+    "Bluetooth ハードウェアが接続されているか確認してください": "doctor.hint.bluetooth.hardware",
+    "Windows の設定で Bluetooth をオンにしてください": "doctor.hint.bluetooth.on",
+    "Windows の Bluetooth 設定でリモコンをペアリングし直してください": "doctor.hint.pairing.again",
+    "詳細をログで確認してください": "doctor.hint.log",
 }
 
 
@@ -86,6 +90,8 @@ class CheckResult:
     # be reported in Japanese, Chinese or English.
     detail_key: str = ""
     params: tuple[tuple[str, object], ...] = ()
+    # A hint that is not a fixed sentence carries its own key.
+    hint_key: str = ""
 
 
 def _appdata_config_path() -> Path:
@@ -150,6 +156,8 @@ def check_bluetooth_radio() -> CheckResult:
             name=NAME_BLUETOOTH,
             status=STATUS_FAIL,
             detail=f"WinRT Bluetooth モジュールを読み込めません: {exc}",
+            detail_key="doctor.detail.bluetooth.module",
+            params=(("error", str(exc)),),
             hint="winrt-Windows.Devices.Bluetooth を再インストールしてください",
         )
 
@@ -503,6 +511,7 @@ def check_config_validity(config: dict) -> CheckResult:
             name=NAME_CONFIG,
             status=STATUS_FAIL,
             detail="設定にリモコンの BLE アドレスがありません",
+            detail_key="doctor.detail.config.noaddress",
             hint="設定 UI でリモコンをペアリングしてください",
         )
 
@@ -511,6 +520,8 @@ def check_config_validity(config: dict) -> CheckResult:
             name=NAME_CONFIG,
             status=STATUS_WARN,
             detail=f"address={address}（voice セクションなし）",
+            detail_key="doctor.detail.config.novoice",
+            params=(("address", address),),
             hint="音声設定は既定値で動作します",
         )
 
@@ -522,12 +533,27 @@ def check_config_validity(config: dict) -> CheckResult:
         f"address={address} text_mode={text_mode} asr={asr_url} "
         f"language={language} min_hold_ms={hold_ms}"
     )
+    params = (
+        ("address", address),
+        ("text_mode", text_mode),
+        ("asr", asr_url),
+        ("language", language),
+        ("hold_ms", hold_ms),
+    )
     if text_mode:
-        return CheckResult(name=NAME_CONFIG, status=STATUS_OK, detail=detail)
+        return CheckResult(
+            name=NAME_CONFIG,
+            status=STATUS_OK,
+            detail=detail,
+            detail_key="doctor.detail.config.summary",
+            params=params,
+        )
     return CheckResult(
         name=NAME_CONFIG,
         status=STATUS_OK,
         detail=detail + "（text_mode が無効なので VB-CABLE が必要です）",
+        detail_key="doctor.detail.config.cable",
+        params=params,
     )
 
 
@@ -554,6 +580,8 @@ def check_default_microphone() -> CheckResult:
             name=NAME_MICROPHONE,
             status=STATUS_WARN,
             detail=f"既定のマイクを確かめられませんでした: {exc}",
+            detail_key="doctor.detail.microphone.unknown",
+            params=(("error", str(exc)),),
             hint="既定のマイクを確かめられませんでした",
         )
     if "cable output" in name.casefold():
@@ -561,6 +589,8 @@ def check_default_microphone() -> CheckResult:
             name=NAME_MICROPHONE,
             status=STATUS_OK,
             detail=f"{name}（リモコンのマイクです）",
+            detail_key="doctor.detail.microphone.cable",
+            params=(("device", name),),
         )
     return CheckResult(
         name=NAME_MICROPHONE,
@@ -571,25 +601,19 @@ def check_default_microphone() -> CheckResult:
 
 
 def glasses_address(config: dict | None = None) -> str:
-    """The address of the AI glasses, from their own settings."""
+    """The address of the AI glasses, from their own settings.
 
-    if isinstance(config, dict):
-        glasses = config.get("glasses")
-        if isinstance(glasses, dict):
-            value = str(glasses.get("address") or "").strip()
-            if value:
-                return value
+    The glasses are the master of their settings, so the bridge of the
+    glasses is asked.  The file is read, so the answer comes right away
+    and the diagnosis does not wait for the network.
+    """
+
     try:
         from standalone import glass_bridge
 
-        path = glass_bridge.config_path()
-        raw = json.loads(path.read_text(encoding="utf-8-sig"))
-    except Exception:  # noqa: BLE001 - a missing file only means no address
+        return glass_bridge.glasses_address()
+    except Exception:  # noqa: BLE001 - no address is a warning, not a fault
         return ""
-    glasses = raw.get("glasses") if isinstance(raw, dict) else None
-    if isinstance(glasses, dict):
-        return str(glasses.get("address") or "").strip()
-    return ""
 
 
 def run_doctor_checks(
@@ -662,7 +686,10 @@ def run_doctor_checks(
                     name=name,
                     status=STATUS_FAIL,
                     detail=f"確認中に例外が発生しました: {exc}",
-                    hint=f"詳細をログで確認してください（kind={kind}）",
+                    detail_key="doctor.detail.error",
+                    params=(("error", str(exc)),),
+                    hint="詳細をログで確認してください",
+                    hint_key="doctor.hint.log",
                 )
             )
     return results

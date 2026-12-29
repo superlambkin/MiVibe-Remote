@@ -95,10 +95,25 @@ export interface DoctorReport {
   exit_code: number;
 }
 
+/** The error of the server, with the key of its words. */
+export class ApiError extends Error {
+  key: string;
+  params: Record<string, string>;
+
+  constructor(message: string, key = "", params: Record<string, string> = {}) {
+    super(message);
+    this.key = key;
+    this.params = params;
+  }
+}
+
 interface ApiEnvelope<T> {
   ok: boolean;
   data?: T;
   error?: string;
+  /** The key of the words of the error, so they can be said in any language. */
+  error_key?: string;
+  params?: Record<string, string>;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -114,10 +129,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
   }
   if (!response.ok) {
-    throw new Error(payload?.error ?? `HTTP ${response.status}`);
+    throw new ApiError(
+      payload?.error ?? `HTTP ${response.status}`,
+      payload?.error_key ?? "",
+      payload?.params ?? {}
+    );
   }
   if (!payload.ok) {
-    throw new Error(payload.error ?? `HTTP ${response.status}`);
+    throw new ApiError(
+      payload.error ?? `HTTP ${response.status}`,
+      payload.error_key ?? "",
+      payload.params ?? {}
+    );
   }
   return payload.data as T;
 }
@@ -598,9 +621,19 @@ export const api = {
       const { mockActionSummary, mockState } = await import("./mock");
       const state = mockState();
       const actions = state.bindings.button_bindings?.[button];
-      return { summary: mockActionSummary(actions) };
+      return {
+        summary: mockActionSummary(actions),
+        action: (actions?.[0] ?? {}) as MappingAction,
+        path: "",
+      };
     }
-    return request<{ summary: string }>("/api/action/test", {
+    return request<{
+      summary: string;
+      /** What the key does.  The screen says it in its own language. */
+      action?: MappingAction;
+      /** The program, when the key opens one. */
+      path?: string;
+    }>("/api/action/test", {
       method: "POST",
       body: JSON.stringify({ button }),
     });

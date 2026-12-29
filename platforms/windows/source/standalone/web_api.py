@@ -70,12 +70,25 @@ class EventHub:
 
 
 class ApiError(Exception):
-    """Raised when a request cannot be served."""
+    """Raised when a request cannot be served.
 
-    def __init__(self, status: int, message: str) -> None:
+    The words of the error carry a key, so the window can say them in the
+    language of the user.  The message is the one that is seen when the
+    key is not known.
+    """
+
+    def __init__(
+        self,
+        status: int,
+        message: str,
+        key: str = "",
+        params: Mapping[str, object] | None = None,
+    ) -> None:
         super().__init__(message)
         self.status = status
         self.message = message
+        self.key = key
+        self.params = dict(params or {})
 
 
 @dataclass
@@ -290,7 +303,7 @@ def _doctor_payload() -> dict:
                 "detail_key": item.detail_key,
                 "params": {key: value for key, value in item.params},
                 "hint": item.hint,
-                "hint_key": HINT_KEYS.get(item.hint, ""),
+                "hint_key": item.hint_key or HINT_KEYS.get(item.hint, ""),
                 "line": render_check_line(item),
             }
             for item in results
@@ -336,11 +349,20 @@ def _save_bindings(context: ApiContext, payload: dict) -> dict:
 def _test_action(context: ApiContext, payload: dict) -> dict:
     button = str(payload.get("button") or "").strip()
     if not button:
-        raise ApiError(400, "button が指定されていません")
+        raise ApiError(
+            400,
+            "button が指定されていません",
+            key="api.error.noButton",
+        )
     keys = _read_json(context.keys_path)
     actions = (keys.get("button_bindings") or {}).get(button)
     if not actions:
-        raise ApiError(400, f"{button} にマッピングがありません")
+        raise ApiError(
+            400,
+            f"{button} にマッピングがありません",
+            key="api.error.noMapping",
+            params={"button": button},
+        )
     action = actions[0] if isinstance(actions, list) else actions
     if isinstance(action, dict) and action.get("type") == "preset_cycle":
         if context.cycle_preset is None:
@@ -349,7 +371,11 @@ def _test_action(context: ApiContext, payload: dict) -> dict:
             preset = context.cycle_preset()
         except Exception as exc:  # noqa: BLE001 - reported to the client
             raise ApiError(500, f"切り替えに失敗しました: {exc}") from None
-        return {"summary": f"切换配置文件 -> {preset}"}
+        return {
+            "summary": f"切换配置文件 -> {preset}",
+            "action": action,
+            "path": "",
+        }
     if context.run_action is None:
         raise ApiError(503, "この操作は実行できません")
     try:
@@ -358,7 +384,15 @@ def _test_action(context: ApiContext, payload: dict) -> dict:
         raise ApiError(400, str(exc)) from None
     except OSError as exc:
         raise ApiError(500, f"実行に失敗しました: {exc}") from None
-    return {"summary": summary}
+    # The screen says what the key does, in the language of the user, so
+    # the action itself is sent with the answer.
+    from bridges.xiaomi.action_runner import app_path_of
+
+    return {
+        "summary": summary,
+        "action": action if isinstance(action, dict) else {},
+        "path": app_path_of(actions),
+    }
 
 
 def _set_autostart(context: ApiContext, payload: dict) -> dict:
@@ -813,15 +847,26 @@ def _glass_schema() -> dict:
     return glass_bridge.read_schema()
 
 
-def _glass_config() -> dict:
-    """The settings of the AI glasses."""
+def _glass_settings() -> tuple[dict, str]:
+    """The settings of the AI glasses and the folder of their pictures.
+
+    Every screen of the glasses needs the same two, so they are read
+    here once.
+    """
 
     from standalone import glass_bridge
 
     config = glass_bridge.read_config()
+    return config, str(glass_bridge.captures_dir(config))
+
+
+def _glass_config() -> dict:
+    """The settings of the AI glasses."""
+
+    config, captures_dir = _glass_settings()
     return {
         "config": config,
-        "captures_dir": str(glass_bridge.captures_dir(config)),
+        "captures_dir": captures_dir,
         "available": bool(config),
     }
 
@@ -833,7 +878,11 @@ def _glass_save_config(payload: dict) -> dict:
 
     changes = payload.get("config")
     if not isinstance(changes, dict):
-        raise ApiError(400, "設定がありません")
+        raise ApiError(
+            400,
+            "設定がありません",
+            key="api.error.noConfig",
+        )
     config = glass_bridge.write_config(changes)
     return {"config": config, "available": bool(config)}
 
@@ -843,10 +892,10 @@ def _glass_captures() -> dict:
 
     from standalone import glass_bridge
 
-    config = glass_bridge.read_config()
+    config, captures_dir = _glass_settings()
     return {
         "captures": glass_bridge.list_captures(config),
-        "captures_dir": str(glass_bridge.captures_dir(config)),
+        "captures_dir": captures_dir,
     }
 
 
@@ -855,7 +904,7 @@ def _glass_captures_query(payload: dict) -> dict:
 
     from standalone import glass_bridge
 
-    config = glass_bridge.read_config()
+    config, captures_dir = _glass_settings()
     everything = glass_bridge.list_captures(config)
     kept = glass_bridge.filter_captures(
         everything,
@@ -874,7 +923,7 @@ def _glass_captures_query(payload: dict) -> dict:
         "total": len(everything),
         "shown": len(kept),
         "kinds": kinds,
-        "captures_dir": str(glass_bridge.captures_dir(config)),
+        "captures_dir": captures_dir,
     }
 
 
@@ -885,7 +934,11 @@ def _glass_captures_delete(payload: dict) -> dict:
 
     names = payload.get("names")
     if not isinstance(names, list):
-        raise ApiError(400, "名前の一覧がありません")
+        raise ApiError(
+            400,
+            "名前の一覧がありません",
+            key="api.error.noNameList",
+        )
     deleted, missing = glass_bridge.delete_captures([str(item) for item in names])
     return {"deleted": deleted, "missing": missing}
 
@@ -895,7 +948,11 @@ def _glass_capture_save(context: ApiContext, payload: dict) -> dict:
 
     name = str(payload.get("name") or "").strip()
     if not name:
-        raise ApiError(400, "画像の名前がありません")
+        raise ApiError(
+            400,
+            "画像の名前がありません",
+            key="api.error.noPictureName",
+        )
     path = context.save_picture(name)
     return {"path": path}
 
@@ -1112,7 +1169,13 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             raise ApiError(404, "未知のパスです")
     except ApiError as exc:
         return exc.status, json.dumps(
-            {"ok": False, "error": exc.message}, ensure_ascii=False
+            {
+                "ok": False,
+                "error": exc.message,
+                "error_key": exc.key,
+                "params": {key: str(value) for key, value in exc.params.items()},
+            },
+            ensure_ascii=False,
         ).encode("utf-8")
     except Exception as exc:  # noqa: BLE001 - the server never dies
         _log_traceback()

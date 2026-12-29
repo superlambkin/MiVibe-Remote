@@ -354,21 +354,35 @@ class WebApp:
     def _run_action(actions) -> str:
         return run_action(actions)
 
-    def pick_file(self) -> str | None:
+    def _ask_for_a_place(
+        self, dialog: int, label: str, **options
+    ) -> str:
+        """Ask the user for a place on the disk.
+
+        The path is returned.  It is empty when the window is not there,
+        when the place was not chosen, or when the dialog failed.
+        """
+
         if self.window is None:
-            return None
+            return ""
         try:
-            chosen = self.window.create_file_dialog(
-                webview.OPEN_DIALOG,
-                allow_multiple=False,
-                file_types=("Executable (*.exe)", "All files (*.*)"),
-            )
+            chosen = self.window.create_file_dialog(dialog, **options)
         except Exception as exc:  # noqa: BLE001 - the dialog may fail
-            _log(f"file dialog failed: {type(exc).__name__}: {exc}")
-            return None
+            _log(f"the {label} dialog failed: {type(exc).__name__}: {exc}")
+            return ""
         if not chosen:
-            return None
+            return ""
         return str(chosen[0])
+
+    def pick_file(self) -> str:
+        """Ask the user for a program.  The path is empty when there is none."""
+
+        return self._ask_for_a_place(
+            webview.OPEN_DIALOG,
+            "file",
+            allow_multiple=False,
+            file_types=("Executable (*.exe)", "All files (*.*)"),
+        )
 
     def save_picture(self, name: str) -> str:
         """Write one picture of the glasses where the user wants it.
@@ -381,20 +395,15 @@ class WebApp:
         if source is None:
             _log(f"the picture {name} is not there")
             return ""
-        if self.window is None:
+        target = self._ask_for_a_place(
+            webview.SAVE_DIALOG,
+            "save",
+            save_filename=source.name,
+            file_types=("JPEG (*.jpg)", "All files (*.*)"),
+        )
+        if not target:
             return ""
-        try:
-            chosen = self.window.create_file_dialog(
-                webview.SAVE_DIALOG,
-                save_filename=source.name,
-                file_types=("JPEG (*.jpg)", "All files (*.*)"),
-            )
-        except Exception as exc:  # noqa: BLE001 - the dialog may fail
-            _log(f"the save dialog failed: {type(exc).__name__}: {exc}")
-            return ""
-        if not chosen:
-            return ""
-        target = Path(str(chosen[0]))
+        target = Path(target)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
@@ -541,19 +550,6 @@ class WebApp:
             return False
         self.shutdown()
         return True
-
-    def _window_events(self):
-        """The events of the window, so the X button asks first."""
-
-        class Events:
-            def __init__(self, app: "WebApp") -> None:
-                self.app = app
-
-            def closing(self) -> bool:
-                # True lets the window close.
-                return self.app.on_closing()
-
-        return Events(self)
 
     def _watch_the_closing(self) -> None:
         """Ask what the X button means, before the window goes away.

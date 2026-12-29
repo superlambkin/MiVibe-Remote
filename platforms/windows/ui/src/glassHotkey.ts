@@ -38,6 +38,10 @@ export interface GlassHotkey {
   spec: string;
   /** Why the hotkey cannot be used, or "" when it can. */
   error: string;
+  /** The key of the words, so they can be said in any language. */
+  errorKey: string;
+  /** The values of the words. */
+  errorParams: Record<string, string>;
 }
 
 /**
@@ -53,7 +57,12 @@ export function checkGlassHotkey(spec: string): GlassHotkey {
     .map((part) => part.trim().toLowerCase())
     .filter((part) => part.length > 0);
   if (parts.length === 0) {
-    return { spec: "", error: "a hotkey is needed" };
+    return {
+      spec: "",
+      error: "a hotkey is needed",
+      errorKey: "glass.hotkey.needHotkey",
+      errorParams: {},
+    };
   }
   return toGlassHotkey(parts);
 }
@@ -80,19 +89,39 @@ export function toGlassHotkey(tokens: string[]): GlassHotkey {
       keys.push(name);
       continue;
     }
-    return { spec: "", error: `the glasses do not know the key ${token}` };
+    return {
+      spec: "",
+      error: `the glasses do not know the key ${token}`,
+      errorKey: "glass.hotkey.unknownKey",
+      errorParams: { key: token },
+    };
   }
   if (keys.length === 0) {
-    return { spec: "", error: "a key is needed beside the modifiers" };
+    return {
+      spec: "",
+      error: "a key is needed beside the modifiers",
+      errorKey: "glass.hotkey.needKey",
+      errorParams: {},
+    };
   }
   // A key without a modifier becomes a hotkey of the whole Windows, and
   // the key never reaches any other program.  The function keys are the
   // only ones that are safe on their own.
-  if (modifiers.length === 0 && !keys.every((key) => /^f([1-9]|1[0-9]|2[0-4])$/.test(key))) {
+  if (
+    modifiers.length === 0 &&
+    !keys.every((key) => /^f([1-9]|1[0-9]|2[0-4])$/.test(key))
+  ) {
     return {
       spec: "",
       error: "a modifier such as ctrl is needed beside the key",
+      errorKey: "glass.hotkey.needModifier",
+      errorParams: {},
     };
   }
-  return { spec: [...modifiers, ...keys].join("+"), error: "" };
+  return {
+    spec: [...modifiers, ...keys].join("+"),
+    error: "",
+    errorKey: "",
+    errorParams: {},
+  };
 }

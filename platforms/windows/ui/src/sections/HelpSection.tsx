@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type AppConfig } from "../api/client";
 import { useI18n } from "../i18n";
+import { useApiCall } from "../components/useApiCall";
 import { Card, Field } from "../components/Primitives";
 
 interface HelpSectionProps {
@@ -15,34 +16,24 @@ export function HelpSection({
   notify,
 }: HelpSectionProps) {
   const { t } = useI18n();
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useApiCall(notify);
   const [draft, setDraft] = useState<AppConfig>(config ?? {});
 
   const current = config ?? {};
 
   const save = async () => {
-    setBusy(true);
-    try {
+    await run(async () => {
       await api.saveConfig(draft);
       onConfigChange(draft);
       notify(t("buttons.saved"), "ok");
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const restartBridge = async () => {
-    setBusy(true);
-    try {
+    await run(async () => {
       await api.restartBridge();
       notify(t("settings.bridgeRestarted"), "ok");
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (

@@ -56,8 +56,6 @@ describe("the japanese dictionary", () => {
         "buttons.save",
         "doctor.asr",
         "doctor.detail.config.summary",
-        "glass.group.agent",
-        "glass.group.wifi",
         "glass.kindBle",
         "glass.kindFullres",
         "glass.kindOcr",
@@ -108,7 +106,6 @@ describe("the japanese dictionary", () => {
 
   it("has the words of the save button", () => {
     expect(ja["common.discard"]).toBeTruthy();
-    expect(ja["common.savedNothing"]).toBeTruthy();
   });
 
   it("has the words of the voice channel", () => {

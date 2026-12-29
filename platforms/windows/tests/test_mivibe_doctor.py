@@ -9,6 +9,10 @@ import unittest
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 sys.path.insert(0, str(SOURCE))
 
+import re
+from unittest import mock
+
+from standalone import glass_bridge, mivibe_doctor
 from standalone.mivibe_doctor import (
     NAME_ASR,
     NAME_ATVV,
@@ -31,7 +35,14 @@ from standalone.mivibe_doctor import (
 
 
 def _ok(name: str) -> CheckResult:
-    return CheckResult(name=name, status=STATUS_OK, detail="ok")
+    # A check of the real program always says its words with a key, so
+    # the stand-in does the same.
+    return CheckResult(
+        name=name,
+        status=STATUS_OK,
+        detail="ok",
+        detail_key="doctor.detail.error",
+    )
 
 
 class DoctorOrderTests(unittest.TestCase):
@@ -112,17 +123,21 @@ class DoctorGlassesTests(unittest.TestCase):
             seen["address"] = address
             return _ok(NAME_GLASSES)
 
-        run_doctor_checks(
-            {"glasses": {"address": "AA:BB:CC:DD:EE:FF"}},
-            radio_check=lambda: _ok(NAME_BLUETOOTH),
-            pairing_check=lambda address: _ok(NAME_PAIRING),
-            atvv_check=lambda address: _ok(NAME_ATVV),
-            health_check=lambda url: _ok(NAME_ASR),
-            privilege_check=lambda: _ok(NAME_PRIVILEGE),
-            config_check=lambda: _ok(NAME_CONFIG),
-            microphone_check=lambda: _ok(NAME_MICROPHONE),
-            glasses_check=glasses,
-        )
+        # The address comes from the glasses themselves.
+        with mock.patch.object(
+            glass_bridge, "glasses_address", return_value="AA:BB:CC:DD:EE:FF"
+        ):
+            run_doctor_checks(
+                {},
+                radio_check=lambda: _ok(NAME_BLUETOOTH),
+                pairing_check=lambda address: _ok(NAME_PAIRING),
+                atvv_check=lambda address: _ok(NAME_ATVV),
+                health_check=lambda url: _ok(NAME_ASR),
+                privilege_check=lambda: _ok(NAME_PRIVILEGE),
+                config_check=lambda: _ok(NAME_CONFIG),
+                microphone_check=lambda: _ok(NAME_MICROPHONE),
+                glasses_check=glasses,
+            )
 
         self.assertEqual(seen["address"], "AA:BB:CC:DD:EE:FF")
 
@@ -150,6 +165,45 @@ class DoctorGlassesTests(unittest.TestCase):
             "AA:BB:CC:DD:EE:FF", device_check=lambda value: None
         )
         self.assertEqual(result.status, STATUS_FAIL)
+
+
+class DoctorWordsTests(unittest.TestCase):
+    """Every check says its words with a key, so they can be translated."""
+
+    def test_every_hint_has_a_key(self) -> None:
+        # A hint that is a fixed sentence is in the table of the keys.
+        # A hint that is not carries its own key.
+        source = Path(mivibe_doctor.__file__).read_text(encoding="utf-8")
+        for hint in set(re.findall(r'hint="([^"]*)"', source)):
+            self.assertIn(hint, mivibe_doctor.HINT_KEYS, hint)
+
+    def test_every_check_has_a_key_for_its_detail(self) -> None:
+        results = mivibe_doctor.run_doctor_checks(
+            {},
+            radio_check=lambda: _ok(NAME_BLUETOOTH),
+            pairing_check=lambda address: _ok(NAME_PAIRING),
+            glasses_check=lambda address: _ok(NAME_GLASSES),
+            atvv_check=lambda address: _ok(NAME_ATVV),
+            health_check=lambda url: _ok(NAME_ASR),
+            privilege_check=lambda: _ok(NAME_PRIVILEGE),
+            config_check=lambda: _ok(NAME_CONFIG),
+            microphone_check=lambda: _ok(NAME_MICROPHONE),
+        )
+
+        for result in results:
+            if result.detail:
+                self.assertTrue(result.detail_key, result.name)
+
+    def test_the_check_of_the_settings_says_its_words_with_a_key(self) -> None:
+        without_address = mivibe_doctor.check_config_validity({})
+        self.assertTrue(without_address.detail_key)
+        without_voice = mivibe_doctor.check_config_validity({"address": "AA"})
+        self.assertTrue(without_voice.detail_key)
+        with_voice = mivibe_doctor.check_config_validity(
+            {"address": "AA", "voice": {"text_mode": True}}
+        )
+        self.assertTrue(with_voice.detail_key)
+        self.assertIn("address", dict(with_voice.params))
 
 
 class DoctorResilienceTests(unittest.TestCase):

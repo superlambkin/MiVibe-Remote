@@ -34,6 +34,24 @@ export function describeAction(
 }
 
 /**
+ * The words of an action, with the program it opens.  The path is
+ * useful when the key opens an application.
+ */
+export function describeActionWithPath(
+  action: MappingAction | undefined,
+  path = "",
+  cycleLabel = "",
+  cycleTarget = ""
+): string {
+  const words = describeAction(action, cycleLabel, cycleTarget);
+  if (!words) return "";
+  if (action?.type === "command" && path) {
+    return `${words} (${path})`;
+  }
+  return words;
+}
+
+/**
  * The output of a key, looked up by the name of the key.  It is empty
  * when the key has no action.
  */

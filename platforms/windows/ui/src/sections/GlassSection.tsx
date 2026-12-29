@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   api,
   type GlassCapture,
@@ -9,10 +9,13 @@ import {
 import { useI18n } from "../i18n";
 import { Card, Pill, Toggle } from "../components/Primitives";
 import {
-  MODIFIER_CODES,
-  keyTokensFromCode,
-} from "../components/keyRecorder";
-import { checkGlassHotkey, toGlassHotkey } from "../glassHotkey";
+  checkGlassHotkey,
+  toGlassHotkey,
+  type GlassHotkey,
+} from "../glassHotkey";
+import { useKeyRecorder } from "../components/useKeyRecorder";
+import { useApiCall } from "../components/useApiCall";
+import { errorWords } from "../components/errorWords";
 
 type GlassValue = string | number | boolean | string[] | undefined;
 
@@ -34,7 +37,7 @@ export function GlassSection({
   const [captures, setCaptures] = useState<GlassCapture[]>([]);
   const [capturesDir, setCapturesDir] = useState("");
   const [available, setAvailable] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useApiCall(notify);
   // The shape of the settings, as the glasses tell it.
   const [schema, setSchema] = useState<GlassSchema>({
     groups: [],
@@ -53,7 +56,6 @@ export function GlassSection({
   const [recording, setRecording] = useState("");
   // The modifiers are remembered while they are held, so the left and the
   // right side of the keyboard stay apart.
-  const heldModifiers = useRef<string[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -66,7 +68,7 @@ export function GlassSection({
       setAvailable(Boolean(settings.available));
       setCapturesDir(settings.captures_dir ?? "");
     } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+      notify(errorWords(t, error), "error");
     }
   }, [notify, t]);
 
@@ -132,38 +134,18 @@ export function GlassSection({
       } catch (error) {
         setPending((current) => ({ ...current, [name]: "error" }));
         setErrors((current) => ({ ...current, [name]: (error as Error).message }));
-        notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+        notify(errorWords(t, error), "error");
       }
     },
     [config, notify, t]
   );
 
   // The key that is pressed while a hotkey is recorded.
-  useEffect(() => {
-    if (!recording) return;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === "Escape") {
-        // The escape key stops the recording, it is not a hotkey.
-        event.preventDefault();
-        event.stopPropagation();
-        heldModifiers.current = [];
-        setRecording("");
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      const held = heldModifiers.current;
-      if (MODIFIER_CODES.includes(event.code)) {
-        if (!held.includes(event.code)) held.push(event.code);
-        return;
-      }
-      const tokens = keyTokensFromCode([...held, event.code]);
-      held.length = 0;
-      if (tokens.length === 0) return;
+  const recordTokens = useCallback(
+    (tokens: string[]) => {
       const result = toGlassHotkey(tokens);
       if (!result.spec) {
-        notify(result.error, "error");
+        notify(wordsOf(result), "error");
         return;
       }
       const field = schema.fields[tab]?.find((item) => item.key === recording);
@@ -171,33 +153,32 @@ export function GlassSection({
         void save(tab, field, result.spec);
       }
       setRecording("");
-    };
+    },
+    [tab, schema.fields, notify, save, recording]
+  );
 
-    const onKeyUp = (event: KeyboardEvent) => {
-      const held = heldModifiers.current;
-      const index = held.indexOf(event.code);
-      if (index >= 0) held.splice(index, 1);
-    };
+  useKeyRecorder({
+    recording: recording !== "",
+    onTokens: recordTokens,
+    onCancel: () => setRecording(""),
+  });
 
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("keyup", onKeyUp, true);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("keyup", onKeyUp, true);
-    };
-  }, [recording, tab, schema.fields, notify, save]);
+  // The words of the hotkey are said in the language of the user.
+  const wordsOf = (result: GlassHotkey) => {
+    if (!result.errorKey) return result.error;
+    let words = t(result.errorKey as Parameters<typeof t>[0]);
+    for (const [key, value] of Object.entries(result.errorParams)) {
+      words = words.replace(`{${key}}`, value);
+    }
+    return words;
+  };
 
   const remove = async (name: string) => {
-    setBusy(true);
-    try {
+    await run(async () => {
       await api.deleteGlassCapture(name);
       notify(`${t("glass.deleted")}: ${name}`, "ok");
       await query();
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   // The filters of the pictures.  The server does the picking, so the
@@ -227,7 +208,7 @@ export function GlassSection({
         setCapturesDir(answer.captures_dir);
       }
     } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+      notify(errorWords(t, error), "error");
     }
   }, [kind, dateFrom, dateTo, order, notify, t]);
 
@@ -254,22 +235,16 @@ export function GlassSection({
     if (!window.confirm(question)) {
       return;
     }
-    setBusy(true);
-    try {
+    await run(async () => {
       const answer = await api.deleteGlassCaptures(names);
       notify(`${t("glass.deleted")}: ${answer.deleted.length}`, "ok");
       setChosen(new Set());
       await query();
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const savePicture = async (name: string) => {
-    setBusy(true);
-    try {
+    await run(async () => {
       const answer = await api.saveGlassPicture(name);
       if (answer.path) {
         notify(
@@ -279,17 +254,12 @@ export function GlassSection({
       } else {
         notify(t("glass.savePictureNothing"), "error");
       }
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const testAgent = async () => {
-    setBusy(true);
     notify(t("glass.agentTesting"), "ok");
-    try {
+    await run(async () => {
       const answer = await api.testGlassAgent();
       if (answer.error || !answer.found) {
         notify(
@@ -299,11 +269,7 @@ export function GlassSection({
         return;
       }
       notify(`${t("glass.agentTestOk")}: ${answer.answer}`, "ok");
-    } catch (error) {
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -446,7 +412,7 @@ export function GlassSection({
                         // hotkey they cannot use, so it is refused here.
                         const result = checkGlassHotkey(event.target.value);
                         if (!result.spec) {
-                          notify(result.error, "error");
+                          notify(wordsOf(result), "error");
                           return;
                         }
                         void save(tab, field, result.spec);
@@ -457,10 +423,9 @@ export function GlassSection({
                       className={`btn btn--small${
                         recording === field.key ? " btn--primary" : ""
                       }`}
-                      onClick={() => {
-                        heldModifiers.current = [];
-                        setRecording(recording === field.key ? "" : field.key);
-                      }}
+                      onClick={() =>
+                        setRecording(recording === field.key ? "" : field.key)
+                      }
                       disabled={field.readonly}
                     >
                       {t("buttons.record")}
@@ -545,6 +510,7 @@ export function GlassSection({
 
       <Card title={t("glass.capturesTitle")} hint={capturesDir}>
         <div className="gallerybar">
+          <span className="field__label">{t("glass.filterKind")}</span>
           <div className="gallerybar__chips">
             {(["", "ble", "fullres", "ocr", "live", "photo"] as const).map((item) => (
               <button

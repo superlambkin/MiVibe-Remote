@@ -2,6 +2,7 @@ import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
 import { copyText } from "../components/clipboard";
 import { api, type AppState } from "../api/client";
+import { errorWords } from "../components/errorWords";
 
 export function StatusSection({
   state,
@@ -48,7 +49,7 @@ export function StatusSection({
       onChanged?.();
     } catch (error) {
       notify(
-        `${t("common.error")}: ${(error as Error).message}`,
+        errorWords(t, error),
         "error"
       );
     }

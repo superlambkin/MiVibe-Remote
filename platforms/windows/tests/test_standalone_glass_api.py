@@ -241,6 +241,15 @@ class GlassRouteTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(payload["data"]["path"], "")
 
+    def test_the_words_of_the_error_carry_a_key(self) -> None:
+        # The window says the error in the language of the user, so the
+        # server sends the key of the words with it.
+        status, payload = self._call("POST", "/api/glass/captures/save", b"{}")
+
+        self.assertEqual(status, 400)
+        self.assertTrue(payload["error_key"])
+        self.assertEqual(payload["error_key"], "api.error.noPictureName")
+
     def test_a_picture_without_a_name_is_refused(self) -> None:
         status, payload = self._call("POST", "/api/glass/captures/save", b"{}")
         self.assertEqual(status, 400)
