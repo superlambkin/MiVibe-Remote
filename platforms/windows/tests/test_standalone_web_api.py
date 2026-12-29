@@ -381,5 +381,21 @@ class LogTests(unittest.TestCase):
             self.assertIn("name", device)
 
 
+    def test_the_network_interfaces_are_served(self) -> None:
+        status, payload = self._call("GET", "/api/glass/interfaces")
+        self.assertEqual(status, 200)
+        interfaces = payload["data"]["interfaces"]
+        self.assertIsInstance(interfaces, list)
+        for name in interfaces:
+            self.assertIsInstance(name, str)
+            self.assertTrue(name.strip())
+
+    def test_the_network_interfaces_of_this_machine_are_named(self) -> None:
+        status, payload = self._call("GET", "/api/glass/interfaces")
+        self.assertEqual(status, 200)
+        # この機械には WLAN と WLAN 2 がある
+        self.assertIn("WLAN", payload["data"]["interfaces"])
+
+
 if __name__ == "__main__":
     unittest.main()

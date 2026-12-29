@@ -789,6 +789,19 @@ def _check_origin(request) -> None:
     raise ApiError(403, "このリクエストは許可されていません")
 
 
+def _glass_interfaces() -> dict:
+    """The network cards of this machine, so the user can pick one.
+
+    A machine with two network cards has to say which one is used for
+    the glasses and which one for the home network, so the names are
+    given here.
+    """
+
+    from standalone.network_interfaces import list_interfaces
+
+    return {"interfaces": list_interfaces()}
+
+
 def _glass_schema() -> dict:
     """The shape of the settings of the glasses."""
 
@@ -922,6 +935,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": _glass_config()}
         elif path == "/api/glass/schema" and method == "GET":
             payload = {"ok": True, "data": _glass_schema()}
+        elif path == "/api/glass/interfaces" and method == "GET":
+            payload = {"ok": True, "data": _glass_interfaces()}
         elif path == "/api/glass/config" and method == "POST":
             payload = {"ok": True, "data": _glass_save_config(_read_body(request))}
         elif path == "/api/glass/captures" and method == "GET":
