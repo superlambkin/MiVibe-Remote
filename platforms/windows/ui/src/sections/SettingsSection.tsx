@@ -170,7 +170,7 @@ export function SettingsSection({
         <div className="field" style={{ marginTop: 18 }}>
           <span className="field__label">{t("settings.voiceTarget")}</span>
           <div className="segmented">
-            {(["asr", "windows"] as const).map((target) => (
+            {(["asr", "auto", "windows"] as const).map((target) => (
               <button
                 key={target}
                 className={`segmented__button${
@@ -183,7 +183,9 @@ export function SettingsSection({
               >
                 {target === "asr"
                   ? t("settings.voiceTargetAsr")
-                  : t("settings.voiceTargetWindows")}
+                  : target === "auto"
+                    ? t("settings.voiceTargetAuto")
+                    : t("settings.voiceTargetWindows")}
               </button>
             ))}
           </div>

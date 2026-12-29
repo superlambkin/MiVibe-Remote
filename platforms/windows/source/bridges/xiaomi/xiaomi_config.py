@@ -173,10 +173,16 @@ DEFAULT_ADDRESS = ""
 DEFAULT_VOICE_MIN_HOLD_MS = 1000
 DEFAULT_VOICE_RELEASE_DEBOUNCE_MS = 250
 # Where the text of a microphone hold comes from.  The bridge can ask the
-# local ASR server, or it can open the voice typing of Windows (Win+H).
+# local ASR server, it can open the voice typing of Windows (Win+H), or it
+# can remember the window that was in front and type the text there ("auto").
 VOICE_INPUT_TARGET_ASR = "asr"
+VOICE_INPUT_TARGET_AUTO = "auto"
 VOICE_INPUT_TARGET_WINDOWS = "windows"
-VOICE_INPUT_TARGETS = (VOICE_INPUT_TARGET_ASR, VOICE_INPUT_TARGET_WINDOWS)
+VOICE_INPUT_TARGETS = (
+    VOICE_INPUT_TARGET_ASR,
+    VOICE_INPUT_TARGET_AUTO,
+    VOICE_INPUT_TARGET_WINDOWS,
+)
 # The voice typing of Windows opens with this chord and with no other one.
 VOICE_WINDOWS_HOTKEY = "win+h"
 # Where the sound of the voice input comes from.  The remote brings its
@@ -636,12 +642,15 @@ def voice_input_target(value: object) -> str:
     """Return the voice input target, whatever the user wrote.
 
     The voice typing of Windows is written in several ways, and all of
-    them mean the same target.
+    them mean the same target.  The auto target keeps the window that
+    was in front when the microphone was pressed.
     """
 
     text = str(value or "").strip().casefold()
     if text in {"windows", "win", "win_h", "win+h", "voice_typing", "win_voice"}:
         return VOICE_INPUT_TARGET_WINDOWS
+    if text == VOICE_INPUT_TARGET_AUTO:
+        return VOICE_INPUT_TARGET_AUTO
     return VOICE_INPUT_TARGET_ASR
 
 

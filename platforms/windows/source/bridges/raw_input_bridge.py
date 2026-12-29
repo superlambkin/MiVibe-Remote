@@ -583,6 +583,63 @@ def bring_to_front(handle: int) -> bool:
     return True
 
 
+def foreground_window() -> tuple[int, str, str]:
+    """The window that is in front: its handle, class and title.
+
+    The voice input takes the window of the press, so the text of the
+    voice can go back to the window the user was writing in, even when
+    another window came to the front while the microphone was held.
+    """
+
+    if not hasattr(ctypes, "windll"):
+        return (0, "", "")
+    try:
+        handle = int(user32.GetForegroundWindow() or 0)
+    except Exception:  # noqa: BLE001 - the desktop may not be there
+        return (0, "", "")
+    if not handle:
+        return (0, "", "")
+
+    def read_text(call) -> str:
+        try:
+            buffer = ctypes.create_unicode_buffer(512)
+            call(handle, buffer, len(buffer))
+            return str(buffer.value)
+        except Exception:  # noqa: BLE001 - the window may be gone
+            return ""
+
+    return (handle, read_text(user32.GetClassNameW), read_text(user32.GetWindowTextW))
+
+
+def window_at_point(handle: int) -> bool:
+    """Tell whether the window handle is still a window.
+
+    A window can be closed while the microphone is held, so the window
+    of the press is asked again before it is brought to the front.
+    """
+
+    if not hasattr(ctypes, "windll"):
+        return False
+    try:
+        return bool(user32.IsWindow(int(handle)))
+    except Exception:  # noqa: BLE001 - the window may be gone
+        return False
+
+
+def bring_the_window_to_the_front(handle: int) -> bool:
+    """Bring the window of the press back to the front.
+
+    The window is asked first, because a window that was closed in the
+    meantime cannot come back.  The way of taking the foreground is the
+    shared one of the bridge, so every window comes to the front in the
+    same manner.
+    """
+
+    if not window_at_point(handle):
+        return False
+    return bring_to_front(int(handle))
+
+
 def maximize_window(handle: int) -> bool:
     """Make the window as big as the screen.
 

@@ -72,11 +72,15 @@ class VoiceSession:
         transcribe: Callable[[bytes], str] | None = None,
         inject_text: Callable[[str], None] | None = None,
         clock: Callable[[], float] | None = None,
+        foreground: Callable[[], tuple[int, str, str]] | None = None,
+        restore_window: Callable[[int], bool] | None = None,
     ) -> None:
         self.settings = settings or VoiceSessionSettings()
         self._transcribe = transcribe or self._default_transcribe
         self._inject_text = inject_text or self._default_inject_text
         self._clock = clock or time.monotonic
+        self._foreground = foreground or self._default_foreground_window
+        self._restore_window = restore_window
         self._lock = threading.Lock()
         self._active = False
         self._started_at = 0.0
@@ -85,6 +89,8 @@ class VoiceSession:
         self._session_count = 0
         self._injection_count = 0
         self._device_source = None
+        # The window that was in front when the press started (auto mode).
+        self._remembered_window = (0, "", "")
 
     def start_device_source(self, device: str) -> bool:
         """Take the sound from a recording device of Windows.
@@ -158,6 +164,12 @@ class VoiceSession:
 
         with self._lock:
             return self._injection_count
+
+    @property
+    def remembered_window(self) -> tuple[int, str, str]:
+        """The window that was in front when the press started (auto mode)."""
+
+        return self._remembered_window
 
     def set_sample_rate(self, sample_rate: int) -> None:
         """Follow the sample rate the remote actually negotiated."""
@@ -282,6 +294,21 @@ class VoiceSession:
         self._started_at = moment
         self._pcm = bytearray()
         self._session_count += 1
+        # The window of the press is kept at the first moment, so the
+        # text goes back to it even when another window comes to the
+        # front while the microphone is held.
+        self._remembered_window = self._capture_foreground_window()
+
+    def _capture_foreground_window(self) -> tuple[int, str, str]:
+        """The window that is in front at the first moment of the press."""
+
+        if self.settings.input_target != "auto":
+            return (0, "", "")
+        try:
+            handle, window_class, title = self._foreground()
+            return (int(handle or 0), str(window_class or ""), str(title or ""))
+        except Exception:  # noqa: BLE001 - the desktop may not be there
+            return (0, "", "")
 
     def _moment(self, now: float | None) -> float:
         if now is not None:
@@ -296,10 +323,40 @@ class VoiceSession:
             timeout=self.settings.asr_timeout,
         )
 
+    def _default_foreground_window(self) -> tuple[int, str, str]:
+        from bridges import raw_input_bridge
+
+        return raw_input_bridge.foreground_window()
+
     def _default_inject_text(self, text: str) -> None:
         from bridges import raw_input_bridge
 
+        if self.settings.input_target == "auto":
+            self._restore_the_remembered_window(raw_input_bridge)
         raw_input_bridge.send_text(text)
+
+    def _restore_the_remembered_window(self, bridge) -> None:
+        """Put the window of the press in front of the typed text.
+
+        The window can be gone while the microphone was held, so the
+        text falls back to the window that has the focus now.
+        """
+
+        handle = self._remembered_window[0]
+        if not handle:
+            return
+        restore = self._restore_window
+        if restore is not None:
+            brought = bool(restore(int(handle)))
+        else:
+            brought = bool(bridge.bring_the_window_to_the_front(int(handle)))
+        if not brought:
+            print(
+                "XIAOMI VOICE target_window_gone "
+                "(the window of the press is away, so the text goes to "
+                "the window that has the focus)",
+                flush=True,
+            )
 
     def _run_asr(self, samples: list[int]) -> None:
         try:
