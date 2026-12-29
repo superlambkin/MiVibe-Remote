@@ -214,7 +214,7 @@ def build_state(context: ApiContext) -> dict:
             ),
             "command": command,
         },
-        "logs": _log_tail(context.log_dir),
+        "logs": _log_tail(context.log_dir, glasses_dir=_glasses_log_dir(context)),
         # The profile that a key with the cycle action switches to now.
         "cycle_target": cycle_target,
         "battery": context.battery(),
@@ -278,7 +278,23 @@ def _decode_log(raw: bytes) -> str:
     return "\n".join(decoded)
 
 
-def _log_tail(log_dir: Path, lines: int = 80) -> list[dict]:
+# The logs of the glasses are marked with this prefix in the state, so
+# the screen can tell them apart from the logs of the program.
+GLASSES_LOG_PREFIX = "AIGlasses/"
+
+
+def _glasses_log_dir(context: ApiContext) -> Path:
+    """The folder where the bridge of the glasses keeps its log."""
+
+    from standalone import glass_bridge
+
+    told = context.extra.get("glasses_log_dir")
+    if isinstance(told, Path):
+        return told
+    return glass_bridge.log_directory()
+
+
+def _log_tail(log_dir: Path, lines: int = 80, glasses_dir: Path | None = None) -> list[dict]:
     entries: list[dict] = []
     if not log_dir.is_dir():
         return entries
@@ -289,6 +305,20 @@ def _log_tail(log_dir: Path, lines: int = 80) -> list[dict]:
             continue
         content = _decode_log(raw).splitlines()
         entries.append({"name": path.name, "lines": content[-lines:]})
+
+    # The glasses keep their own log in their own folder, so the state
+    # screen can show it beside the logs of the program.  The name is
+    # marked, so the two cannot be mistaken for each other.
+    if glasses_dir is not None and glasses_dir.is_dir():
+        for path in sorted(glasses_dir.glob("*.log")):
+            try:
+                raw = path.read_bytes()
+            except OSError:
+                continue
+            content = _decode_log(raw).splitlines()
+            entries.append(
+                {f"name": GLASSES_LOG_PREFIX + path.name, "lines": content[-lines:]}
+            )
     return entries
 
 
@@ -307,21 +337,62 @@ def _clear_log(context: ApiContext, payload: dict) -> dict:
             "ログ名が指定されていません",
             key="api.error.noLogName",
         )
-    if Path(name).name != name or not name.endswith(".log"):
+    if not name.endswith(".log"):
         raise ApiError(
             400,
             "ログ名が正しくありません",
             key="api.error.badLogName",
         )
-    try:
-        target = (context.log_dir / name).resolve()
-        target.relative_to(context.log_dir.resolve())
-    except (OSError, ValueError):
-        raise ApiError(
-            400,
-            "ログ名が正しくありません",
-            key="api.error.badLogName",
-        ) from None
+
+    # The log of the glasses is marked with its folder, so the file of
+    # the glasses is emptied, and the file of the program is not.
+    if name.startswith(GLASSES_LOG_PREFIX):
+        rest = name[len(GLASSES_LOG_PREFIX) :]
+        if Path(rest).name != rest:
+            raise ApiError(
+                400,
+                "ログ名が正しくありません",
+                key="api.error.badLogName",
+            )
+        folder = _glasses_log_dir(context)
+        if not folder.is_dir():
+            raise ApiError(
+                404,
+                "ログが見つかりません",
+                key="api.error.noSuchLog",
+            )
+        try:
+            target = (folder / rest).resolve()
+            target.relative_to(folder.resolve())
+        except (OSError, ValueError):
+            raise ApiError(
+                400,
+                "ログ名が正しくありません",
+                key="api.error.badLogName",
+            ) from None
+    else:
+        if Path(name).name != name:
+            raise ApiError(
+                400,
+                "ログ名が正しくありません",
+                key="api.error.badLogName",
+            )
+        folder = context.log_dir
+        if not folder.is_dir():
+            raise ApiError(
+                404,
+                "ログが見つかりません",
+                key="api.error.noSuchLog",
+            )
+        try:
+            target = (folder / name).resolve()
+            target.relative_to(folder.resolve())
+        except (OSError, ValueError):
+            raise ApiError(
+                400,
+                "ログ名が正しくありません",
+                key="api.error.badLogName",
+            ) from None
     if not target.is_file():
         raise ApiError(
             404,

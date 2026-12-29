@@ -105,10 +105,18 @@ export function StatusSection({
 
       {state?.logs?.map((entry) => {
         const text = entry.lines.join("\n");
+        // The log of the glasses carries the folder in its name, so the
+        // screen can say whose log it is.
+        const isGlasses = entry.name.startsWith("AIGlasses/");
+        const fileName = isGlasses ? entry.name.slice("AIGlasses/".length) : entry.name;
         return (
           <Card
             key={entry.name}
-            title={`${t("status.logs")} · ${entry.name}`}
+            title={
+              isGlasses
+                ? `${t("status.logs")} · ${t("status.glassesLog")} · ${fileName}`
+                : `${t("status.logs")} · ${fileName}`
+            }
             aside={
               <span className="logtools">
                 <button

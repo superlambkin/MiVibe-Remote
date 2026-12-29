@@ -42,6 +42,17 @@ def config_path() -> Path:
     return app_data / "AIGlasses" / "config.json"
 
 
+def log_directory() -> Path:
+    """The folder where the bridge of the glasses keeps its log.
+
+    The bridge writes its own words into its own folder, so the state
+    screen can show them beside the logs of the program.
+    """
+
+    app_data = Path(os.environ.get("APPDATA", str(Path.home())))
+    return app_data / "AIGlasses" / "logs"
+
+
 def captures_dir(config: dict | None = None) -> Path:
     """The folder with the pictures of the glasses."""
 
