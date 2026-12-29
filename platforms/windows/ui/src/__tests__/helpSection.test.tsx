@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { HelpSection } from "../sections/HelpSection";
 import { I18nProvider } from "../i18n";
+import { en, ja, zh } from "../i18n/messages";
 import { RELEASE_HISTORY } from "../releaseHistory";
 
 function renderHelp() {
@@ -16,30 +17,76 @@ function renderHelp() {
   );
 }
 
+/** The screens that the guide tells about. */
+type MessageKey = keyof typeof ja;
+
+const GUIDE_SCREENS: { title: MessageKey; text: MessageKey }[] = [
+  { title: "help.guide.buttons", text: "help.guide.buttonsText" },
+  { title: "help.guide.presets", text: "help.guide.presetsText" },
+  { title: "help.guide.glass", text: "help.guide.glassText" },
+  { title: "help.guide.settings", text: "help.guide.settingsText" },
+  { title: "help.guide.doctor", text: "help.guide.doctorText" },
+  { title: "help.guide.monitor", text: "help.guide.monitorText" },
+  { title: "help.guide.status", text: "help.guide.statusText" },
+  { title: "help.guide.tray", text: "help.guide.trayText" },
+  { title: "help.guide.power", text: "help.guide.powerText" },
+];
+
 describe("the help of the program", () => {
   it("tells what every screen is for", () => {
     renderHelp();
 
     expect(screen.getByText("使い方")).toBeTruthy();
-    expect(screen.getByText("キー割り当て")).toBeTruthy();
-    expect(screen.getByText("プリセット設定")).toBeTruthy();
-    expect(screen.getByText("AI グラス")).toBeTruthy();
-    expect(screen.getByText("環境チェック")).toBeTruthy();
-    expect(screen.getByText("キー入力テスト")).toBeTruthy();
-    expect(screen.getByText("状態")).toBeTruthy();
+    for (const guide of GUIDE_SCREENS) {
+      expect(screen.getByText(ja[guide.title])).toBeTruthy();
+    }
+  });
+
+  it("explains every screen", () => {
+    renderHelp();
+
+    for (const guide of GUIDE_SCREENS) {
+      const text = ja[guide.text];
+      expect(text.length, guide.text).toBeGreaterThan(20);
+      expect(screen.getByText(text)).toBeTruthy();
+    }
   });
 
   it("tells that the tray keeps the program alive", () => {
     renderHelp();
 
     expect(screen.getByText("トレイから使う")).toBeTruthy();
+    expect(ja["help.guide.trayText"]).toContain("トレイ");
   });
 
   it("tells that the power key fills the screen", () => {
     renderHelp();
 
     expect(screen.getByText("Power キーでアプリを出す")).toBeTruthy();
-    expect(screen.getByText(/最大化してすぐ作業できる/)).toBeTruthy();
+    expect(ja["help.guide.powerText"]).toContain("最大化");
+  });
+
+  it("quotes the names of the buttons that really exist", () => {
+    // The guide tells the user what to press, so the names it quotes
+    // have to be the names of the buttons of the window.
+    expect(ja["help.guide.buttonsText"]).toContain(ja["buttons.target"]);
+    expect(ja["help.guide.presetsText"]).toContain(ja["preset.clearKeys"]);
+    expect(zh["help.guide.presetsText"]).toContain(zh["preset.clearKeys"]);
+    expect(en["help.guide.presetsText"]).toContain(en["preset.clearKeys"]);
+  });
+
+  it("uses the name of the screen of the navigation", () => {
+    // The guide names the screens, so the names are the ones of the
+    // navigation.
+    expect(ja["help.guide.buttons"]).toBe(ja["nav.buttons"]);
+    expect(ja["help.guide.presets"]).toBe(ja["nav.presets"]);
+    expect(ja["help.guide.glass"]).toBe(ja["nav.glass"]);
+    expect(ja["help.guide.settings"]).toBe(ja["nav.settings"]);
+    expect(ja["help.guide.doctor"]).toBe(ja["nav.doctor"]);
+    expect(ja["help.guide.monitor"]).toBe(ja["nav.monitor"]);
+    expect(ja["help.guide.status"]).toBe(ja["nav.status"]);
+    expect(zh["help.guide.doctor"]).toBe(zh["nav.doctor"]);
+    expect(en["help.guide.doctor"]).toBe(en["nav.doctor"]);
   });
 });
 
@@ -72,6 +119,18 @@ describe("the history of the versions", () => {
       expect(note.added.length, note.version).toBeGreaterThan(0);
       expect(note.improved.length, note.version).toBeGreaterThan(0);
       expect(note.fixed.length, note.version).toBeGreaterThan(0);
+    }
+  });
+
+  it("tells the versions in the same words", () => {
+    // Every version says what it added, improved and fixed, in the same
+    // way, so the list reads as one.  The words of the list do not
+    // carry a mark of their own, so the list of the new version reads
+    // like the older ones.
+    for (const note of RELEASE_HISTORY) {
+      for (const item of note.added) {
+        expect(item, note.version).not.toMatch(/[。！？]$/);
+      }
     }
   });
 });

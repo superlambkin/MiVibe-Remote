@@ -55,6 +55,11 @@ function parseArgs(argv) {
 /** The result of the run, as one line of JSON. */
 function emit(value) {
   process.stdout.write(`${JSON.stringify(value)}\n`);
+  // The run failed, so the caller that looks at the number of the
+  // program knows that there is no picture.
+  if (value && value.ok === false) {
+    process.exitCode = 1;
+  }
 }
 
 /** The failure of the run, with the picture that shows it. */
@@ -134,13 +139,16 @@ async function enterImageMode(page) {
  * The picture that Gemini made, as the bytes of a file.
  *
  * The picture of the answer is a blob of the page, so it is drawn on a
- * canvas and read from there.
+ * canvas and read from there.  Only a picture that appeared after the
+ * prompt is taken, so the picture of an older chat is never used.
  */
-async function collectImage(page) {
+async function collectImage(page, known) {
   const deadline = Date.now() + 180000;
   while (Date.now() < deadline) {
-    const data = await page.evaluate(() => {
-      const node = document.querySelector('img.image.loaded') || document.querySelector('img.image');
+    const data = await page.evaluate((before) => {
+      const nodes = Array.from(document.querySelectorAll('img.image'));
+      const fresh = nodes.filter((node) => !before.includes(node.currentSrc || node.src || ''));
+      const node = fresh.find((item) => item.naturalWidth) || fresh[0];
       if (!node || !node.naturalWidth) return null;
       const canvas = document.createElement('canvas');
       canvas.width = node.naturalWidth;
@@ -150,7 +158,7 @@ async function collectImage(page) {
       const bytes = canvas.toDataURL('image/png').split(',')[1] ?? '';
       if (!bytes) return null;
       return { bytes, width: node.naturalWidth, height: node.naturalHeight };
-    });
+    }, known);
     if (data) {
       const bytes = Buffer.from(data.bytes, 'base64');
       if (bytes.length > 8192) {
@@ -162,12 +170,27 @@ async function collectImage(page) {
   return null;
 }
 
+/** The pictures that are on the page now. */
+async function knownPictures(page) {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll('img.image')).map(
+      (node) => node.currentSrc || node.src || '',
+    ),
+  );
+}
+
 /**
  * A new chat, so the pictures of the other chats are not in the way.
  */
 async function startNewChat(page) {
   const entry = page.locator('gem-nav-list-item:has-text("チャットを新規作成")').first();
-  if ((await entry.count().catch(() => 0)) === 0) return false;
+  if ((await entry.count().catch(() => 0)) === 0) {
+    // The name of the entry changes with the language of the page, so
+    // the chat is not started when it is not found.  The pictures that
+    // were on the page are remembered, so an older picture is not
+    // taken for the new one.
+    return false;
+  }
   await entry.click({ force: true, timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(3000);
   return true;
@@ -244,6 +267,10 @@ async function main() {
     }
     const field = (await input.count().catch(() => 0)) > 0 ? input : page.locator('rich-textarea .ql-editor').first();
 
+    // The pictures that are on the page now are remembered, so only a
+    // picture that appears after the prompt is taken.
+    const known = await knownPictures(page);
+
     await field.click({ force: true });
     await field.type(args.prompt, { delay: 20 });
     await page.waitForTimeout(500);
@@ -252,7 +279,7 @@ async function main() {
     const deadline = Date.now() + args.timeoutMs;
     let image = null;
     while (Date.now() < deadline && !image) {
-      image = await collectImage(page);
+      image = await collectImage(page, known);
       if (!image) {
         // The server may refuse the request, so the reason is read
         // before the wait is over.

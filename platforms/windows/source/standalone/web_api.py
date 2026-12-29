@@ -14,6 +14,7 @@ import json
 import os
 import queue
 import threading
+import time
 from pathlib import Path
 import traceback
 from typing import Any, Callable, Mapping
@@ -119,6 +120,8 @@ class ApiContext:
     available_presets: Callable[[], list[str]] | None = None
     autostart_value_name: str = autostart_module.DEFAULT_VALUE_NAME
     autostart_command: Callable[[], str] = autostart_module.pythonw_autostart_command
+    # The report of the checks, so the answer is fast.
+    doctor: "DoctorReport" = field(default_factory=lambda: DoctorReport())
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -368,6 +371,80 @@ def _doctor_payload() -> dict:
         "fail": sum(1 for item in results if item.status == STATUS_FAIL),
         "exit_code": exit_code_for(results),
     }
+
+
+class DoctorReport:
+    """The report of the checks, so the answer is fast.
+
+    One of the checks waits for the voice server, and a server that is
+    not there takes a while to say so.  The report is therefore kept, and
+    a new one is made in the background, so the screen of the checks
+    opens at once.
+    """
+
+    def __init__(self, fresh_after: float = 30.0) -> None:
+        # The seconds the report is used before a new one is made.
+        self.fresh_after = fresh_after
+        self._lock = threading.Lock()
+        self._payload: dict = {"items": [], "ok": 0, "warn": 0, "fail": 0, "exit_code": 0}
+        self._made_at = 0.0
+        self._thread: threading.Thread | None = None
+
+    def payload(self, refresh: bool = False) -> dict:
+        """The report of the checks, made at once when there is one.
+
+        With `refresh` the report is made again, and the answer waits
+        for it.  It is used when the user asks for the checks to be done
+        again.
+        """
+
+        with self._lock:
+            fresh = (time.monotonic() - self._made_at) < self.fresh_after
+            first = self._made_at == 0.0
+            if not fresh and not first and self._thread is None:
+                self._start_in_the_background()
+            payload = copy.deepcopy(self._payload)
+        if first or refresh:
+            # There is no report yet, or the user asked for a new one.
+            # The lock is not held here, so the report that is made in
+            # the background does not wait for this one.
+            self._make()
+            with self._lock:
+                payload = copy.deepcopy(self._payload)
+        return payload
+
+    def wait_for_the_background(self, seconds: float = 5.0) -> None:
+        """Wait for the report that is made in the background."""
+
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout=seconds)
+        with self._lock:
+            self._thread = None
+
+    def _start_in_the_background(self) -> None:
+        self._thread = threading.Thread(
+            target=self._make,
+            name="mivibe-doctor",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def _make(self) -> None:
+        try:
+            payload = _doctor_payload()
+        except Exception as exc:  # noqa: BLE001 - the report says it
+            payload = {
+                "items": [],
+                "ok": 0,
+                "warn": 0,
+                "fail": 0,
+                "exit_code": 1,
+                "error": str(exc),
+            }
+        with self._lock:
+            self._payload = payload
+            self._made_at = time.monotonic()
 
 
 def _save_config(context: ApiContext, payload: dict) -> dict:
@@ -1191,7 +1268,11 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
         if path == "/api/state" and method == "GET":
             payload = {"ok": True, "data": build_state(context)}
         elif path == "/api/doctor" and method == "GET":
-            payload = {"ok": True, "data": _doctor_payload()}
+            # The report that is kept is used, so the answer comes at
+            # once.  The user can ask for the checks to be done again.
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(request.path).query)
+            refresh = query.get("refresh", ["0"])[0] in {"1", "true", "yes"}
+            payload = {"ok": True, "data": context.doctor.payload(refresh=refresh)}
         elif path == "/api/system/bluetooth-settings" and method == "POST":
             payload = {"ok": True, "data": _open_bluetooth_settings()}
         elif path == "/api/preset/activate" and method == "POST":

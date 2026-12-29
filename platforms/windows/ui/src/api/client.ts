@@ -635,10 +635,10 @@ export const api = {
       body: "{}",
     });
   },
-  doctor: async (): Promise<DoctorReport> =>
+  doctor: async (refresh = false): Promise<DoctorReport> =>
     MOCK_MODE
       ? (await import("./mock")).mockDoctor()
-      : request<DoctorReport>("/api/doctor"),
+      : request<DoctorReport>(`/api/doctor${refresh ? "?refresh=1" : ""}`),
   saveConfig: async (config: AppConfig) => {
     if (MOCK_MODE) {
       const { mockState } = await import("./mock");

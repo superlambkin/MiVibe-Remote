@@ -15,7 +15,6 @@ import socket
 import sys
 import threading
 from typing import Callable
-
 from standalone.web_api import ApiContext, _event_stream, handle_request
 
 
@@ -62,6 +61,29 @@ class _Handler(SimpleHTTPRequestHandler):
 
     def log_message(self, format: str, *args) -> None:  # noqa: A002 - stdlib name
         pass
+
+    def handle_one_request(self) -> None:
+        """Answer one request, and keep going when the visitor goes away.
+
+        A browser that is closed while it waits leaves the connection
+        broken.  That is normal, so it is not written in the log as a
+        failure of the program.
+        """
+
+        try:
+            super().handle_one_request()
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            self.close_connection = True
+
+    def handle_error(self, request, client_address) -> None:  # noqa: A002 - stdlib name
+        """Write a failure in the log, unless the visitor just went away."""
+
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            # The visitor closed the window while it waited.  That is
+            # normal, so it is not a failure of the program.
+            return
+        super().handle_error(request, client_address)
 
     def _send(self, status: int, body: bytes, content_type: str) -> None:
         self.send_response(status)

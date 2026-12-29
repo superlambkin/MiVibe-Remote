@@ -528,14 +528,19 @@ class XiaomiSpecialKeyHook:
             return bridge_core
 
     @staticmethod
-    def _start_a_program(arguments: list[str], cwd: str | None = None) -> None:
-        """Start the program of a command action."""
+    def _start_a_program(arguments: list[str], cwd: str | None = None) -> int | None:
+        """Start the program of a command action.
 
-        subprocess.Popen(
+        The number of the program that was started is given back, so the
+        window of that program is the one that is made big.
+        """
+
+        process = subprocess.Popen(
             list(arguments),
             cwd=cwd or None,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
+        return process.pid
 
     def _perform_button_action(self, name: str) -> bool:
         action = self._first_button_action(name)

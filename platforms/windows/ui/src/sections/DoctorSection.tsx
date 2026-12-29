@@ -8,10 +8,10 @@ export function DoctorSection() {
   const [report, setReport] = useState<DoctorReport | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (refresh = false) => {
     setBusy(true);
     try {
-      setReport(await api.doctor());
+      setReport(await api.doctor(refresh));
     } catch {
       setReport(null);
     } finally {
@@ -21,6 +21,15 @@ export function DoctorSection() {
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  // The report is made in the background of the program, so the screen
+  // is looked at again now and then to show what changed.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void load();
+    }, 10000);
+    return () => window.clearInterval(timer);
   }, [load]);
 
   const toneOf = (status: string) =>
@@ -62,7 +71,7 @@ export function DoctorSection() {
       title={t("doctor.title")}
       hint={t("doctor.hint")}
       aside={
-        <button className="btn btn--small" onClick={load} disabled={busy}>
+        <button className="btn btn--small" onClick={() => void load(true)} disabled={busy}>
           {busy ? t("common.loading") : t("doctor.refresh")}
         </button>
       }

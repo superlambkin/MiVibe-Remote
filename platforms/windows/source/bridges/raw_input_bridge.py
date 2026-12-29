@@ -546,32 +546,18 @@ def activate_window(window_class: str = "", window_title: str = "") -> bool:
         return False
     if not handle:
         return False
-    try:
-        # Windows does not let a program in the background take the
-        # foreground.  Borrowing the thread of the window that is in
-        # front makes it possible.
-        kernel32 = ctypes.windll.kernel32
-        foreground = user32.GetForegroundWindow()
-        foreground_thread = user32.GetWindowThreadProcessId(foreground, None)
-        own_thread = kernel32.GetCurrentThreadId()
-        borrowed = False
-        if foreground_thread and foreground_thread != own_thread:
-            user32.AttachThreadInput(own_thread, foreground_thread, True)
-            borrowed = True
-        try:
-            user32.ShowWindow(handle, 9)  # SW_RESTORE
-            user32.SetForegroundWindow(handle)
-            user32.BringWindowToTop(handle)
-        finally:
-            if borrowed:
-                user32.AttachThreadInput(own_thread, foreground_thread, False)
-    except Exception:  # noqa: BLE001 - the keys still go somewhere
-        return False
-    return True
+    return bring_to_front(int(handle))
 
 
 def bring_to_front(handle: int) -> bool:
-    """Bring the window that is known to the front."""
+    """Bring the window that is known to the front.
+
+    Windows does not let a program in the background take the
+    foreground, so the thread of the window that is in front is
+    borrowed.  The rules of the foreground are a place where a fix is
+    easily left in one place only, so the window of a class and the
+    window that is known share this one way of doing it.
+    """
 
     if not hasattr(ctypes, "windll"):
         return False
@@ -602,7 +588,6 @@ def maximize_window(handle: int) -> bool:
 
     The taskbar stays, so the other programs are still reachable.
     """
-
     if not hasattr(ctypes, "windll"):
         return False
     try:
@@ -613,30 +598,87 @@ def maximize_window(handle: int) -> bool:
     return True
 
 
+def is_zoomed(handle: int) -> bool:
+    """Tell whether the window is as big as the screen.
+
+    A program that puts its window back after it showed it is found
+    this way, so the window can be made big once more.
+    """
+
+    if not hasattr(ctypes, "windll"):
+        return False
+    try:
+        return bool(ctypes.windll.user32.IsZoomed(int(handle)))
+    except Exception:  # noqa: BLE001 - the window may be gone
+        return False
+
+
 def pids_of_the_program(program: str) -> list[int]:
     """The processes of a program that runs.
 
     A program can have more than one process, and only one of them has
     the window that the user sees.
+
+    The list of the processes of Windows is read with one call, so the
+    answer comes in a few milliseconds.  The slower way of asking every
+    process of the system would make a key press wait for a second.
+    """
+
+    wanted = str(program or "").lower()
+    if not wanted:
+        return []
+    return [
+        pid
+        for pid, name in _snapshot_of_the_processes()
+        if name == wanted
+    ]
+
+
+class _ProcessEntry(ctypes.Structure):
+    """One process of the list of Windows."""
+
+    _fields_ = [
+        ("dw_size", wintypes.DWORD),
+        ("cnt_usage", wintypes.DWORD),
+        ("process_id", wintypes.DWORD),
+        ("default_heap_id", ctypes.c_size_t),
+        ("module_id", wintypes.DWORD),
+        ("cnt_threads", wintypes.DWORD),
+        ("parent_process_id", wintypes.DWORD),
+        ("pri_class_base", ctypes.c_long),
+        ("dw_flags", wintypes.DWORD),
+        ("exe_file", wintypes.WCHAR * 260),
+    ]
+
+
+def _snapshot_of_the_processes() -> list[tuple[int, str]]:
+    """The processes of Windows, with the name of their program.
+
+    The list is read with one call, so the cost does not grow with the
+    number of the processes.
     """
 
     if not hasattr(ctypes, "windll"):
         return []
-    wanted = str(program or "").lower()
-    if not wanted:
+    kernel32 = ctypes.windll.kernel32
+    # TH32CS_SNAPPROCESS
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
+    # INVALID_HANDLE_VALUE
+    if snapshot == -1 or snapshot is None:
         return []
+    found: list[tuple[int, str]] = []
     try:
-        import psutil
-    except ImportError:
-        return []
-    found: list[int] = []
-    for process in psutil.process_iter(["name"]):
-        try:
-            name = str(process.info.get("name") or "").lower()
-        except Exception:  # noqa: BLE001 - the process may be gone
-            continue
-        if name == wanted:
-            found.append(int(process.pid))
+        entry = _ProcessEntry()
+        entry.dw_size = ctypes.sizeof(_ProcessEntry)
+        more = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more:
+            name = str(entry.exe_file or "").lower()
+            found.append((int(entry.process_id), name))
+            more = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    except Exception:  # noqa: BLE001 - the list may not be read
+        return found
+    finally:
+        kernel32.CloseHandle(snapshot)
     return found
 
 

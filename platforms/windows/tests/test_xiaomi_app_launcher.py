@@ -44,15 +44,28 @@ class ProgramNameTests(unittest.TestCase):
 
 
 class StartsAnApplicationTests(unittest.TestCase):
-    """An application is a program without arguments."""
+    """An application is a program and not a command."""
 
     def test_a_program_without_arguments_is_an_application(self) -> None:
         self.assertTrue(starts_an_application([r"C:\Obsidian\Obsidian.exe"]))
 
-    def test_a_program_with_arguments_is_a_command(self) -> None:
+    def test_a_program_with_a_switch_is_a_command(self) -> None:
         self.assertFalse(
-            starts_an_application(["powershell.exe", "-Command", "Start"])
+            starts_an_application(["powershell.exe", "-NoProfile", "-Command", "Start"])
         )
+
+    def test_a_program_with_a_file_is_an_application(self) -> None:
+        # The program is started with a file, so it is an application and
+        # it is not started a second time when it runs already.
+        self.assertTrue(starts_an_application(["notepad.exe", r"C:\notes.txt"]))
+
+    def test_a_program_with_a_link_is_an_application(self) -> None:
+        self.assertTrue(
+            starts_an_application(["obsidian.exe", "obsidian://open?vault=notes"])
+        )
+
+    def test_nothing_is_not_an_application(self) -> None:
+        self.assertFalse(starts_an_application([]))
 
 
 class WindowOfTheProgramTests(unittest.TestCase):
@@ -153,8 +166,79 @@ class StartApplicationTests(unittest.TestCase):
         window.assert_not_called()
         self.assertEqual(len(started), 1)
 
+    def test_a_program_with_a_file_is_shown_in_the_whole_screen(self) -> None:
+        # The program is started with a file, so it is an application and
+        # it is not started a second time when it runs already.
+        with mock.patch(
+            "bridges.xiaomi.app_launcher.window_of_the_program", return_value=99
+        ), mock.patch(
+            "bridges.xiaomi.app_launcher.bring_to_the_front", return_value=True
+        ) as front, mock.patch(
+            "bridges.xiaomi.app_launcher.show_in_the_whole_screen", return_value=True
+        ) as big, mock.patch(
+            "bridges.xiaomi.app_launcher._start"
+        ) as start:
+            start_application(["notepad.exe", r"C:\notes.txt"])
+
+        front.assert_called_once_with(99)
+        big.assert_called_once_with(99)
+        start.assert_not_called()
+
     def test_an_action_without_arguments_does_nothing(self) -> None:
         self.assertFalse(start_application([]))
+
+    def test_a_program_that_starts_is_made_big_when_its_window_appears(self) -> None:
+        # The program that is started shows its window a little later, so
+        # the window is looked for and made big when it is there.
+        with mock.patch(
+            "bridges.xiaomi.app_launcher.window_of_the_program", return_value=0
+        ), mock.patch(
+            "bridges.xiaomi.app_launcher._start", return_value=4242
+        ) as start, mock.patch(
+            "bridges.xiaomi.app_launcher.maximize_the_window_when_it_appears"
+        ) as maximize:
+            start_application([r"C:\Obsidian\Obsidian.exe"])
+
+        start.assert_called_once()
+        # The window of the program that was started is the one that is
+        # looked for, so the window of another program with the same name
+        # is left alone.
+        self.assertEqual(maximize.call_args.args, ("obsidian.exe",))
+        self.assertEqual(maximize.call_args.kwargs, {"pid": 4242})
+
+    def test_a_program_that_runs_is_not_started_again(self) -> None:
+        # The window of the program that runs is made big right away, so
+        # there is no need to wait for a window that is already there.
+        with mock.patch(
+            "bridges.xiaomi.app_launcher.window_of_the_program", return_value=99
+        ), mock.patch("bridges.xiaomi.app_launcher._start") as start, mock.patch(
+            "bridges.xiaomi.app_launcher.maximize_the_window_when_it_appears"
+        ) as maximize:
+            start_application([r"C:\Obsidian\Obsidian.exe"])
+
+        start.assert_not_called()
+        maximize.assert_not_called()
+
+    def test_the_starter_is_called_with_the_arguments_and_the_folder(self) -> None:
+        # The bridge starts the program without a console window, so the
+        # starter has to be given both the arguments and the folder.
+        calls: list[tuple[list[str], str | None]] = []
+
+        def recording_starter(args, cwd=None):
+            calls.append((list(args), cwd))
+
+        with mock.patch(
+            "bridges.xiaomi.app_launcher.window_of_the_program", return_value=0
+        ), mock.patch(
+            "bridges.xiaomi.app_launcher.maximize_the_window_when_it_appears"
+        ):
+            start_application(
+                [r"C:\Obsidian\Obsidian.exe"], cwd=r"C:\Obsidian", starter=recording_starter
+            )
+
+        self.assertEqual(
+            calls, [([r"C:\Obsidian\Obsidian.exe"], r"C:\Obsidian")]
+        )
 
 
 class MaximizeWhenItAppearsTests(unittest.TestCase):
@@ -166,12 +250,30 @@ class MaximizeWhenItAppearsTests(unittest.TestCase):
             side_effect=[0, 0, 77],
         ) as window, mock.patch(
             "bridges.xiaomi.app_launcher.show_in_the_whole_screen", return_value=True
-        ) as big, mock.patch("bridges.xiaomi.app_launcher.time.sleep"):
+        ) as big, mock.patch(
+            "bridges.raw_input_bridge.is_zoomed", return_value=True
+        ), mock.patch("bridges.xiaomi.app_launcher.time.sleep"):
             found = maximize_the_window_when_it_appears("obsidian.exe")
 
         self.assertTrue(found)
-        big.assert_called_once_with(77)
+        self.assertEqual(big.call_args_list[0].args, (77,))
         self.assertEqual(window.call_count, 3)
+
+    def test_a_program_that_puts_its_window_back_is_fixed_again(self) -> None:
+        # Some programs put their window back to the size they had, after
+        # they showed it.  The window is made big once more then.
+        with mock.patch(
+            "bridges.xiaomi.app_launcher.window_of_the_program", return_value=77
+        ), mock.patch(
+            "bridges.xiaomi.app_launcher.show_in_the_whole_screen", return_value=True
+        ) as big, mock.patch(
+            "bridges.raw_input_bridge.is_zoomed", return_value=False
+        ), mock.patch("bridges.xiaomi.app_launcher.time.sleep"):
+            found = maximize_the_window_when_it_appears("obsidian.exe")
+
+        self.assertTrue(found)
+        # The window is made big when it appears and once more after it.
+        self.assertGreaterEqual(big.call_count, 2)
 
     def test_a_program_without_a_window_is_given_up_on(self) -> None:
         with mock.patch(
