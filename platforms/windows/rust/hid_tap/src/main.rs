@@ -121,7 +121,17 @@ fn payload_usages(payload: &[u8; 6]) -> HashSet<u16> {
 /// Run the actions of a button.
 fn run_actions(control: &str, actions: &[Action]) {
     for action in actions {
-        let result = match action {
+        let result = run_one_action(control, action);
+        match result {
+            Ok(()) => log(&format!("action done: {action:?}")),
+            Err(exc) => log(&format!("action failed: {exc}")),
+        }
+    }
+}
+
+/// Run one action.
+fn run_one_action(control: &str, action: &Action) -> Result<(), String> {
+    match action {
             Action::Hotkey(tokens) => keys::resolve_hotkey(tokens)
                 .map(|vks| input::send_hotkey(&vks, 70))
                 .unwrap_or_else(|| Err("the shortcut is empty".to_string())),
@@ -135,10 +145,12 @@ fn run_actions(control: &str, actions: &[Action]) {
                 notify(control, "SHOW:preset");
                 Ok(())
             }
-        };
-        match result {
-            Ok(()) => log(&format!("action done: {action:?}")),
-            Err(exc) => log(&format!("action failed: {exc}")),
+        Action::Targeted { action, x, y } => {
+            // The place is clicked first, so the window that is there
+            // has the focus and the keys arrive at it.
+            input::send_click(*x as i32, *y as i32, "left")?;
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            run_one_action(control, action)
         }
     }
 }

@@ -37,6 +37,9 @@ export interface MappingAction {
   delta?: number;
   args?: string[];
   cwd?: string;
+  /** The place that is clicked before the keys are sent. */
+  target_x?: number;
+  target_y?: number;
   [key: string]: unknown;
 }
 

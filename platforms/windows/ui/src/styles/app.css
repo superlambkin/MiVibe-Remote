@@ -1211,6 +1211,25 @@
   text-align: right;
 }
 
+/* the place a key is sent to */
+.target {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+}
+
+.target__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.target__input {
+  width: 110px;
+}
+
 /* the note that explains the profile switch action */
 .mapping__note {
   margin-top: 14px;

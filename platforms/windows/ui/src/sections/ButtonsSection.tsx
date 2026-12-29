@@ -219,6 +219,39 @@ export function ButtonsSection({
     });
   };
 
+  // The actions that send keys or text can have a place.  The place is
+  // clicked first, so the keys arrive at the window that is there.
+  const canHaveTarget =
+    current?.type === "hotkey" || current?.type === "text";
+
+  const setTarget = (x: number | undefined, y: number | undefined) => {
+    if (!current) return;
+    const next = { ...current };
+    if (x === undefined && y === undefined) {
+      delete next.target_x;
+      delete next.target_y;
+    } else {
+      if (x !== undefined) next.target_x = x;
+      if (y !== undefined) next.target_y = y;
+    }
+    update([next]);
+  };
+
+  const captureTarget = async () => {
+    notify(t("buttons.clickWaiting"), "ok");
+    try {
+      const point = await api.captureScreenPoint(10);
+      if (!point.captured) {
+        notify(t("buttons.clickTimeout"), "error");
+        return;
+      }
+      setTarget(point.x, point.y);
+      notify(`${t("buttons.targetSet")}: ${point.x}, ${point.y}`, "ok");
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    }
+  };
+
   const captureClickPoint = async () => {
     notify(t("buttons.clickWaiting"), "ok");
     await run(async () => {
@@ -409,6 +442,59 @@ export function ButtonsSection({
             {t("preset.cycleAction")}
           </button>
         </div>
+
+        {canHaveTarget ? (
+          <div className="target">
+            <p className="field__label">{t("buttons.target")}</p>
+            <p className="muted" style={{ marginBottom: 8 }}>
+              {t("buttons.targetHint")}
+            </p>
+            <div className="target__row">
+              <input
+                className="input input--mono target__input"
+                type="number"
+                aria-label={t("buttons.targetX")}
+                value={
+                  current?.target_x === undefined
+                    ? ""
+                    : String(current.target_x)
+                }
+                onChange={(event) =>
+                  setTarget(Number(event.target.value), current?.target_y)
+                }
+              />
+              <input
+                className="input input--mono target__input"
+                type="number"
+                aria-label={t("buttons.targetY")}
+                value={
+                  current?.target_y === undefined
+                    ? ""
+                    : String(current.target_y)
+                }
+                onChange={(event) =>
+                  setTarget(current?.target_x, Number(event.target.value))
+                }
+              />
+              <button
+                className="btn btn--small"
+                onClick={() => void captureTarget()}
+                disabled={busy}
+              >
+                {t("buttons.targetCapture")}
+              </button>
+              {current?.target_x === undefined ? null : (
+                <button
+                  className="btn btn--small"
+                  onClick={() => setTarget(undefined, undefined)}
+                  disabled={busy}
+                >
+                  {t("buttons.targetClear")}
+                </button>
+              )}
+            </div>
+          </div>
+        ) : null}
 
         <div className="actions" style={{ marginTop: 18 }}>
           <button className="btn" onClick={test} disabled={busy || !current}>

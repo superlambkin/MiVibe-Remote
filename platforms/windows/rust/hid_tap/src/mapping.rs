@@ -26,6 +26,18 @@ pub enum Action {
     Command(Vec<String>, String),
     /// The profile of the remote changes.
     PresetCycle,
+    /// An action that is done at a place of the screen.
+    ///
+    /// The place is clicked first, so the keys arrive at the window that
+    /// is there and not at the window that has the focus.
+    Targeted {
+        /// The action that is done.
+        action: Box<Action>,
+        /// The place on the screen.
+        x: i64,
+        /// The place on the screen.
+        y: i64,
+    },
 }
 
 /// The mapping of every button and the times of the repeats.
@@ -46,6 +58,22 @@ pub struct Mapping {
 }
 
 fn action_from_value(value: &Value) -> Option<Action> {
+    let action = plain_action_from_value(value)?;
+    // The place of the screen is optional.  When it is there, the place
+    // is clicked before the action, so the keys arrive there.
+    let x = value.get("target_x").and_then(Value::as_i64);
+    let y = value.get("target_y").and_then(Value::as_i64);
+    match (x, y) {
+        (Some(x), Some(y)) => Some(Action::Targeted {
+            action: Box::new(action),
+            x,
+            y,
+        }),
+        _ => Some(action),
+    }
+}
+
+fn plain_action_from_value(value: &Value) -> Option<Action> {
     let kind = value.get("type").and_then(Value::as_str).unwrap_or("hotkey");
     match kind {
         "hotkey" => {
@@ -252,6 +280,38 @@ mod tests {
             }
             other => panic!("unexpected action: {other:?}"),
         }
+        drop(folder);
+    }
+
+    #[test]
+    fn an_action_with_a_place_keeps_it() {
+        let (folder, path) = write_config(
+            r#"{"button_bindings": {"ok": [{"type": "hotkey", "keys": ["space"],
+                "target_x": 1546, "target_y": 1279}]}}"#,
+        );
+
+        let mapping = Mapping::load(&path);
+
+        match &mapping.actions_of("ok")[0] {
+            Action::Targeted { action, x, y } => {
+                assert!(matches!(**action, Action::Hotkey(_)));
+                assert_eq!(*x, 1546);
+                assert_eq!(*y, 1279);
+            }
+            other => panic!("unexpected action: {other:?}"),
+        }
+        drop(folder);
+    }
+
+    #[test]
+    fn an_action_without_a_place_is_kept_as_it_is() {
+        let (folder, path) = write_config(
+            r#"{"button_bindings": {"ok": [{"type": "hotkey", "keys": ["space"]}]}}"#,
+        );
+
+        let mapping = Mapping::load(&path);
+
+        assert!(matches!(mapping.actions_of("ok")[0], Action::Hotkey(_)));
         drop(folder);
     }
 

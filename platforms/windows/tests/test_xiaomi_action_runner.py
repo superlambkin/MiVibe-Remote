@@ -76,6 +76,34 @@ class RunActionTests(unittest.TestCase):
             "command": run_process,
         }, calls
 
+    def test_an_action_with_a_place_clicks_there_first(self) -> None:
+        # The keys arrive at the window that has the focus, so the place
+        # is clicked first and the window there is the one that gets them.
+        sender, calls = self._sender([])
+
+        run_action(
+            [
+                {
+                    "type": "hotkey",
+                    "keys": ["space"],
+                    "target_x": 1546,
+                    "target_y": 1279,
+                }
+            ],
+            sender=sender,
+        )
+
+        self.assertEqual(calls[0][0], "click")
+        self.assertEqual(calls[0][1], (1546, 1279, "left"))
+        self.assertEqual(calls[1][0], "hotkey")
+
+    def test_an_action_without_a_place_is_done_as_it_is(self) -> None:
+        sender, calls = self._sender([])
+
+        run_action([{"type": "hotkey", "keys": ["space"]}], sender=sender)
+
+        self.assertEqual([call[0] for call in calls], ["hotkey"])
+
     def test_command_action_starts_the_program(self) -> None:
         sender, calls = self._sender([])
         actions = [

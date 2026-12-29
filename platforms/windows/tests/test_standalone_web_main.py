@@ -80,6 +80,86 @@ class StartupProfileTests(unittest.TestCase):
         )
 
 
+class RestartTests(unittest.TestCase):
+    """A second copy ends the first one and takes its place."""
+
+    def test_the_running_copy_ends_when_it_is_asked(self) -> None:
+        app = web_main.WebApp()
+        listener = web_main.ControlListener(app)
+        with mock.patch.object(app, "shutdown") as shutdown:
+            listener._handle("QUIT")
+        shutdown.assert_called_once()
+
+    def test_the_running_one_is_asked_to_end(self) -> None:
+        sent: list[tuple] = []
+
+        class FakeSocket:
+            def sendto(self, payload, address):
+                sent.append((payload, address))
+
+            def close(self):
+                return None
+
+        with mock.patch.object(web_main.socket, "socket", lambda *a, **k: FakeSocket()):
+            with mock.patch.object(
+                web_main, "_control_port_is_taken", return_value=False
+            ):
+                ended = web_main._ask_the_running_one_to_end()
+
+        self.assertTrue(ended)
+        self.assertEqual(sent[0][0], b"QUIT")
+        self.assertEqual(sent[0][1], ("127.0.0.1", web_main.CONTROL_PORT))
+
+    def test_the_running_one_that_does_not_end_is_reported(self) -> None:
+        class FakeSocket:
+            def sendto(self, payload, address):
+                return None
+
+            def close(self):
+                return None
+
+        with mock.patch.object(web_main.socket, "socket", lambda *a, **k: FakeSocket()):
+            with mock.patch.object(
+                web_main, "_control_port_is_taken", return_value=True
+            ):
+                ended = web_main._ask_the_running_one_to_end(timeout=0.5)
+
+        self.assertFalse(ended)
+
+
+class ShutdownTests(unittest.TestCase):
+    """The app ends when the user says so."""
+
+    def test_the_shutdown_does_not_wait_for_the_window(self) -> None:
+        # The window is closed from its own event, so asking it to close
+        # itself there waits for ever.  The process ends instead.
+        app = web_main.WebApp()
+        app.window = mock.Mock()
+        app.workers = mock.Mock()
+        app.control = mock.Mock()
+        app.server = mock.Mock()
+
+        with mock.patch.object(web_main.os, "_exit") as exit_mock:
+            app.shutdown()
+
+        exit_mock.assert_called_once_with(0)
+        app.window.destroy.assert_not_called()
+
+    def test_the_shutdown_stops_the_workers_even_when_one_fails(self) -> None:
+        app = web_main.WebApp()
+        app.window = mock.Mock()
+        app.workers = mock.Mock()
+        app.workers.stop.side_effect = OSError("the bridge is stuck")
+        app.control = mock.Mock()
+        app.server = mock.Mock()
+
+        with mock.patch.object(web_main.os, "_exit") as exit_mock:
+            app.shutdown()
+
+        exit_mock.assert_called_once_with(0)
+        app.control.stop.assert_called_once()
+
+
 class SavePictureTests(unittest.TestCase):
     """A picture of the glasses is written where the user wants it."""
 

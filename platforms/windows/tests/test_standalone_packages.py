@@ -50,6 +50,15 @@ class StandalonePackageTests(unittest.TestCase):
         self.assertIn("source", text.lower())
         self.assertIn("-m standalone.web_main", text)
 
+    def test_the_package_carries_the_picture_of_the_application(self) -> None:
+        # Without the file, the window keeps the picture of the system
+        # and the taskbar shows the old one.
+        spec = (SOURCE / "XiaomiRemoteBridge.spec").read_text(encoding="utf-8")
+        self.assertIn(
+            '(str(app_icon), "bridges/xiaomi/assets")',
+            spec,
+        )
+
     def test_three_independent_entries_exist(self) -> None:
         for name in ("xiaomi_main.py", "t1_main.py", "v60_main.py"):
             self.assertTrue((SOURCE / "standalone" / name).is_file(), name)

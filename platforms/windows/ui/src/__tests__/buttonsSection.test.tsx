@@ -26,6 +26,9 @@ interface Action {
   x?: number;
   y?: number;
   label?: string;
+  /** The place that is clicked before the keys are sent. */
+  target_x?: number;
+  target_y?: number;
 }
 
 const bindings: KeyBindings = {
@@ -64,6 +67,71 @@ function theRowOfTheClick() {
   const row = document.querySelector(".savedlist__point")?.parentElement;
   return row?.querySelectorAll(".stepper")[1] as HTMLButtonElement;
 }
+
+describe("the place a key is sent to", () => {
+  it("is shown for a shortcut", () => {
+    render(
+      <I18nProvider>
+        <ButtonsSection
+          bindings={{
+            button_bindings: {
+              power: [{ type: "hotkey", keys: ["space"] }],
+            },
+          }}
+          onBindingsChange={() => {}}
+          notify={() => {}}
+        />
+      </I18nProvider>
+    );
+
+    expect(document.querySelectorAll(".target__input").length).toBe(2);
+  });
+
+  it("is not shown for a click", () => {
+    render(
+      <I18nProvider>
+        <ButtonsSection
+          bindings={{
+            button_bindings: {
+              power: [{ type: "click", x: 10, y: 20 }],
+            },
+          }}
+          onBindingsChange={() => {}}
+          notify={() => {}}
+        />
+      </I18nProvider>
+    );
+
+    expect(document.querySelectorAll(".target__input").length).toBe(0);
+  });
+
+  it("is written into the action when it is typed", () => {
+    const onBindingsChange = vi.fn();
+    render(
+      <I18nProvider>
+        <ButtonsSection
+          bindings={{
+            button_bindings: {
+              power: [{ type: "hotkey", keys: ["space"] }],
+            },
+          }}
+          onBindingsChange={onBindingsChange}
+          notify={() => {}}
+        />
+      </I18nProvider>
+    );
+
+    const input = document.querySelectorAll(".target__input")[0] as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "1546" } });
+    fireEvent.blur(input, { target: { value: "1546" } });
+
+    expect(onBindingsChange).toHaveBeenCalled();
+    const changed = onBindingsChange.mock.calls.at(-1)?.[0] as KeyBindings;
+    const actions = (changed.button_bindings as Record<string, Action[]>)
+      .power;
+    expect(actions[0].target_x).toBe(1546);
+  });
+});
 
 describe("the place of a saved click", () => {
   it("is moved on the key that owns it", async () => {

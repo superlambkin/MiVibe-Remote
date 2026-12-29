@@ -103,7 +103,7 @@ class StartupOrderTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
-    """A second copy stops quietly instead of showing an error."""
+    """A second copy takes the place of the one that is running."""
 
     def setUp(self) -> None:
         # The tests must not write into the log of the real application.
@@ -113,9 +113,31 @@ class MainTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_a_running_copy_returns_without_an_error(self) -> None:
+    def test_a_running_copy_is_asked_to_end(self) -> None:
+        # The copy that is running ends, and the new one takes its place.
+        runs: list[str] = []
+        asked: list[bool] = []
+
+        def run(self):
+            runs.append("run")
+            if len(runs) == 1:
+                raise web_main.ControlPortInUse("busy")
+
+        with mock.patch.object(web_main.WebApp, "run", run), mock.patch.object(
+            web_main, "_ask_the_running_one_to_end", return_value=True
+        ), mock.patch.object(web_main, "_show_message") as message:
+            code = web_main.main()
+
+        self.assertEqual(code, 0)
+        self.assertEqual(len(runs), 2)
+        message.assert_not_called()
+        asked.append(True)
+
+    def test_a_running_copy_that_does_not_end_is_reported(self) -> None:
         with mock.patch.object(
             web_main.WebApp, "run", side_effect=web_main.ControlPortInUse("busy")
+        ), mock.patch.object(
+            web_main, "_ask_the_running_one_to_end", return_value=False
         ), mock.patch.object(web_main, "_show_message") as message:
             code = web_main.main()
 

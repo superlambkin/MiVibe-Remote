@@ -215,6 +215,11 @@ class ControlListener:
         elif message == "SHOW:preset":
             applied = self.app.apply_switch_target()
             _log(f"switch key applied the profile {applied}")
+        elif message == "QUIT":
+            # Another copy of the application was started, so this one
+            # ends and the new one takes its place.
+            _log("another copy was started, so this one ends")
+            self.app.shutdown()
 
     def recent(self, count: int = 20) -> list[dict]:
         return self.keys[:count]
@@ -604,18 +609,27 @@ class WebApp:
             _log(f"window open failed: {type(exc).__name__}: {exc}")
 
     def shutdown(self) -> None:
-        try:
-            self.workers.stop()
-        finally:
-            self.control.stop()
-            if self.server is not None:
-                self.server.stop()
-            if self.window is not None:
-                try:
-                    self.window.destroy()
-                except Exception:
-                    pass
-            os._exit(0)
+        """End the application.
+
+        The window is **not** closed here.  When the user says "end" in
+        the question of the X button, this runs on the thread of the
+        window, and a window that waits for itself to close waits for
+        ever.  The process ends instead, and the window goes with it.
+        """
+
+        for name, step in (
+            ("the workers", self.workers.stop),
+            ("the control", self.control.stop),
+            ("the server", self.server.stop if self.server else None),
+        ):
+            if step is None:
+                continue
+            try:
+                step()
+            except Exception as exc:  # noqa: BLE001 - the app ends anyway
+                _log(f"shutdown: {name} could not be stopped: {exc}")
+        _log("shutdown: the app ends")
+        os._exit(0)
 
     def _startup_profile(self) -> str:
         """Return the profile that the application loads at the start.
@@ -734,6 +748,44 @@ class WebApp:
             _log(f"the window address could not be written: {exc}")
 
 
+def _control_port_is_taken() -> bool:
+    """Tell whether another copy owns the control port."""
+
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.bind(("127.0.0.1", CONTROL_PORT))
+    except OSError:
+        return True
+    finally:
+        probe.close()
+    return False
+
+
+def _ask_the_running_one_to_end(timeout: float = 12.0) -> bool:
+    """Ask the copy that is already running to end.
+
+    The copy that is running ends, and this one takes its place.  True
+    means the port is free again.
+    """
+
+    try:
+        client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            client.sendto(b"QUIT", ("127.0.0.1", CONTROL_PORT))
+        finally:
+            client.close()
+    except OSError as exc:
+        _log(f"the running copy could not be asked to end: {exc}")
+        return False
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    while time.monotonic() < deadline:
+        if not _control_port_is_taken():
+            _log("the running copy ended")
+            return True
+        time.sleep(0.25)
+    return False
+
+
 def _ask_minimize_or_quit() -> bool:
     """Ask the user whether the window goes to the tray or the app ends.
 
@@ -837,14 +889,27 @@ def main(argv: list[str] | None = None) -> int:
     try:
         app.run()
     except ControlPortInUse as exc:
-        # Another copy owns the control port, so this one stops quietly
-        # instead of showing an error.
+        # Another copy owns the control port.  It is asked to end, and
+        # this one takes its place.
         _log(f"another copy is already running: {exc}")
-        _show_message(
-            "MyMiVibeRemote",
-            "MyMiVibeRemote は既に起動しています。\n"
-            "トレイのアイコンから終了してから、もう一度起動してください。",
-        )
+        if not _ask_the_running_one_to_end():
+            _show_message(
+                "MyMiVibeRemote",
+                "MyMiVibeRemote は既に起動しています。\n"
+                "トレイのアイコンから終了してから、もう一度起動してください。",
+            )
+            return 0
+        app = WebApp()
+        try:
+            app.run()
+        except Exception as exc:  # noqa: BLE001 - report to the log
+            _log(f"fatal error: {type(exc).__name__}: {exc}")
+            _show_message(
+                "MyMiVibeRemote",
+                f"起動に失敗しました。\n{type(exc).__name__}: {exc}\n\n"
+                f"詳細: {LOG_DIR / 'host.log'}",
+            )
+            return 1
         return 0
     except Exception as exc:  # noqa: BLE001 - report to the log
         _log(f"fatal error: {type(exc).__name__}: {exc}")

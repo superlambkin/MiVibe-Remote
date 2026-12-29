@@ -52,6 +52,9 @@ if rust_tap.is_file():
 
 datas = [
     (str(frida_gadget), "bridges/xiaomi/assets"),
+    # The picture of the application, so the window and the taskbar can
+    # have it as well.
+    (str(app_icon), "bridges/xiaomi/assets"),
     (str(ui_dist), "ui"),
     (str(glass_schema), "standalone"),
     (str(update_config), "update"),

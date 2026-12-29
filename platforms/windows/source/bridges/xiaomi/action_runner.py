@@ -13,6 +13,7 @@ the keyboard or the mouse.
 from __future__ import annotations
 
 import subprocess
+import time
 from typing import Callable, Iterable, Mapping, Sequence
 
 
@@ -99,6 +100,15 @@ def run_action(actions, sender: SenderMap | None = None) -> str:
         raise ValueError("没有可执行的映射")
     kind = str(action.get("type", "hotkey"))
     senders = dict(sender or _default_sender())
+
+    # The keys arrive at the window that has the focus.  When the action
+    # has a place, that place is clicked first, so the window that is
+    # there is the one that gets them.
+    target_x = action.get("target_x")
+    target_y = action.get("target_y")
+    if target_x is not None and target_y is not None:
+        senders["click"](int(target_x), int(target_y), "left")
+        time.sleep(0.25)
 
     if kind == "hotkey":
         keys = [str(key) for key in action.get("keys") or []]
