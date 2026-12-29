@@ -10,6 +10,8 @@ const DOCTOR_KEYS = [
   "doctor.atvv",
   "doctor.bluetooth",
   "doctor.config",
+  "doctor.detail.asr.code",
+  "doctor.detail.asr.error",
   "doctor.detail.asr.ok",
   "doctor.detail.atvv.missing",
   "doctor.detail.atvv.ok",

@@ -194,6 +194,23 @@ class DoctorWordsTests(unittest.TestCase):
             if result.detail:
                 self.assertTrue(result.detail_key, result.name)
 
+    def test_every_check_of_the_program_says_its_words_with_a_key(self) -> None:
+        # The real checks are looked at, not only the stand-ins.  A check
+        # that forgets its key would show its Japanese words in every
+        # language.
+        checks = (
+            mivibe_doctor.check_config_validity(
+                {"address": "AA:BB:CC:DD:EE:FF", "voice": {"text_mode": True}}
+            ),
+            mivibe_doctor.check_config_validity({}),
+            mivibe_doctor.check_config_validity({"address": "AA:BB:CC:DD:EE:FF"}),
+            mivibe_doctor.check_asr_health("http://127.0.0.1:9/asr"),
+        )
+
+        for result in checks:
+            if result.detail:
+                self.assertTrue(result.detail_key, result.name)
+
     def test_the_check_of_the_settings_says_its_words_with_a_key(self) -> None:
         without_address = mivibe_doctor.check_config_validity({})
         self.assertTrue(without_address.detail_key)

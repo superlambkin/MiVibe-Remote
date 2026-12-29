@@ -61,10 +61,20 @@ def main() -> int:
 
     doctor = api("/api/doctor")
     names = [item["name"] for item in doctor["items"]]
-    check("the doctor reports seven checks", len(doctor["items"]) == 7, str(names))
+    check("the doctor reports eight checks", len(doctor["items"]) == 8, str(names))
     check(
         "the doctor reaches the ATVV service",
         any("ATVV" in name for name in names),
+    )
+    check(
+        "the doctor tells the state of the glasses",
+        any("メガネ" in name for name in names),
+        str(names),
+    )
+    check(
+        "every check says its words with a key",
+        all(item.get("detail_key") for item in doctor["items"]),
+        str([item["name"] for item in doctor["items"] if not item.get("detail_key")]),
     )
 
     # the switch target of the screen

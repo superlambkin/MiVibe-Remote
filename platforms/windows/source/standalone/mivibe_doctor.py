@@ -452,6 +452,8 @@ def check_asr_health(url: str) -> CheckResult:
             name=NAME_ASR,
             status=STATUS_FAIL,
             detail=f"ASR の health が {exc.code} を返しました（{health}）",
+            detail_key="doctor.detail.asr.code",
+            params=(("code", exc.code), ("url", health)),
             hint="MyWhisperServer のログを確認してください",
         )
     except Exception as exc:  # noqa: BLE001 - a diagnosis never raises
@@ -459,6 +461,8 @@ def check_asr_health(url: str) -> CheckResult:
             name=NAME_ASR,
             status=STATUS_FAIL,
             detail=f"ASR に接続できません: {exc}",
+            detail_key="doctor.detail.asr.error",
+            params=(("error", str(exc)),),
             hint="mivibe.bat asr で MyWhisperServer を起動してください",
         )
     if code != 200:
@@ -466,6 +470,8 @@ def check_asr_health(url: str) -> CheckResult:
             name=NAME_ASR,
             status=STATUS_WARN,
             detail=f"ASR の health が {code} を返しました（{health}）",
+            detail_key="doctor.detail.asr.code",
+            params=(("code", code), ("url", health)),
             hint="MyWhisperServer の起動完了を待って再確認してください",
         )
     return CheckResult(name=NAME_ASR, status=STATUS_OK, detail=f"ASR は応答しています（{health}）",
