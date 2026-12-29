@@ -12,8 +12,17 @@ EMPTY: dict = {"groups": [], "fields": {}}
 
 
 def schema_path() -> Path:
-    """The file with the copy, next to this module."""
+    """The file with the copy, next to this module.
 
+    A packaged application keeps the file in the folder of the program,
+    because the module itself is inside the program.
+    """
+
+    import sys
+
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+        return base / "standalone" / "glass_schema.json"
     return Path(__file__).resolve().parent / "glass_schema.json"
 
 

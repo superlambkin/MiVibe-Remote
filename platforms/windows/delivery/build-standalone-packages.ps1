@@ -5,12 +5,22 @@ param(
   [switch] $AllowUnsignedCandidate,
   [string] $PythonExecutable = "",
   [string] $InnoCompilerPath = "",
-  [switch] $SkipThirdPartyFetch
+  [switch] $SkipThirdPartyFetch,
+  # The folder of the build can be given, so a folder that something else
+  # holds open does not stop the build.
+  [string] $BuildRoot = ""
 )
 
 $ErrorActionPreference = "Stop"
 $Project = Split-Path -Parent $PSScriptRoot
-$Stage = Join-Path $Project "build\standalone"
+if ([string]::IsNullOrWhiteSpace($BuildRoot)) {
+  $Stage = Join-Path $Project "build\standalone"
+}
+else {
+  # A different folder of the build, so a folder that something else holds
+  # open does not stop the build.
+  $Stage = [IO.Path]::GetFullPath($BuildRoot)
+}
 $Dist = Join-Path $Stage "dist"
 $Work = Join-Path $Stage "work"
 $Output = Join-Path $PSScriptRoot "out\standalone"
@@ -46,7 +56,10 @@ function Reset-SafeDirectory([string] $Path, [string] $AllowedRoot) {
     throw "Refusing to clean outside allowed root: $fullPath"
   }
   if (Test-Path -LiteralPath $fullPath) {
-    Remove-Item -LiteralPath $fullPath -Recurse -Force
+    # A folder that something still holds open cannot be removed, but its
+    # contents can be emptied, and that is what the build needs.
+    Get-ChildItem -LiteralPath $fullPath -Force -ErrorAction SilentlyContinue |
+      Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
   }
   $null = New-Item -ItemType Directory -Force -Path $fullPath
 }
