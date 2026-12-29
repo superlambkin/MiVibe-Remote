@@ -92,26 +92,34 @@ describe("the help of the program", () => {
 
 describe("the history of the versions", () => {
   it("tells the version that is being made", () => {
-    expect(RELEASE_HISTORY[0].version).toBe("0.5.0");
+    expect(RELEASE_HISTORY[0].version).toBe("0.5.1");
   });
 
-  it("tells what the new version added", () => {
-    const added = RELEASE_HISTORY[0].added.join(" ");
+  it("tells what the version with the icons added", () => {
+    const note = RELEASE_HISTORY.find((item) => item.version === "0.5.0");
+    const added = (note?.added ?? []).join(" ");
 
     expect(added).toContain("アイコン");
     expect(added).toContain("ホットキー");
   });
 
-  it("tells what the new version fixed", () => {
-    const fixed = RELEASE_HISTORY[0].fixed.join(" ");
+  it("tells what the version with the icons fixed", () => {
+    const note = RELEASE_HISTORY.find((item) => item.version === "0.5.0");
+    const fixed = (note?.fixed ?? []).join(" ");
 
     expect(fixed).toContain("アイコン");
+  });
+
+  it("tells what the newest version added", () => {
+    const added = RELEASE_HISTORY[0].added.join(" ");
+
+    expect(added).toContain("AI グラス");
   });
 
   it("tells the versions in the order they came out", () => {
     const versions = RELEASE_HISTORY.map((note) => note.version);
 
-    expect(versions).toEqual(["0.5.0", "0.4.0", "0.3.0", "0.2.1", "0.2.0"]);
+    expect(versions).toEqual(["0.5.1", "0.5.0", "0.4.0", "0.3.0", "0.2.1", "0.2.0"]);
   });
 
   it("tells something for every version", () => {

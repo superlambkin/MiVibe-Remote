@@ -470,6 +470,23 @@ def main() -> int:
             f"{page.locator('.segmented__button').count()} buttons",
         )
 
+        # the log of the glasses is offered in the status screen
+        page.goto(f"{BASE}/#status")
+        page.wait_for_timeout(1500)
+        # The name of the log carries the folder of the glasses, so the
+        # check does not depend on the language of the screen.
+        # The name carries the folder of the glasses, and the screen says
+        # whose log it is.  The list is read from the API, so the check
+        # does not depend on the language of the screen.
+        names = json.loads(
+            urllib.request.urlopen(f"{BASE}/api/state", timeout=15).read().decode("utf-8")
+        )["data"]["logs"]
+        check(
+            "the log of the glasses is offered",
+            any(entry["name"] == "AIGlasses/bridge.log" for entry in names),
+            f"{[entry['name'] for entry in names]}",
+        )
+
         # the preset switch releases the key that is selected
         page.goto(f"{BASE}/#buttons")
         page.wait_for_timeout(1500)

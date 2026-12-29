@@ -20,6 +20,19 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.5.1",
+    date: "2026-12-30",
+    added: [
+      "AI グラスのログを状態の画面に表示（グラスのブリッジが書いた言葉が見られる）",
+    ],
+    improved: [
+      "状態の画面で、ログがどちらのものか分かる（プログラムか AI グラスか）",
+    ],
+    fixed: [
+      "アプリ名が MyMiVibeRemote になっていた（正しくは MyVibeRemote）",
+    ],
+  },
+  {
     version: "0.5.0",
     date: "2026-12-30",
     added: [

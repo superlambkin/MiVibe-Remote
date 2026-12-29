@@ -41,7 +41,7 @@ from bridges.xiaomi.xiaomi_config import (
 
 LOG_DIR = APPDATA / "logs"
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.5.1"
 
 
 def _log(message: str) -> None:
