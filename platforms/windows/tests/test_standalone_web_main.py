@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -47,6 +49,35 @@ class ClosingTests(unittest.TestCase):
             answer = app.on_closing()
         self.assertTrue(answer)
         shutdown.assert_called_once()
+
+
+class StartupProfileTests(unittest.TestCase):
+    """The profile of the start is the one the user picked, or the last one."""
+
+    def _profile_of(self, config: dict) -> str:
+        app = web_main.WebApp()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "xiaomi.json"
+            path.write_text(json.dumps(config), encoding="utf-8")
+            environ = dict(os.environ)
+            environ.pop("MIVIBE_STARTUP_PROFILE", None)
+            with mock.patch.object(web_main, "CONFIG_PATH", path), mock.patch.dict(
+                os.environ, environ, clear=True
+            ):
+                return app._startup_profile()
+
+    def test_the_last_profile_is_used_when_the_user_picked_none(self) -> None:
+        self.assertEqual(
+            self._profile_of({"active_preset": "obsidian"}), "obsidian"
+        )
+
+    def test_the_chosen_profile_is_used(self) -> None:
+        self.assertEqual(
+            self._profile_of(
+                {"active_preset": "obsidian", "startup_profile": "codex"}
+            ),
+            "codex",
+        )
 
 
 class SavePictureTests(unittest.TestCase):

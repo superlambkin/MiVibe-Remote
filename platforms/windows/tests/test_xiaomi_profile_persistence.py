@@ -79,7 +79,10 @@ class StartupProfileTests(unittest.TestCase):
 
     def test_the_startup_profile_is_a_setting_of_its_own(self) -> None:
         config = default_config()
-        self.assertEqual(config.get("startup_profile"), config.get("active_preset"))
+        # It is empty until the user picks one, so the profile that was
+        # in use the last time is the one that is used.
+        self.assertEqual(config.get("startup_profile"), "")
+        self.assertEqual(config.get("active_preset"), "codex")
 
     def test_the_startup_profile_is_kept_when_the_profile_changes(self) -> None:
         config = default_config()

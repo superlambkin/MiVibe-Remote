@@ -213,6 +213,17 @@ class GlassRouteTests(unittest.TestCase):
         self.assertEqual(payload["data"]["answer"], "pong")
         self.assertTrue(payload["data"]["found"])
 
+    def test_the_agent_test_says_when_the_bridge_is_silent(self) -> None:
+        # The bridge of the glasses does not answer when it is not
+        # running, so the test has to say so and not look like a success.
+        from standalone import glass_bridge
+
+        with mock.patch.object(glass_bridge, "test_agent", return_value={}):
+            status, payload = self._call("POST", "/api/glass/agent/test", b"{}")
+        self.assertEqual(status, 200)
+        self.assertFalse(payload["data"]["found"])
+        self.assertTrue(payload["data"]["error"])
+
     def test_a_picture_is_saved_where_the_user_wants(self) -> None:
         with mock.patch.object(
             self.context, "save_picture", return_value="D:\\pictures\\photo.jpg"

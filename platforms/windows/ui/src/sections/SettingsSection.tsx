@@ -35,8 +35,28 @@ export function SettingsSection({
   const voice = config.voice ?? {};
   // The recording devices of Windows, so the user can pick one.
   const [voiceDevices, setVoiceDevices] = useState<VoiceDevice[]>([]);
-  // The profiles of the factory, so the profile is picked and not typed.
-  const presets = ["codex", "workbuddy", "wechat", "qianwen", "obsidian"];
+  // The profiles of the factory and the ones of the user, so a profile is
+  // picked and not typed.
+  const [presets, setPresets] = useState<string[]>([]);
+  const [presetNames, setPresetNames] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let alive = true;
+    void api
+      .presets()
+      .then((answer) => {
+        if (!alive) return;
+        const custom = (answer.custom ?? []).map((item) => item.id);
+        setPresets([...answer.presets, ...custom]);
+        setPresetNames(answer.names ?? {});
+      })
+      .catch(() => {
+        if (alive) setPresets([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     void api
@@ -118,7 +138,7 @@ export function SettingsSection({
             >
               {presets.map((id) => (
                 <option key={id} value={id}>
-                  {id}
+                  {presetNames[id] ?? id}
                 </option>
               ))}
             </select>
@@ -126,7 +146,7 @@ export function SettingsSection({
           <Field label={t("settings.startupProfile")}>
             <select
               className="input"
-              value={config.startup_profile ?? config.active_preset ?? "codex"}
+              value={config.startup_profile ?? ""}
               onChange={(event) =>
                 onConfigChange({
                   ...config,
@@ -134,9 +154,10 @@ export function SettingsSection({
                 })
               }
             >
+              <option value="">{t("settings.startupProfileCurrent")}</option>
               {presets.map((id) => (
                 <option key={id} value={id}>
-                  {id}
+                  {presetNames[id] ?? id}
                 </option>
               ))}
             </select>

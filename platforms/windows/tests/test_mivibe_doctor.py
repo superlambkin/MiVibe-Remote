@@ -126,9 +126,12 @@ class DoctorGlassesTests(unittest.TestCase):
 
         self.assertEqual(seen["address"], "AA:BB:CC:DD:EE:FF")
 
-    def test_a_glasses_without_an_address_is_a_failure(self) -> None:
+    def test_a_glasses_without_an_address_is_a_warning(self) -> None:
+        # The glasses are not for everyone, so a missing address is only
+        # a warning.  A failure would make the doctor leave with an
+        # error for everybody who has no glasses.
         result = check_glasses_paired("")
-        self.assertEqual(result.status, STATUS_FAIL)
+        self.assertEqual(result.status, STATUS_WARN)
         self.assertIn(NAME_GLASSES, result.name)
 
     def test_a_paired_glasses_is_told(self) -> None:

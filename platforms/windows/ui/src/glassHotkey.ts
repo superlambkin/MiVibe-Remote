@@ -9,12 +9,16 @@
 const MODIFIERS: Record<string, string> = {
   leftctrl: "ctrl",
   rightctrl: "ctrl",
+  ctrl: "ctrl",
   leftalt: "alt",
   rightalt: "alt",
+  alt: "alt",
   leftshift: "shift",
   rightshift: "shift",
+  shift: "shift",
   leftwin: "win",
   rightwin: "win",
+  win: "win",
 };
 
 const KEYS = new Set([
@@ -34,6 +38,24 @@ export interface GlassHotkey {
   spec: string;
   /** Why the hotkey cannot be used, or "" when it can. */
   error: string;
+}
+
+/**
+ * Check the text that the user typed into a field of the glasses.
+ *
+ * The glasses read the text when they start, and they stop listening
+ * when they cannot read it.  So a text that they cannot use is refused
+ * here, before it is written.
+ */
+export function checkGlassHotkey(spec: string): GlassHotkey {
+  const parts = spec
+    .split("+")
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => part.length > 0);
+  if (parts.length === 0) {
+    return { spec: "", error: "a hotkey is needed" };
+  }
+  return toGlassHotkey(parts);
 }
 
 export function toGlassHotkey(tokens: string[]): GlassHotkey {
@@ -62,6 +84,15 @@ export function toGlassHotkey(tokens: string[]): GlassHotkey {
   }
   if (keys.length === 0) {
     return { spec: "", error: "a key is needed beside the modifiers" };
+  }
+  // A key without a modifier becomes a hotkey of the whole Windows, and
+  // the key never reaches any other program.  The function keys are the
+  // only ones that are safe on their own.
+  if (modifiers.length === 0 && !keys.every((key) => /^f([1-9]|1[0-9]|2[0-4])$/.test(key))) {
+    return {
+      spec: "",
+      error: "a modifier such as ctrl is needed beside the key",
+    };
   }
   return { spec: [...modifiers, ...keys].join("+"), error: "" };
 }

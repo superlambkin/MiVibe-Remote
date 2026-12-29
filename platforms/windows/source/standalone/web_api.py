@@ -905,7 +905,19 @@ def _glass_agent_test() -> dict:
 
     from standalone import glass_bridge
 
-    return glass_bridge.test_agent()
+    answer = glass_bridge.test_agent()
+    if not answer:
+        # The bridge of the glasses does not answer, so the test cannot
+        # be made.  It says so, instead of looking like a success.
+        return {
+            "cli": "",
+            "found": False,
+            "answer": "",
+            "seconds": 0.0,
+            "model": "",
+            "error": "AIグラスのブリッジが答えません（起動していますか）",
+        }
+    return answer
 
 
 def _glass_capture_bytes(name: str) -> bytes | None:

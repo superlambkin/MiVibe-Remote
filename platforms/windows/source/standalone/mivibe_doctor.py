@@ -298,9 +298,10 @@ def check_glasses_paired(
 
     value = _address_int(address)
     if value is None:
+        # The glasses are not for everyone, so this is only a warning.
         return CheckResult(
             name=NAME_GLASSES,
-            status=STATUS_FAIL,
+            status=STATUS_WARN,
             detail="設定にメガネのアドレスがありません",
             detail_key="doctor.detail.glasses.noaddress",
             hint="AIグラスの設定でアドレスを指定してください",

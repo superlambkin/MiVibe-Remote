@@ -115,6 +115,13 @@ export function ButtonsSection({
    * The record of the screen is coarse, so the place is written with a
    * number and moved with the small buttons.
    */
+  // The number that is being typed is kept aside, so the place is
+  // written when the user is done with it.
+  const [pointTexts, setPointTexts] = useState<Record<string, string>>({});
+
+  const pointKey = (row: { id: string }, axis: "x" | "y") =>
+    `${row.id}:${axis}`;
+
   const movePoint = async (
     row: { id: string },
     x: number,
@@ -129,12 +136,12 @@ export function ButtonsSection({
       y: Math.round(y),
       label: `(${Math.round(x)}, ${Math.round(y)})`,
     };
-    update([next]);
+    // The place belongs to the key of the row, not to the key that is
+    // picked in the drawing, so the row itself is written.
+    const buttonBindings = { ...assignments, [row.id]: [next] };
+    onBindingsChange({ ...bindings, button_bindings: buttonBindings });
     try {
-      await api.saveBindings({
-        ...bindings,
-        button_bindings: { ...assignments, [row.id]: [next] },
-      });
+      await api.saveBindings({ ...bindings, button_bindings: buttonBindings });
       setDirty(false);
     } catch (error) {
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
@@ -490,26 +497,64 @@ export function ButtonsSection({
                       <input
                         type="number"
                         aria-label={`${row.label} x`}
-                        value={Number(row.point?.x ?? 0)}
+                        value={
+                          pointTexts[pointKey(row, "x")] ??
+                          String(Number(row.point?.x ?? 0))
+                        }
                         onChange={(event) =>
+                          setPointTexts((current) => ({
+                            ...current,
+                            [pointKey(row, "x")]: event.target.value,
+                          }))
+                        }
+                        onBlur={(event) => {
+                          const text = event.target.value.trim();
+                          // An empty field is not a place, so it is left
+                          // as it was.
+                          if (text === "") {
+                            setPointTexts((current) => {
+                              const next = { ...current };
+                              delete next[pointKey(row, "x")];
+                              return next;
+                            });
+                            return;
+                          }
                           void movePoint(
                             row,
-                            Number(event.target.value),
+                            Number(text),
                             row.point?.y ?? 0
-                          )
-                        }
+                          );
+                        }}
                       />
                       <input
                         type="number"
                         aria-label={`${row.label} y`}
-                        value={Number(row.point?.y ?? 0)}
+                        value={
+                          pointTexts[pointKey(row, "y")] ??
+                          String(Number(row.point?.y ?? 0))
+                        }
                         onChange={(event) =>
+                          setPointTexts((current) => ({
+                            ...current,
+                            [pointKey(row, "y")]: event.target.value,
+                          }))
+                        }
+                        onBlur={(event) => {
+                          const text = event.target.value.trim();
+                          if (text === "") {
+                            setPointTexts((current) => {
+                              const next = { ...current };
+                              delete next[pointKey(row, "y")];
+                              return next;
+                            });
+                            return;
+                          }
                           void movePoint(
                             row,
                             row.point?.x ?? 0,
-                            Number(event.target.value)
-                          )
-                        }
+                            Number(text)
+                          );
+                        }}
                       />
                       <button
                         type="button"

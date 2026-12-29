@@ -802,7 +802,9 @@ def default_config() -> dict:
         "active_preset": "codex",
         # The profile the application loads at the start.  It is a setting
         # of its own, so it stays the same when the profile in use changes.
-        "startup_profile": "codex",
+        # Empty means the profile that was in use the last time, so the
+        # user does not lose the profile they were working in.
+        "startup_profile": "",
         "switch_targets": {},
         # The profile of the application in front, without asking.
         "preset_follow_foreground": False,

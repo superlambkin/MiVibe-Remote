@@ -12,7 +12,7 @@ import {
   MODIFIER_CODES,
   keyTokensFromCode,
 } from "../components/keyRecorder";
-import { toGlassHotkey } from "../glassHotkey";
+import { checkGlassHotkey, toGlassHotkey } from "../glassHotkey";
 
 type GlassValue = string | number | boolean | string[] | undefined;
 
@@ -143,6 +143,14 @@ export function GlassSection({
     if (!recording) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === "Escape") {
+        // The escape key stops the recording, it is not a hotkey.
+        event.preventDefault();
+        event.stopPropagation();
+        heldModifiers.current = [];
+        setRecording("");
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       const held = heldModifiers.current;
@@ -283,8 +291,11 @@ export function GlassSection({
     notify(t("glass.agentTesting"), "ok");
     try {
       const answer = await api.testGlassAgent();
-      if (answer.error) {
-        notify(`${t("glass.agentTestFailed")}: ${answer.error}`, "error");
+      if (answer.error || !answer.found) {
+        notify(
+          `${t("glass.agentTestFailed")}: ${answer.error || t("glass.agentTestNothing")}`,
+          "error"
+        );
         return;
       }
       notify(`${t("glass.agentTestOk")}: ${answer.answer}`, "ok");
@@ -430,16 +441,26 @@ export function GlassSection({
                       className="input input--mono"
                       value={value === undefined || value === null ? "" : String(value)}
                       disabled={field.readonly}
-                      onBlur={(event) => void save(tab, field, event.target.value)}
+                      onBlur={(event) => {
+                        // The glasses stop listening when they read a
+                        // hotkey they cannot use, so it is refused here.
+                        const result = checkGlassHotkey(event.target.value);
+                        if (!result.spec) {
+                          notify(result.error, "error");
+                          return;
+                        }
+                        void save(tab, field, result.spec);
+                      }}
                     />
                     <button
                       type="button"
                       className={`btn btn--small${
                         recording === field.key ? " btn--primary" : ""
                       }`}
-                      onClick={() =>
-                        setRecording(recording === field.key ? "" : field.key)
-                      }
+                      onClick={() => {
+                        heldModifiers.current = [];
+                        setRecording(recording === field.key ? "" : field.key);
+                      }}
                       disabled={field.readonly}
                     >
                       {t("buttons.record")}
