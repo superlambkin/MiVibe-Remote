@@ -221,6 +221,12 @@ export interface GlassAgentTest {
   seconds: number;
   model: string;
   error: string;
+  /** The provider of the glasses. */
+  provider?: string;
+  /** Who answered: the program of the CLI, or the provider. */
+  source?: string;
+  /** True when the answer came from the API of a provider. */
+  is_provider?: boolean;
 }
 
 /** A recording device of Windows. */

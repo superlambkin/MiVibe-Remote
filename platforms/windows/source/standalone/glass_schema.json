@@ -665,9 +665,9 @@
     "label_zh": "提供方",
     "label_en": "Provider",
     "kind": "enum",
-    "help_ja": "対話に使う LLM（今は CLI だけなので使われていません）",
-    "help_zh": "用于对话的 LLM（现在只有 CLI，所以这个设置没有被使用）",
-    "help_en": "The LLM that talks with the user (only a CLI is used now, so this setting is not read)",
+    "help_ja": "対話に使う LLM（API キーがあるときはこのプロバイダの API で話します）",
+    "help_zh": "用于对话的 LLM（有 API 密钥时用这个提供方的 API 对话）",
+    "help_en": "The LLM that talks with the user (with an API key the glasses talk with the API of this provider)",
     "choices": [
      "gemini",
      "anthropic",
@@ -682,7 +682,7 @@
     "step": null,
     "unit": "",
     "secret": false,
-    "readonly": true
+    "readonly": false
    },
    {
     "key": "fallback_providers",
@@ -690,9 +690,9 @@
     "label_zh": "备用提供方",
     "label_en": "Fallback providers",
     "kind": "list",
-    "help_ja": "主なプロバイダがだめなときの予備（今は使われていません）",
-    "help_zh": "主提供方不可用时使用（现在没有被使用）",
-    "help_en": "The providers tried when the first one fails (not used now)",
+    "help_ja": "主なプロバイダがだめなときの予備",
+    "help_zh": "主提供方不可用时使用",
+    "help_en": "The providers tried when the first one fails",
     "choices": [
      "gemini",
      "anthropic",
@@ -707,7 +707,7 @@
     "step": null,
     "unit": "",
     "secret": false,
-    "readonly": true
+    "readonly": false
    },
    {
     "key": "save_captures_dir",
@@ -752,14 +752,32 @@
     "readonly": false
    },
    {
+    "key": "llm_base_url",
+    "label_ja": "API のアドレス",
+    "label_zh": "API 地址",
+    "label_en": "API address",
+    "kind": "text",
+    "help_ja": "プロバイダの API のアドレス（空ならプロバイダの元のもの）",
+    "help_zh": "提供方 API 的地址（留空则用提供方原来的）",
+    "help_en": "The address of the API of the provider (without it the one of the provider is used)",
+    "choices": [],
+    "choices_from": "",
+    "minimum": null,
+    "maximum": null,
+    "step": null,
+    "unit": "",
+    "secret": false,
+    "readonly": false
+   },
+   {
     "key": "llm_api_key",
     "label_ja": "API キー",
     "label_zh": "API 密钥",
     "label_en": "API key",
     "kind": "password",
-    "help_ja": "CLI 之外の LLM を使うときの鍵（今は使われていません）",
-    "help_zh": "使用 CLI 以外的 LLM 时的密钥（现在没有被使用）",
-    "help_en": "The key for an LLM that is not used through a CLI (not used now)",
+    "help_ja": "プロバイダの API を使うときの鍵（空なら CLI を使います）",
+    "help_zh": "使用提供方 API 时的密钥（留空则使用 CLI）",
+    "help_en": "The key for the API of the provider (without it the CLI is used)",
     "choices": [],
     "choices_from": "",
     "minimum": null,
@@ -767,7 +785,7 @@
     "step": null,
     "unit": "",
     "secret": true,
-    "readonly": true
+    "readonly": false
    },
    {
     "key": "claude_model",

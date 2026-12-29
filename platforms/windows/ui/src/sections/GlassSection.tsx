@@ -268,7 +268,10 @@ export function GlassSection({
         );
         return;
       }
-      notify(`${t("glass.agentTestOk")}: ${answer.answer}`, "ok");
+      const who = answer.is_provider
+        ? `${t("glass.agentTestProvider")}: ${answer.source ?? answer.provider ?? ""}`
+        : `${t("glass.agentTestCli")}: ${answer.cli}`;
+      notify(`${t("glass.agentTestOk")}: ${answer.answer} (${who})`, "ok");
     });
   };
 
