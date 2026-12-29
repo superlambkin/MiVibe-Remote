@@ -322,6 +322,24 @@ def main() -> int:
                 return logs.findIndex((log) => log.innerText.trim().length > 0);
             }"""
         )
+        # the batteries of the remote and of the glasses are shown
+        grid = page.locator(".statgrid").first.inner_text()
+        check(
+            "the battery of the remote is shown",
+            any(
+                word in grid
+                for word in ("リモコンの電池", "遥控器的电池", "The battery of the remote")
+            ),
+            grid.replace("\n", " | ")[:120],
+        )
+        check(
+            "the battery of the glasses is shown",
+            any(
+                word in grid
+                for word in ("AI グラスの電池", "AI 眼镜的电池", "The battery of the AI glasses")
+            ),
+            grid.replace("\n", " | ")[:120],
+        )
         if index < 0:
             check("the log is on the clipboard", False, "every log is empty")
         else:
