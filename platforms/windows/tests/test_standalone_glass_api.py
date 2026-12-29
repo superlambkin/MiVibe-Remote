@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
@@ -192,6 +193,29 @@ class GlassRouteTests(unittest.TestCase):
         self.assertEqual(payload["data"]["deleted"], [])
         self.assertEqual(payload["data"]["missing"], ["..%2Fglass.json"])
         self.assertTrue(self.glass_config.exists())
+
+
+    def test_a_picture_is_saved_where_the_user_wants(self) -> None:
+        with mock.patch.object(
+            self.context, "save_picture", return_value="D:\\pictures\\photo.jpg"
+        ) as saver:
+            body = json.dumps({"name": "ocr_20261226_023257.jpg"}).encode("utf-8")
+            status, payload = self._call("POST", "/api/glass/captures/save", body)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["data"]["path"], "D:\\pictures\\photo.jpg")
+        saver.assert_called_once_with("ocr_20261226_023257.jpg")
+
+    def test_a_picture_that_cannot_be_saved_is_reported(self) -> None:
+        with mock.patch.object(self.context, "save_picture", return_value=""):
+            body = json.dumps({"name": "ocr_20261226_023257.jpg"}).encode("utf-8")
+            status, payload = self._call("POST", "/api/glass/captures/save", body)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["data"]["path"], "")
+
+    def test_a_picture_without_a_name_is_refused(self) -> None:
+        status, payload = self._call("POST", "/api/glass/captures/save", b"{}")
+        self.assertEqual(status, 400)
+        self.assertFalse(payload["ok"])
 
 
 if __name__ == "__main__":

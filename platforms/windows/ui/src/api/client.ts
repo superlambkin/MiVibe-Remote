@@ -185,6 +185,11 @@ export interface GlassCapturesDelete {
   missing: string[];
 }
 
+/** The place a picture of the glasses was written to. */
+export interface GlassPictureSaved {
+  path: string;
+}
+
 /** A recording device of Windows. */
 export interface VoiceDevice {
   index: number;
@@ -473,6 +478,15 @@ export const api = {
     return request<GlassCapturesDelete>("/api/glass/captures/delete", {
       method: "POST",
       body: JSON.stringify({ names }),
+    });
+  },
+  saveGlassPicture: async (name: string): Promise<GlassPictureSaved> => {
+    if (MOCK_MODE) {
+      return { path: "" };
+    }
+    return request<GlassPictureSaved>("/api/glass/captures/save", {
+      method: "POST",
+      body: JSON.stringify({ name }),
     });
   },
   clearLog: async (name: string) => {

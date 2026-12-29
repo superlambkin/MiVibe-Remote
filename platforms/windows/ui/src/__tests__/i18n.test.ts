@@ -119,4 +119,12 @@ describe("the japanese dictionary", () => {
     expect(ja["settings.voiceDeviceHint"]).toBeTruthy();
     expect(ja["settings.voiceDeviceCableWarning"]).toBeTruthy();
   });
+
+  it("has the words of writing a picture somewhere else", () => {
+    expect(ja["glass.savePicture"]).toBeTruthy();
+    expect(ja["glass.savePictureNothing"]).toBeTruthy();
+    expect(ja["glass.pictureSaved"]).toBeTruthy();
+    expect(ja["glass.savePicture"]).not.toBe(zh["glass.savePicture"]);
+    expect(ja["glass.savePicture"]).not.toBe(en["glass.savePicture"]);
+  });
 });

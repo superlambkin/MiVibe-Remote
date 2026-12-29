@@ -259,6 +259,25 @@ export function GlassSection({
     }
   };
 
+  const savePicture = async (name: string) => {
+    setBusy(true);
+    try {
+      const answer = await api.saveGlassPicture(name);
+      if (answer.path) {
+        notify(
+          t("glass.pictureSaved").replace("{path}", answer.path),
+          "ok"
+        );
+      } else {
+        notify(t("glass.savePictureNothing"), "error");
+      }
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <Card
@@ -607,6 +626,15 @@ export function GlassSection({
                 {Math.round((opened.bytes ?? 0) / 1024)} KB
                 {opened.width ? ` · ${opened.width}×${opened.height}` : ""}
               </p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void savePicture(opened.name)}
+                disabled={busy}
+                title={t("glass.savePicture")}
+              >
+                {t("glass.savePicture")}
+              </button>
             </div>
             <button
               type="button"

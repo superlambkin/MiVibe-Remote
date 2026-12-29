@@ -88,6 +88,9 @@ class ApiContext:
     worker_status: Callable[[], Mapping[str, Any]] = lambda: {}
     restart_bridge: Callable[[], int] | None = None
     pick_file: Callable[[], str | None] | None = None
+    # Write one picture where the user wants it.  The path is empty when
+    # the place was not chosen.
+    save_picture: Callable[[str], str] = lambda name: ""
     run_action: Callable[[Any], str] | None = None
     apply_preset: Callable[[str], str] | None = None
     cycle_preset: Callable[[], str] | None = None
@@ -887,6 +890,16 @@ def _glass_captures_delete(payload: dict) -> dict:
     return {"deleted": deleted, "missing": missing}
 
 
+def _glass_capture_save(context: ApiContext, payload: dict) -> dict:
+    """Write one picture where the user wants it."""
+
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        raise ApiError(400, "画像の名前がありません")
+    path = context.save_picture(name)
+    return {"path": path}
+
+
 def _glass_capture_bytes(name: str) -> bytes | None:
     """A small picture of the AI glasses."""
 
@@ -950,6 +963,11 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {
                 "ok": True,
                 "data": _glass_captures_delete(_read_body(request)),
+            }
+        elif path == "/api/glass/captures/save" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _glass_capture_save(context, _read_body(request)),
             }
         elif path.startswith("/api/glass/captures/") and method == "GET":
             name = path[len("/api/glass/captures/") :]

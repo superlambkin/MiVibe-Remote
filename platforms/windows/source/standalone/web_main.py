@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import shutil
 import socket
 import sys
 import threading
@@ -16,6 +17,7 @@ import time
 import webview
 
 from standalone.foreground import detect_foreground, profile_for_process
+from standalone import glass_bridge
 from standalone.mivibe_doctor import render_report, run_doctor_checks
 from standalone.web_api import ApiContext, EventHub
 from standalone.web_server import UiServer, find_free_port
@@ -336,6 +338,7 @@ class WebApp:
             worker_status=self.workers.status,
             restart_bridge=self.workers.restart_bridge,
             pick_file=self.pick_file,
+            save_picture=self.save_picture,
             run_action=self._run_action,
             apply_preset=self._apply_preset,
             cycle_preset=self._cycle_preset,
@@ -366,6 +369,40 @@ class WebApp:
         if not chosen:
             return None
         return str(chosen[0])
+
+    def save_picture(self, name: str) -> str:
+        """Write one picture of the glasses where the user wants it.
+
+        The path of the picture is returned.  It is empty when the place
+        was not chosen or when the picture could not be written.
+        """
+
+        source = glass_bridge.capture_path(name)
+        if source is None:
+            _log(f"the picture {name} is not there")
+            return ""
+        if self.window is None:
+            return ""
+        try:
+            chosen = self.window.create_file_dialog(
+                webview.SAVE_DIALOG,
+                save_filename=source.name,
+                file_types=("JPEG (*.jpg)", "All files (*.*)"),
+            )
+        except Exception as exc:  # noqa: BLE001 - the dialog may fail
+            _log(f"the save dialog failed: {type(exc).__name__}: {exc}")
+            return ""
+        if not chosen:
+            return ""
+        target = Path(str(chosen[0]))
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        except OSError as exc:
+            _log(f"the picture could not be written: {exc}")
+            return ""
+        _log(f"the picture was written to {target}")
+        return str(target)
 
     # -- tray ----------------------------------------------------------
     def _build_tray(self):
