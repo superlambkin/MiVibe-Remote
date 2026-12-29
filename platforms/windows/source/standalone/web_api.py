@@ -1008,6 +1008,7 @@ def _capture_screen_point(context: ApiContext, payload: dict) -> dict:
         return screen_capture.capture_click_position_with_countdown(
             timeout=timeout,
             overlay=context.capture_overlay,
+            instruction=str(payload.get("instruction", "")),
         )
     except OSError as exc:
         raise ApiError(

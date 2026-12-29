@@ -173,6 +173,25 @@ class OverlayCountdownTests(unittest.TestCase):
         self.assertIn("1", gdi32.texts)
         self.assertIn(capture_overlay.INSTRUCTION, gdi32.texts)
 
+    def test_the_instruction_is_in_the_language_of_the_user(self) -> None:
+        # The window is on the screen of the user, so the words on it
+        # have to be in the language of the user.
+        clock = _Clock(1.0)
+        gdi32 = _FakeGdi32()
+        overlay = capture_overlay.show_overlay(
+            2,
+            user32=_FakeUser32(),
+            gdi32=gdi32,
+            kernel32=_FakeKernel32(),
+            clock=clock,
+            sleep=clock.sleep,
+            instruction="右クリックで場所を選んでください",
+        )
+
+        overlay.join(5.0)
+
+        self.assertIn("右クリックで場所を選んでください", gdi32.texts)
+
     def test_the_window_is_destroyed_when_the_seconds_are_over(self) -> None:
         clock = _Clock(1.0)
         user32 = _FakeUser32()

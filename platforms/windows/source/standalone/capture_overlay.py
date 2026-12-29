@@ -41,7 +41,9 @@ CLASS_NAME = "MiVibeRemoteOverlay"
 # The colours are COLORREF, which keeps them as 0x00bbggrr.
 BACKGROUND_COLOUR = 0x00101030  # a dark blue
 TEXT_COLOUR = 0x00F0F0F0  # near white
-WIDTH = 240
+# The window is wide enough for the words of every language, so the
+# instruction is never cut off.
+WIDTH = 360
 HEIGHT = 170
 TOP_MARGIN = 60
 INSTRUCTION = "Right-click the target"
@@ -289,15 +291,15 @@ def _draw_texts(user32, gdi32, hdc, value: str, instruction: str) -> None:
         gdi32.SetBkColor(hdc, wintypes.COLORREF(BACKGROUND_COLOUR))
         drawn = False
         try:
-            gdi32.TextOutW(hdc, 90, 24, value, len(value))
-            gdi32.TextOutW(hdc, 40, 126, instruction, len(instruction))
+            gdi32.TextOutW(hdc, 160, 24, value, len(value))
+            gdi32.TextOutW(hdc, 24, 126, instruction, len(instruction))
             drawn = True
         except Exception:  # noqa: BLE001 - the text is a bonus
             drawn = False
         if not drawn:
             # Without the text, a circle still tells that the wait goes
             # on, and its place is where the number would be.
-            gdi32.Ellipse(hdc, 90, 30, 150, 110)
+            gdi32.Ellipse(hdc, 160, 30, 220, 110)
     finally:
         if font and old:
             try:
@@ -321,12 +323,16 @@ class Overlay:
         kernel32=None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        instruction: str = INSTRUCTION,
     ) -> None:
         self._user32 = user32
         self._gdi32 = gdi32
         self._kernel32 = kernel32
         self._clock = clock
         self._sleep = sleep
+        # The words on the window are in the language of the user, so
+        # the caller gives them.
+        self._instruction = str(instruction or INSTRUCTION)
         self._remaining = max(0, int(seconds))
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -454,7 +460,7 @@ class Overlay:
         try:
             with self._lock:
                 value = str(self._remaining)
-            _draw_texts(self._user32, self._gdi32, hdc, value, INSTRUCTION)
+            _draw_texts(self._user32, self._gdi32, hdc, value, self._instruction)
         except Exception:  # noqa: BLE001 - the paint is a bonus
             pass
         finally:
@@ -487,6 +493,7 @@ def show_overlay(
     *,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
+    instruction: str = INSTRUCTION,
 ) -> Overlay:
     """Show the countdown for that many seconds.
 
@@ -503,6 +510,14 @@ def show_overlay(
             user32 = ctypes.windll.user32
             gdi32 = ctypes.windll.gdi32
             kernel32 = ctypes.windll.kernel32
-    overlay = Overlay(int(seconds), user32, gdi32, kernel32, clock=clock, sleep=sleep)
+    overlay = Overlay(
+        int(seconds),
+        user32,
+        gdi32,
+        kernel32,
+        clock=clock,
+        sleep=sleep,
+        instruction=instruction,
+    )
     overlay.start()
     return overlay

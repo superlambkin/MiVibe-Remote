@@ -356,7 +356,7 @@ export const api = {
       body: JSON.stringify({ preset, launch }),
     });
   },
-  captureScreenPoint: async (timeout = 10) => {
+  captureScreenPoint: async (timeout = 10, instruction = "") => {
     if (MOCK_MODE) {
       return {
         x: 1696,
@@ -380,7 +380,7 @@ export const api = {
       window_title?: string;
     }>("/api/screen/capture", {
       method: "POST",
-      body: JSON.stringify({ timeout }),
+      body: JSON.stringify({ timeout, instruction }),
     });
   },
   showMarker: async (x: number, y: number) => {

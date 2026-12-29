@@ -19,20 +19,6 @@ from standalone.app_icon import draw_icon, write_icon
 from standalone.web_api import ApiContext, handle_request
 
 
-def _size_of(path: Path, size: int):
-    """One size of an icon file, as a picture.
-
-    An icon file carries every size, so the size that is wanted is
-    taken from the file itself.  Reading the largest one and making it
-    smaller would make the picture soft.
-    """
-
-    from PIL import Image
-
-    with Image.open(path) as image:
-        return image.ico.getimage((size, size)).convert("RGBA")
-
-
 class _Request:
     """Minimal request stand-in for the API handler."""
 
@@ -98,17 +84,28 @@ class AppIconTests(unittest.TestCase):
 
     def test_the_icon_comes_from_the_picture(self) -> None:
         # The picture of the girl is the icon of the program.  The icon
-        # file carries every size, so the icon is compared with the size
-        # of the file that matches it, and not with the face of the
-        # fallback.
+        # of the program follows the candidate that the user picked, so
+        # the comparison is with that candidate and not with the face of
+        # the fallback.  The choice of the user is not read here, so the
+        # test does not change with the state of the machine.
+        import tempfile
+        from pathlib import Path
+
         from PIL import Image, ImageChops
 
-        from standalone.app_icon import draw_a_face, draw_icon, picture_path
+        from standalone.app_icon import (
+            DEFAULT_CANDIDATE,
+            draw_a_face,
+            draw_icon,
+            draw_the_candidate,
+        )
 
-        picture = _size_of(picture_path(), 64)
+        with tempfile.TemporaryDirectory() as temporary:
+            settings = Path(temporary) / "icon.json"
+            drawn = draw_icon(64, settings=settings)
 
-        drawn = draw_icon(64)
         face = draw_a_face(64)
+        picture = draw_the_candidate(DEFAULT_CANDIDATE, 64)
 
         # The icon is the picture, so it looks like it.
         difference = ImageChops.difference(

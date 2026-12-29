@@ -360,6 +360,7 @@ def capture_click_position_with_countdown(
     sleep: Callable[[float], None] = time.sleep,
     window_of: Callable[[int, int], dict] = window_at,
     overlay: Callable[[float], Any] | None = None,
+    instruction: str = "",
 ) -> dict:
     """Wait for a click while the seconds that are left are shown.
 
@@ -375,7 +376,9 @@ def capture_click_position_with_countdown(
     limit = max(0.0, float(timeout))
     if overlay is None:
         overlay = capture_overlay.show_overlay
-    shown = overlay(limit)
+    # The words on the overlay are in the language of the user, so the
+    # caller gives them.
+    shown = overlay(limit, instruction=instruction) if instruction else overlay(limit)
     try:
         result = capture_click_position(
             timeout=limit,

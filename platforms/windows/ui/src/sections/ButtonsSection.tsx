@@ -251,7 +251,7 @@ export function ButtonsSection({
   const captureTarget = async () => {
     notify(t("buttons.clickWaiting"), "ok");
     try {
-      const point = await api.captureScreenPoint(10);
+      const point = await api.captureScreenPoint(10, t("buttons.clickInstruction"));
       if (!point.captured) {
         notify(t("buttons.clickTimeout"), "error");
         return;
@@ -271,7 +271,7 @@ export function ButtonsSection({
   const captureClickPoint = async () => {
     notify(t("buttons.clickWaiting"), "ok");
     await run(async () => {
-        const point = await api.captureScreenPoint(10);
+        const point = await api.captureScreenPoint(10, t("buttons.clickInstruction"));
         update([
           {
             type: "click",
