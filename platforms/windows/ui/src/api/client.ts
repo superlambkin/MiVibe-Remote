@@ -347,13 +347,24 @@ export const api = {
   },
   captureScreenPoint: async (timeout = 10) => {
     if (MOCK_MODE) {
-      return { x: 1696, y: 975, captured: true, button: "right" };
+      return {
+        x: 1696,
+        y: 975,
+        captured: true,
+        button: "right",
+        window_class: "",
+        window_title: "",
+      };
     }
     return request<{
       x: number;
       y: number;
       captured: boolean;
       button?: string;
+      /** The class of the window that was there. */
+      window_class?: string;
+      /** The title of the window that was there. */
+      window_title?: string;
     }>("/api/screen/capture", {
       method: "POST",
       body: JSON.stringify({ timeout }),

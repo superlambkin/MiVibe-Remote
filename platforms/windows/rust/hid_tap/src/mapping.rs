@@ -28,8 +28,8 @@ pub enum Action {
     PresetCycle,
     /// An action that is done at a place of the screen.
     ///
-    /// The place is clicked first, so the keys arrive at the window that
-    /// is there and not at the window that has the focus.
+    /// The window of that place is brought to the front first, so the
+    /// keys arrive there and not at the window that has the focus.
     Targeted {
         /// The action that is done.
         action: Box<Action>,
@@ -37,6 +37,10 @@ pub enum Action {
         x: i64,
         /// The place on the screen.
         y: i64,
+        /// The class of the window of the place.
+        window_class: String,
+        /// The title of the window of the place.
+        window_title: String,
     },
 }
 
@@ -68,6 +72,16 @@ fn action_from_value(value: &Value) -> Option<Action> {
             action: Box::new(action),
             x,
             y,
+            window_class: value
+                .get("target_class")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            window_title: value
+                .get("target_title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
         }),
         _ => Some(action),
     }
@@ -287,16 +301,25 @@ mod tests {
     fn an_action_with_a_place_keeps_it() {
         let (folder, path) = write_config(
             r#"{"button_bindings": {"ok": [{"type": "hotkey", "keys": ["space"],
-                "target_x": 1546, "target_y": 1279}]}}"#,
+                "target_x": 1546, "target_y": 1279, "target_class": "Cls",
+                "target_title": "Soda"}]}}"#,
         );
 
         let mapping = Mapping::load(&path);
 
         match &mapping.actions_of("ok")[0] {
-            Action::Targeted { action, x, y } => {
+            Action::Targeted {
+                action,
+                x,
+                y,
+                window_class,
+                window_title,
+            } => {
                 assert!(matches!(**action, Action::Hotkey(_)));
                 assert_eq!(*x, 1546);
                 assert_eq!(*y, 1279);
+                assert_eq!(window_class, "Cls");
+                assert_eq!(window_title, "Soda");
             }
             other => panic!("unexpected action: {other:?}"),
         }

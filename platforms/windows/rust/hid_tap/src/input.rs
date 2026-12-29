@@ -64,6 +64,41 @@ extern "system" {
     fn MapVirtualKeyW(code: u32, map_type: u32) -> u32;
     fn SetCursorPos(x: i32, y: i32) -> i32;
     fn SetProcessDpiAwarenessContext(value: isize) -> i32;
+    fn FindWindowW(class_name: *const u16, title: *const u16) -> isize;
+    fn ShowWindow(handle: isize, command: i32) -> i32;
+    fn SetForegroundWindow(handle: isize) -> i32;
+}
+
+/// Bring the window of that class and title to the front.
+///
+/// The keys go out to the window that has the focus, so the window the
+/// user wants has to be in front before they are sent.
+pub fn activate_window(window_class: &str, window_title: &str) -> bool {
+    if window_class.is_empty() && window_title.is_empty() {
+        return false;
+    }
+    let class_name: Vec<u16> = window_class.encode_utf16().chain(Some(0)).collect();
+    let title: Vec<u16> = window_title.encode_utf16().chain(Some(0)).collect();
+    unsafe {
+        let handle = FindWindowW(
+            if class_name.is_empty() {
+                std::ptr::null()
+            } else {
+                class_name.as_ptr()
+            },
+            if title.is_empty() {
+                std::ptr::null()
+            } else {
+                title.as_ptr()
+            },
+        );
+        if handle == 0 {
+            return false;
+        }
+        ShowWindow(handle, 9); // SW_RESTORE
+        SetForegroundWindow(handle);
+    }
+    true
 }
 
 /// Tell the system that this program knows the scale of the screen.

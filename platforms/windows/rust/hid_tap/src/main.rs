@@ -145,10 +145,19 @@ fn run_one_action(control: &str, action: &Action) -> Result<(), String> {
                 notify(control, "SHOW:preset");
                 Ok(())
             }
-        Action::Targeted { action, x, y } => {
-            // The place is clicked first, so the window that is there
-            // has the focus and the keys arrive at it.
-            input::send_click(*x as i32, *y as i32, "left")?;
+        Action::Targeted {
+            action,
+            x,
+            y,
+            window_class,
+            window_title,
+        } => {
+            // The window of the place is brought to the front, so the keys
+            // arrive there and not at the window that has the focus.
+            if !input::activate_window(window_class, window_title) {
+                // The window is not known, so the place itself is clicked.
+                input::send_click(*x as i32, *y as i32, "left")?;
+            }
             std::thread::sleep(std::time::Duration::from_millis(250));
             run_one_action(control, action)
         }

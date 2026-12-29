@@ -238,11 +238,53 @@ class _Hook:
         self._callback = None
 
 
+def window_at(x: int, y: int) -> dict:
+    """The window that is at that point of the screen.
+
+    The class and the title of the window tell which program it is, so
+    the keys can be sent to it even when another window is in front.
+    """
+
+    if not hasattr(ctypes, "windll"):
+        return {"window_class": "", "window_title": ""}
+    user32 = ctypes.windll.user32
+    try:
+        handle = user32.WindowFromPoint(ctypes.wintypes.POINT(int(x), int(y)))
+    except Exception:  # noqa: BLE001 - the point may be outside the screen
+        return {"window_class": "", "window_title": ""}
+    if not handle:
+        return {"window_class": "", "window_title": ""}
+    # The point is often on a part of a window, so the window that owns
+    # it is the one that is looked for.
+    try:
+        root = user32.GetAncestor(handle, 2)  # GA_ROOT
+        if root:
+            handle = root
+    except Exception:  # noqa: BLE001 - the old window is good enough
+        pass
+    return {
+        "window_class": _window_text(user32, handle, class_name=True),
+        "window_title": _window_text(user32, handle, class_name=False),
+    }
+
+
+def _window_text(user32, handle, class_name: bool) -> str:
+    """The class or the title of a window."""
+
+    buffer = ctypes.create_unicode_buffer(512)
+    if class_name:
+        user32.GetClassNameW(handle, buffer, 512)
+    else:
+        user32.GetWindowTextW(handle, buffer, 512)
+    return str(buffer.value or "")
+
+
 def capture_click_position(
     timeout: float = DEFAULT_TIMEOUT_S,
     position: Callable[[], tuple[int, int]] = cursor_position,
     button_state: Callable[[], int] = right_button_state,
     sleep: Callable[[float], None] = time.sleep,
+    window_of: Callable[[int, int], dict] = window_at,
 ) -> dict:
     """Wait for a click and return the position of the pointer.
 
@@ -272,6 +314,7 @@ def capture_click_position(
                     "y": captured[1],
                     "captured": True,
                     "button": "right",
+                    **window_of(*captured),
                 }
             state = button_state()
             down = bool(state & BUTTON_DOWN)
@@ -282,6 +325,7 @@ def capture_click_position(
                     "y": captured[1],
                     "captured": True,
                     "button": "right",
+                    **window_of(*captured),
                 }
             was_down = down
             if state & BUTTON_PRESSED:
@@ -291,6 +335,7 @@ def capture_click_position(
                     "y": captured[1],
                     "captured": True,
                     "button": "right",
+                    **window_of(*captured),
                 }
             last = position()
             if time.monotonic() >= deadline:
@@ -298,6 +343,7 @@ def capture_click_position(
                     "x": last[0],
                     "y": last[1],
                     "captured": False,
+                    **window_of(*last),
                     "button": "right",
                 }
             sleep(POLL_INTERVAL_S)

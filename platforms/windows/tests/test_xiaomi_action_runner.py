@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
@@ -96,6 +97,51 @@ class RunActionTests(unittest.TestCase):
         self.assertEqual(calls[0][0], "click")
         self.assertEqual(calls[0][1], (1546, 1279, "left"))
         self.assertEqual(calls[1][0], "hotkey")
+
+    def test_an_action_with_a_place_brings_its_window_to_the_front(self) -> None:
+        # The keys go to the window that has the focus, so the window of
+        # the place is brought to the front first.
+        sender, calls = self._sender([])
+
+        with mock.patch(
+            "bridges.raw_input_bridge.activate_window", return_value=True
+        ) as activate:
+            run_action(
+                [
+                    {
+                        "type": "hotkey",
+                        "keys": ["space"],
+                        "target_x": 1546,
+                        "target_y": 1279,
+                        "target_class": "Chrome_WidgetWin_1",
+                        "target_title": "Soda",
+                    }
+                ],
+                sender=sender,
+            )
+
+        activate.assert_called_once_with("Chrome_WidgetWin_1", "Soda")
+        self.assertEqual([call[0] for call in calls], ["hotkey"])
+
+    def test_an_action_with_an_unknown_window_clicks_the_place(self) -> None:
+        sender, calls = self._sender([])
+
+        with mock.patch(
+            "bridges.raw_input_bridge.activate_window", return_value=False
+        ):
+            run_action(
+                [
+                    {
+                        "type": "hotkey",
+                        "keys": ["space"],
+                        "target_x": 1546,
+                        "target_y": 1279,
+                    }
+                ],
+                sender=sender,
+            )
+
+        self.assertEqual([call[0] for call in calls], ["click", "hotkey"])
 
     def test_an_action_without_a_place_is_done_as_it_is(self) -> None:
         sender, calls = self._sender([])

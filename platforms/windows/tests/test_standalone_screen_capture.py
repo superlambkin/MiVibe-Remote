@@ -42,9 +42,19 @@ class CaptureClickPositionTests(unittest.TestCase):
             position=lambda: next(positions),
             button_state=lambda: next(states),
             sleep=lambda _seconds: None,
+            window_of=lambda _x, _y: {
+                "window_class": "TheClass",
+                "window_title": "TheTitle",
+            },
         )
 
-        self.assertEqual(result, {"x": 30, "y": 40, "captured": True, "button": "right"})
+        self.assertEqual(result["x"], 30)
+        self.assertEqual(result["y"], 40)
+        self.assertTrue(result["captured"])
+        self.assertEqual(result["button"], "right")
+        # The window of the place is told, so the keys can go there.
+        self.assertEqual(result["window_class"], "TheClass")
+        self.assertEqual(result["window_title"], "TheTitle")
 
     def test_a_timeout_returns_the_last_position(self) -> None:
         result = capture_click_position(
@@ -54,7 +64,9 @@ class CaptureClickPositionTests(unittest.TestCase):
             sleep=lambda _seconds: None,
         )
 
-        self.assertEqual(result, {"x": 7, "y": 8, "captured": False, "button": "right"})
+        self.assertEqual(result["x"], 7)
+        self.assertEqual(result["y"], 8)
+        self.assertFalse(result["captured"])
 
     def test_the_button_of_the_click_is_reported(self) -> None:
         positions = iter([(10, 20), (30, 40)])

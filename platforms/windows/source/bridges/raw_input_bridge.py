@@ -528,6 +528,32 @@ def key_input(vk: int, key_up: bool = False) -> INPUT:
     return INPUT(INPUT_KEYBOARD, INPUT_UNION(ki=ki))
 
 
+def activate_window(window_class: str = "", window_title: str = "") -> bool:
+    """Bring the window of that class and title to the front.
+
+    The keys go out to the window that has the focus, so the window the
+    user wants has to be in front before they are sent.
+    """
+
+    if not hasattr(ctypes, "windll"):
+        return False
+    if not (window_class or window_title):
+        return False
+    user32 = ctypes.windll.user32
+    try:
+        handle = user32.FindWindowW(window_class or None, window_title or None)
+    except Exception:  # noqa: BLE001 - the window may be gone
+        return False
+    if not handle:
+        return False
+    try:
+        user32.ShowWindow(handle, 9)  # SW_RESTORE
+        user32.SetForegroundWindow(handle)
+    except Exception:  # noqa: BLE001 - the keys still go somewhere
+        return False
+    return True
+
+
 def send_vk(vk: int, key_up: bool = False) -> None:
     inp = key_input(vk, key_up)
     sent = user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))

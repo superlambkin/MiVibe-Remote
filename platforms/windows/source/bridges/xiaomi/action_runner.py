@@ -102,12 +102,19 @@ def run_action(actions, sender: SenderMap | None = None) -> str:
     senders = dict(sender or _default_sender())
 
     # The keys arrive at the window that has the focus.  When the action
-    # has a place, that place is clicked first, so the window that is
-    # there is the one that gets them.
+    # has a place, the window of that place is brought to the front, so
+    # the keys go there and not to the window of the application.
     target_x = action.get("target_x")
     target_y = action.get("target_y")
     if target_x is not None and target_y is not None:
-        senders["click"](int(target_x), int(target_y), "left")
+        from bridges.raw_input_bridge import activate_window
+
+        if not activate_window(
+            str(action.get("target_class") or ""),
+            str(action.get("target_title") or ""),
+        ):
+            # The window is not known, so the place itself is clicked.
+            senders["click"](int(target_x), int(target_y), "left")
         time.sleep(0.25)
 
     if kind == "hotkey":

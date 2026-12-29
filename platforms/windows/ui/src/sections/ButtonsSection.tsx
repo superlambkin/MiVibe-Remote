@@ -224,15 +224,26 @@ export function ButtonsSection({
   const canHaveTarget =
     current?.type === "hotkey" || current?.type === "text";
 
-  const setTarget = (x: number | undefined, y: number | undefined) => {
+  const setTarget = (
+    x: number | undefined,
+    y: number | undefined,
+    windowClass = "",
+    windowTitle = ""
+  ) => {
     if (!current) return;
     const next = { ...current };
     if (x === undefined && y === undefined) {
       delete next.target_x;
       delete next.target_y;
+      delete next.target_class;
+      delete next.target_title;
     } else {
       if (x !== undefined) next.target_x = x;
       if (y !== undefined) next.target_y = y;
+      // The window of the place is kept, so the keys can go there even
+      // when another window is in front.
+      next.target_class = windowClass;
+      next.target_title = windowTitle;
     }
     update([next]);
   };
@@ -245,7 +256,12 @@ export function ButtonsSection({
         notify(t("buttons.clickTimeout"), "error");
         return;
       }
-      setTarget(point.x, point.y);
+      setTarget(
+        point.x,
+        point.y,
+        point.window_class ?? "",
+        point.window_title ?? ""
+      );
       notify(`${t("buttons.targetSet")}: ${point.x}, ${point.y}`, "ok");
     } catch (error) {
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
@@ -486,7 +502,7 @@ export function ButtonsSection({
               {current?.target_x === undefined ? null : (
                 <button
                   className="btn btn--small"
-                  onClick={() => setTarget(undefined, undefined)}
+                  onClick={() => setTarget(undefined, undefined, "", "")}
                   disabled={busy}
                 >
                   {t("buttons.targetClear")}
