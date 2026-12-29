@@ -9,6 +9,6 @@ rem  NOTE: this file is intentionally ASCII-only. The console code
 rem  page on this machine is CP936, and non-ASCII text breaks
 rem  cmd.exe line parsing.
 rem ============================================================
-cd /d "%~dp0"
+cd /d "%~dp0source"
 start "" "%~dp0.venv\Scripts\pythonw.exe" -m standalone.web_main
 exit /b 0

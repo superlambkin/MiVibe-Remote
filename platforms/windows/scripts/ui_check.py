@@ -22,6 +22,34 @@ RESTART_LABELS = {
     "en": "Restart bridge",
 }
 
+# The label of the button that saves a picture somewhere else.
+SAVE_PICTURE_LABELS = {
+    "ja": "この画像を別の場所へ保存",
+    "zh": "把这张图片保存到别处",
+    "en": "Save this picture somewhere else",
+}
+
+# The text the screen shows when a key has no action.
+EMPTY_LABELS = {
+    "ja": "未設定",
+    "zh": "未设置",
+    "en": "Not set",
+}
+
+# The label of the button that closes the picture that is opened.
+CLOSE_LABELS = {
+    "ja": "閉じる",
+    "zh": "关闭",
+    "en": "Close",
+}
+
+# The label of the button that tries the agent of the glasses.
+AGENT_TEST_LABELS = {
+    "ja": "エージェントをテスト",
+    "zh": "测试助手",
+    "en": "Test the agent",
+}
+
 
 def check(name: str, condition: bool, detail: str = "") -> None:
     mark = "PASS" if condition else "FAIL"
@@ -94,7 +122,15 @@ def main() -> int:
         # the doctor shows its rows
         page.goto(f"{BASE}/#doctor")
         page.wait_for_timeout(2500)
-        check("the doctor lists its checks", page.locator(".doctor__row").count() == 7)
+        check("the doctor lists its checks", page.locator(".doctor__row").count() == 8)
+        # the glasses are checked as well as the remote
+        check(
+            "the doctor tells the state of the glasses",
+            page.locator(".doctor__row", has_text="メガネ").count()
+            + page.locator(".doctor__row", has_text="眼镜").count()
+            + page.locator(".doctor__row", has_text="Glasses").count()
+            >= 1,
+        )
         page.screenshot(path=str(OUT / f"ui-{language}-doctor.png"))
 
         # the settings show the autostart switch
@@ -109,6 +145,11 @@ def main() -> int:
         check(
             "the voice input channel can be picked",
             page.locator(".segmented__button").count() >= 2,
+        )
+        # the profile that the app starts with is kept in the settings
+        check(
+            "the settings keep the profile of the start in a dropdown",
+            page.locator("select").count() >= 1,
         )
         page.screenshot(path=str(OUT / f"ui-{language}-settings.png"))
 
@@ -167,6 +208,30 @@ def main() -> int:
             "the glasses show the pictures they took",
             page.locator(".gallery__item").count() >= 1,
         )
+        # the agent of the glasses can be tried from its own tab
+        page.locator(".glasstab").nth(4).click()
+        page.wait_for_timeout(800)
+        check(
+            "the agent of the glasses can be tried",
+            page.get_by_role(
+                "button", name=AGENT_TEST_LABELS.get(language, "エージェントをテスト")
+            ).count()
+            == 1,
+        )
+        # a picture that is opened can be written somewhere else
+        if page.locator(".gallery__open").count() >= 1:
+            page.locator(".gallery__open").first.click()
+            page.wait_for_timeout(800)
+            check(
+                "an opened picture can be saved somewhere else",
+                page.get_by_role(
+                    "button",
+                    name=SAVE_PICTURE_LABELS.get(language, "この画像を別の場所へ保存"),
+                ).count()
+                >= 1,
+            )
+            page.get_by_role("button", name=CLOSE_LABELS.get(language, "閉じる")).first.click()
+            page.wait_for_timeout(400)
         page.screenshot(path=str(OUT / f"ui-{language}-glass.png"))
 
         # the status screen copies and empties every log
@@ -217,6 +282,19 @@ def main() -> int:
         page.goto(f"{BASE}/#buttons")
         page.wait_for_timeout(1500)
         summary = page.locator(".mapping__summary")
+        empty = EMPTY_LABELS.get(language, "未設定")
+        # A key that has an action is chosen first, so there is something
+        # to release.  Choosing a key does not change anything that is
+        # saved.
+        picks = page.locator(".savedlist__pick")
+        chosen = False
+        for index in range(picks.count()):
+            picks.nth(index).click()
+            page.wait_for_timeout(400)
+            if summary.inner_text().strip() != empty:
+                chosen = True
+                break
+        check("a key with an action is chosen", chosen)
         before = summary.inner_text()
         page.get_by_role("button", name=cycle_label).first.click()
         page.wait_for_timeout(600)

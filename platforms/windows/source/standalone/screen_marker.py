@@ -34,6 +34,15 @@ WM_DESTROY = 0x0002
 CLASS_NAME = "MiVibeRemoteMarker"
 BRUSH = 0x005C60F4  # the colour of the circle (COLORREF is BGR: 244, 96, 92)
 
+# Windows keeps the class of the window, and it keeps the address of the
+# callback of the class.  So the class is registered once, and the
+# callback stays alive as long as the program runs.  Registering it again
+# would leave Windows with the address of a callback that is gone, and
+# the program would fall over the next time a message arrives.
+_CLASS_ATOM = 0
+_CALLBACK = None
+_INSTANCE = 0
+
 
 class _WindowClass(ctypes.Structure):
     _fields_ = [
@@ -60,62 +69,97 @@ class _WindowClass(ctypes.Structure):
 
 
 def _prepare(user32, gdi32, kernel32):
-    """Tell the system how the handles and the messages look."""
+    """Tell the system how the handles and the messages look.
 
-    user32.CreateWindowExW.argtypes = [
-        wintypes.DWORD,
-        wintypes.LPCWSTR,
-        wintypes.LPCWSTR,
-        wintypes.DWORD,
-        ctypes.c_int,
-        ctypes.c_int,
-        ctypes.c_int,
-        ctypes.c_int,
-        wintypes.HWND,
-        wintypes.HMENU,
-        wintypes.HINSTANCE,
-        wintypes.LPVOID,
-    ]
-    user32.CreateWindowExW.restype = wintypes.HWND
-    user32.RegisterClassW.argtypes = [ctypes.POINTER(_WindowClass)]
-    user32.RegisterClassW.restype = wintypes.ATOM
-    user32.DefWindowProcW.argtypes = [
-        wintypes.HWND,
-        wintypes.UINT,
-        wintypes.WPARAM,
-        wintypes.LPARAM,
-    ]
-    user32.DefWindowProcW.restype = ctypes.c_long
-    user32.SetWindowRgn.argtypes = [wintypes.HWND, wintypes.HANDLE, wintypes.BOOL]
-    user32.SetWindowRgn.restype = ctypes.c_int
-    user32.PeekMessageW.argtypes = [
-        ctypes.POINTER(wintypes.MSG),
-        wintypes.HWND,
-        wintypes.UINT,
-        wintypes.UINT,
-        wintypes.UINT,
-    ]
-    user32.PeekMessageW.restype = wintypes.BOOL
-    user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
-    user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
-    kernel32.GetModuleHandleW.restype = wintypes.HMODULE
-    gdi32.CreateSolidBrush.restype = wintypes.HBRUSH
-    gdi32.CreateEllipticRgn.restype = wintypes.HANDLE
-
-
-def show_marker(x: int, y: int, size: int = 60, milliseconds: int = 2200) -> bool:
-    """Show a circle on the screen at the point.
-
-    The circle is a window on its own, so it stays above everything and
-    does not take the focus away from the window of the user.
+    A stand-in for the tests has no attributes to set, so every line is
+    a little careful.
     """
 
-    if not hasattr(ctypes, "windll"):
-        return False
-    user32 = ctypes.windll.user32
-    gdi32 = ctypes.windll.gdi32
-    kernel32 = ctypes.windll.kernel32
-    _prepare(user32, gdi32, kernel32)
+    def declare(function, argtypes=None, restype=None):
+        try:
+            if argtypes is not None:
+                function.argtypes = argtypes
+            if restype is not None:
+                function.restype = restype
+        except AttributeError:
+            # A stand-in for the tests, not the real Windows.
+            pass
+
+    declare(
+        user32.CreateWindowExW,
+        argtypes=[
+            wintypes.DWORD,
+            wintypes.LPCWSTR,
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            wintypes.HWND,
+            wintypes.HMENU,
+            wintypes.HINSTANCE,
+            wintypes.LPVOID,
+        ],
+        restype=wintypes.HWND,
+    )
+    declare(user32.RegisterClassW, argtypes=[ctypes.POINTER(_WindowClass)], restype=wintypes.ATOM)
+    declare(
+        user32.DefWindowProcW,
+        argtypes=[
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+        ],
+        restype=ctypes.c_long,
+    )
+    declare(user32.SetWindowRgn, argtypes=[wintypes.HWND, wintypes.HANDLE, wintypes.BOOL], restype=ctypes.c_int)
+    declare(
+        user32.PeekMessageW,
+        argtypes=[
+            ctypes.POINTER(wintypes.MSG),
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.UINT,
+            wintypes.UINT,
+        ],
+        restype=wintypes.BOOL,
+    )
+    declare(user32.TranslateMessage, argtypes=[ctypes.POINTER(wintypes.MSG)])
+    declare(user32.DispatchMessageW, argtypes=[ctypes.POINTER(wintypes.MSG)])
+    # The handle of a window is 64 bits on a 64 bit Windows, so it has to
+    # be told, or it is cut in half and the window is not found.
+    declare(user32.ShowWindow, argtypes=[wintypes.HWND, ctypes.c_int], restype=ctypes.c_bool)
+    declare(
+        user32.SetWindowPos,
+        argtypes=[
+            wintypes.HWND,
+            wintypes.HWND,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_int,
+            wintypes.UINT,
+        ],
+        restype=ctypes.c_bool,
+    )
+    declare(user32.DestroyWindow, argtypes=[wintypes.HWND], restype=ctypes.c_bool)
+    declare(kernel32.GetModuleHandleW, restype=wintypes.HMODULE)
+    declare(gdi32.CreateSolidBrush, restype=wintypes.HBRUSH)
+    declare(gdi32.CreateEllipticRgn, restype=wintypes.HANDLE)
+
+
+def _ensure_class(user32, gdi32, kernel32) -> int:
+    """Register the class of the circle once, and keep the callback alive.
+
+    The callback is the address that Windows calls, so it has to live as
+    long as the program does.
+    """
+
+    global _CLASS_ATOM, _CALLBACK, _INSTANCE
+    if _CLASS_ATOM:
+        return _CLASS_ATOM
 
     def procedure(hwnd, message, wparam, lparam):
         return user32.DefWindowProcW(hwnd, message, wparam, lparam)
@@ -124,14 +168,44 @@ def show_marker(x: int, y: int, size: int = 60, milliseconds: int = 2200) -> boo
         ctypes.c_long, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
     )(procedure)
 
-    side = max(24, int(size))
     window_class = _WindowClass()
     window_class.style = 0x0008 | 0x0002
     window_class.wnd_proc = callback
-    window_class.instance = kernel32.GetModuleHandleW(None)
+    _INSTANCE = kernel32.GetModuleHandleW(None)
+    window_class.instance = _INSTANCE
     window_class.background = gdi32.CreateSolidBrush(wintypes.COLORREF(BRUSH))
     window_class.class_name = CLASS_NAME
-    user32.RegisterClassW(ctypes.byref(window_class))
+    atom = user32.RegisterClassW(ctypes.byref(window_class))
+    _CLASS_ATOM = int(atom or 0)
+    _CALLBACK = callback
+    return _CLASS_ATOM
+
+
+def show_marker(
+    x: int,
+    y: int,
+    size: int = 60,
+    milliseconds: int = 2200,
+    user32=None,
+    gdi32=None,
+    kernel32=None,
+) -> bool:
+    """Show a circle on the screen at the point.
+
+    The circle is a window on its own, so it stays above everything and
+    does not take the focus away from the window of the user.
+    """
+
+    if user32 is None:
+        if not hasattr(ctypes, "windll"):
+            return False
+        user32 = ctypes.windll.user32
+        gdi32 = ctypes.windll.gdi32
+        kernel32 = ctypes.windll.kernel32
+    _prepare(user32, gdi32, kernel32)
+
+    side = max(24, int(size))
+    _ensure_class(user32, gdi32, kernel32)
 
     window = user32.CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
@@ -144,7 +218,7 @@ def show_marker(x: int, y: int, size: int = 60, milliseconds: int = 2200) -> boo
         side,
         None,
         None,
-        window_class.instance,
+        _INSTANCE,
         None,
     )
     if not window:

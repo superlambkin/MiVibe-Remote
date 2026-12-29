@@ -42,6 +42,14 @@ class StandalonePackageTests(unittest.TestCase):
         self.assertNotIn("pause", text)
         self.assertIn("pythonw", text)
 
+    def test_the_run_script_starts_the_app_from_the_source_folder(self) -> None:
+        # The module "standalone" only lives under "source", so the script
+        # has to stand there.  Otherwise it ends with "No module named
+        # standalone" and the app never starts.
+        text = (ROOT / "run.bat").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("source", text.lower())
+        self.assertIn("-m standalone.web_main", text)
+
     def test_three_independent_entries_exist(self) -> None:
         for name in ("xiaomi_main.py", "t1_main.py", "v60_main.py"):
             self.assertTrue((SOURCE / "standalone" / name).is_file(), name)
