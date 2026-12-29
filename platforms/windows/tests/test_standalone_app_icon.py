@@ -83,20 +83,36 @@ class AppIconTests(unittest.TestCase):
         self.assertTrue(path.is_file(), path)
 
     def test_the_icon_comes_from_the_picture(self) -> None:
-        # The picture of the girl is the icon of the program, so the
-        # colors of the drawing are the ones of the picture.
-        from PIL import Image
+        # The picture of the girl is the icon of the program.  The small
+        # icon is made smaller, so the picture is compared with the
+        # picture of the file, and not with the face of the fallback.
+        from PIL import Image, ImageChops
 
-        from standalone.app_icon import draw_icon, picture_path
+        from standalone.app_icon import draw_a_face, draw_icon, picture_path
 
         with Image.open(picture_path()) as picture:
-            picture = picture.convert("RGBA")
-            colors = {picture.getpixel((x, y)) for x in range(0, 64, 4) for y in range(0, 64, 4)}
+            picture = picture.convert("RGBA").resize((64, 64), Image.LANCZOS)
 
-        image = draw_icon(64)
-        drawn = {image.getpixel((x, y)) for x in range(0, 64, 4) for y in range(0, 64, 4)}
+        drawn = draw_icon(64)
+        face = draw_a_face(64)
 
-        self.assertTrue(colors & drawn, "the icon is not the picture")
+        # The icon is the picture, so it looks like it.
+        difference = ImageChops.difference(
+            drawn.convert("RGB"), picture.convert("RGB")
+        )
+        self.assertLess(
+            sum(difference.convert("L").getdata()) / (64 * 64),
+            24,
+            "the icon is not the picture",
+        )
+        # The face of the fallback is a different picture, so the icon
+        # cannot be the face.
+        difference = ImageChops.difference(drawn.convert("RGB"), face.convert("RGB"))
+        self.assertGreater(
+            sum(difference.convert("L").getdata()) / (64 * 64),
+            24,
+            "the icon is the fallback face",
+        )
 
     def test_a_face_is_drawn_when_the_picture_is_not_there(self) -> None:
         from PIL import Image

@@ -20,6 +20,13 @@ WINDOW_WAIT_SECONDS = 8.0
 # The seconds between two looks for the window.
 POLL_SECONDS = 0.25
 
+# The times the window is looked at again, so a program that puts its
+# window back is made big once more.
+RECHECK_TIMES = 10
+
+# The seconds between two of those looks.
+RECHECK_SECONDS = 0.3
+
 
 def program_name(arguments: Iterable[str]) -> str:
     """The name of the file of a program, in small letters.
@@ -39,11 +46,19 @@ def program_name(arguments: Iterable[str]) -> str:
 def starts_an_application(arguments: Iterable[str]) -> bool:
     """Tell whether the action starts an application.
 
-    An application is a program without arguments, because a program
-    with arguments is a command and not something the user looks at.
+    A program that runs with switches (`powershell.exe -Command ...`) is
+    a command, so it is only run.  A program that runs with a file or a
+    link (`notepad.exe notes.txt`) is an application, so it is shown in
+    the whole screen and it is not started a second time.
     """
 
-    return len([str(item) for item in arguments]) == 1
+    items = [str(item) for item in arguments]
+    if not items:
+        return False
+    for argument in items[1:]:
+        if argument.startswith("-") or argument.startswith("/"):
+            return False
+    return True
 
 
 def show_in_the_whole_screen(handle: int) -> bool:
@@ -91,20 +106,51 @@ def maximize_the_window_when_it_appears(
     program: str,
     wait: Callable[[float], None] = time.sleep,
     timeout: float = WINDOW_WAIT_SECONDS,
+    pid: int | None = None,
 ) -> bool:
     """Make the window of a program that starts as big as the screen.
 
     A program needs a moment to show its window, so the window is looked
-    for a while.
+    for a while.  The window of the program that was started is looked
+    for first, so the window of another program with the same name is
+    left alone.
+
+    Some programs put their window back to the size they had, after they
+    showed it.  So the window is looked at for a while longer, and it is
+    made big again when the program put it back.
     """
 
+    from bridges import raw_input_bridge
+
     deadline = time.monotonic() + timeout
+    handle = 0
     while time.monotonic() < deadline:
-        handle = window_of_the_program(program)
+        handle = _window_of_the_started_program(program, pid)
         if handle:
-            return show_in_the_whole_screen(handle)
+            break
         wait(POLL_SECONDS)
-    return False
+    if not handle:
+        return False
+    show_in_the_whole_screen(handle)
+    # The program may put its window back, so it is made big again when
+    # that happens.
+    for _ in range(RECHECK_TIMES):
+        wait(RECHECK_SECONDS)
+        if not raw_input_bridge.is_zoomed(handle):
+            show_in_the_whole_screen(handle)
+    return True
+
+
+def _window_of_the_started_program(program: str, pid: int | None) -> int:
+    """The window of the program that was started, when it is there."""
+
+    from bridges import raw_input_bridge
+
+    if pid:
+        handle = raw_input_bridge.window_of_process(pid)
+        if handle:
+            return handle
+    return window_of_the_program(program)
 
 
 def start_application(
@@ -125,7 +171,7 @@ def start_application(
     if not arguments:
         return False
     if not starts_an_application(arguments):
-        # A program with arguments is a command, so it is always started.
+        # A program with switches is a command, so it is always started.
         _start(arguments, cwd, starter)
         return True
     program = program_name(arguments)
@@ -133,12 +179,15 @@ def start_application(
     if handle:
         bring_to_the_front(handle)
         return show_in_the_whole_screen(handle)
-    _start(arguments, cwd, starter)
+    pid = _start(arguments, cwd, starter)
     # The window of the program that starts is made big as well, so the
-    # program looks the same whether it was running or not.
+    # program looks the same whether it was running or not.  The window of
+    # the program that was started is looked for first, so the window of
+    # another program with the same name is left alone.
     threading.Thread(
         target=maximize_the_window_when_it_appears,
         args=(program,),
+        kwargs={"pid": pid},
         name="mivibe-maximize-window",
         daemon=True,
     ).start()
@@ -149,10 +198,11 @@ def _start(
     arguments: list[str],
     cwd: str | None,
     starter: Callable[..., object] | None,
-) -> None:
-    """Start the program of the action."""
+) -> int | None:
+    """Start the program of the action and give back its number."""
 
     if starter is None:
-        subprocess.Popen(list(arguments), cwd=cwd or None)
-        return
-    starter(list(arguments), cwd=cwd or None)
+        process = subprocess.Popen(list(arguments), cwd=cwd or None)
+        return process.pid
+    started = starter(list(arguments), cwd=cwd or None)
+    return getattr(started, "pid", None)

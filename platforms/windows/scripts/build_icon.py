@@ -91,10 +91,15 @@ def _clear_the_corners(picture):
     return picture
 
 
-def build_icon(icon: Path = ICON) -> Path:
-    """Make the icon of the program from the picture and return the path."""
+def build_icon(icon: Path = ICON, source: Path | None = None) -> Path:
+    """Make the icon of the program from the picture and return the path.
 
-    return write_icon(icon)
+    The picture comes from `source`.  The file that is written is never
+    read, so the icon of the program cannot be filled with the drawing
+    of the fallback face by accident.
+    """
+
+    return write_icon(icon, source=source)
 
 
 def main() -> int:

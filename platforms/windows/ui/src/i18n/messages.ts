@@ -316,7 +316,7 @@ export const ja = {
     "X で閉じてもトレイに残ります。トレイのアイコンから画面を出したり、終了したりできます。",
   "help.guide.power": "Power キーでアプリを出す",
   "help.guide.powerText":
-    "Power キーに割り当てたアプリは、すでに起動していれば前面に出すだけです。起動するアプリはすべて画面いっぱいに表示されます。",
+    "Power キーに割り当てたアプリは、すでに起動していれば前面に出すだけです。起動するアプリは最大化されて、すぐ作業できます。",
   "theme.dark": "ダーク",
   "theme.light": "ライト",
 
@@ -649,12 +649,12 @@ export const zh: Record<keyof typeof ja, string> = {
 
   "help.guide": "使用方法",
   "help.guideHint": "各个画面的作用和最初的一步",
-  "help.guide.buttons": "按键分配",
+  "help.guide.buttons": "按键",
   "help.guide.buttonsText":
     "给遥控器的按键分配动作。按住按键记录，写进去的就是那个按键。指定「目标位置」时，只送到那个窗口。",
   "help.guide.presets": "配置文件设置",
   "help.guide.presetsText":
-    "按应用分别保存分配。前面的应用一变，就自动切到那个应用的设置。用「清除已保存的按键」可以恢复原样。",
+    "按应用分别保存分配。前面的应用一变，就自动切到那个应用的设置。用「清除保存的按键」可以恢复原样。",
   "help.guide.glass": "AI 眼镜",
   "help.guide.glassText":
     "设置 AI 眼镜，并整理拍下来的照片。拍的照片可以存到电脑上的任意文件夹。",
@@ -663,7 +663,7 @@ export const zh: Record<keyof typeof ja, string> = {
   "help.guide.doctor": "环境检查",
   "help.guide.doctorText":
     "从蓝牙配对到语音输入的条件，一项一项地确认。有问题的地方写着怎么修。",
-  "help.guide.monitor": "按键输入测试",
+  "help.guide.monitor": "按键测试",
   "help.guide.monitorText": "确认遥控器的按键真的传到了电脑。没传到的时候看这里。",
   "help.guide.status": "状态",
   "help.guide.statusText":
@@ -1006,10 +1006,10 @@ export const en: Record<keyof typeof ja, string> = {
 
   "help.guide": "How to use it",
   "help.guideHint": "What every screen is for, and where to begin",
-  "help.guide.buttons": "Key mapping",
+  "help.guide.buttons": "Buttons",
   "help.guide.buttonsText":
     "Assign an action to every button of the remote. Record a button and the key you pressed is what gets written. With a target position the keys go to that one window only.",
-  "help.guide.presets": "Profiles",
+  "help.guide.presets": "Profile settings",
   "help.guide.presetsText":
     "Keep separate assignments for every application. The settings of the application in front are used, and they change on their own. “Clear the saved keys” puts a profile back as it was.",
   "help.guide.glass": "AI glasses",
@@ -1018,10 +1018,10 @@ export const en: Record<keyof typeof ja, string> = {
   "help.guide.settings": "Settings",
   "help.guide.settingsText":
     "The start with Windows, the source of the voice and the theme of the window. A change is used at once.",
-  "help.guide.doctor": "Environment check",
+  "help.guide.doctor": "Doctor",
   "help.guide.doctorText":
     "Every condition from the pairing of the bluetooth to the voice input, one after the other. What to do about a fault is written with it.",
-  "help.guide.monitor": "Key input test",
+  "help.guide.monitor": "Key monitor",
   "help.guide.monitorText":
     "See that the keys of the remote really reach the computer. Look here when they do not.",
   "help.guide.status": "State",

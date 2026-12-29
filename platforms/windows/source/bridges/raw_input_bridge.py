@@ -546,32 +546,18 @@ def activate_window(window_class: str = "", window_title: str = "") -> bool:
         return False
     if not handle:
         return False
-    try:
-        # Windows does not let a program in the background take the
-        # foreground.  Borrowing the thread of the window that is in
-        # front makes it possible.
-        kernel32 = ctypes.windll.kernel32
-        foreground = user32.GetForegroundWindow()
-        foreground_thread = user32.GetWindowThreadProcessId(foreground, None)
-        own_thread = kernel32.GetCurrentThreadId()
-        borrowed = False
-        if foreground_thread and foreground_thread != own_thread:
-            user32.AttachThreadInput(own_thread, foreground_thread, True)
-            borrowed = True
-        try:
-            user32.ShowWindow(handle, 9)  # SW_RESTORE
-            user32.SetForegroundWindow(handle)
-            user32.BringWindowToTop(handle)
-        finally:
-            if borrowed:
-                user32.AttachThreadInput(own_thread, foreground_thread, False)
-    except Exception:  # noqa: BLE001 - the keys still go somewhere
-        return False
-    return True
+    return bring_to_front(int(handle))
 
 
 def bring_to_front(handle: int) -> bool:
-    """Bring the window that is known to the front."""
+    """Bring the window that is known to the front.
+
+    Windows does not let a program in the background take the
+    foreground, so the thread of the window that is in front is
+    borrowed.  The rules of the foreground are a place where a fix is
+    easily left in one place only, so the window of a class and the
+    window that is known share this one way of doing it.
+    """
 
     if not hasattr(ctypes, "windll"):
         return False
@@ -602,7 +588,6 @@ def maximize_window(handle: int) -> bool:
 
     The taskbar stays, so the other programs are still reachable.
     """
-
     if not hasattr(ctypes, "windll"):
         return False
     try:
@@ -611,6 +596,21 @@ def maximize_window(handle: int) -> bool:
     except Exception:  # noqa: BLE001 - the window may be gone
         return False
     return True
+
+
+def is_zoomed(handle: int) -> bool:
+    """Tell whether the window is as big as the screen.
+
+    A program that puts its window back after it showed it is found
+    this way, so the window can be made big once more.
+    """
+
+    if not hasattr(ctypes, "windll"):
+        return False
+    try:
+        return bool(ctypes.windll.user32.IsZoomed(int(handle)))
+    except Exception:  # noqa: BLE001 - the window may be gone
+        return False
 
 
 def pids_of_the_program(program: str) -> list[int]:

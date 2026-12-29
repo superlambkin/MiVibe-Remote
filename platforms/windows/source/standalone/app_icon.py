@@ -40,9 +40,9 @@ def picture_path() -> Path:
 def draw_icon(size: int = 64):
     """The picture of the application, in the size that is asked for.
 
-    The picture is made big once and made smaller afterwards, so the
-    small sizes stay smooth.  A simple face is drawn when the icon file
-    is not there, so the program always has an icon.
+    The picture of the file is made smaller, so the small sizes stay
+    smooth.  A simple face is drawn when the picture file is not there,
+    so the program always has an icon.
     """
 
     from PIL import Image
@@ -52,13 +52,19 @@ def draw_icon(size: int = 64):
     if picture.is_file():
         try:
             with Image.open(picture) as image:
-                big = image.convert("RGBA").resize(
-                    (side * 4, side * 4), Image.LANCZOS
-                )
-            return big.resize((side, side), Image.LANCZOS)
-        except Exception:  # noqa: BLE001 - the drawing is the answer
-            pass
+                return image.convert("RGBA").resize((side, side), Image.LANCZOS)
+        except Exception as exc:  # noqa: BLE001 - the drawing is the answer
+            _log(f"the picture could not be read, so a face is drawn: {exc}")
     return draw_a_face(side)
+
+
+
+def _log(message: str) -> None:
+    """Write a line in the log of the program."""
+
+    import sys
+
+    print(f"APP ICON {message}", file=sys.stderr, flush=True)
 
 
 def draw_a_face(size: int = 64):
@@ -140,11 +146,33 @@ def draw_a_face(size: int = 64):
     return image.resize((max(16, int(size)), max(16, int(size))), Image.LANCZOS)
 
 
-def write_icon(path: Path, sizes: tuple[int, ...] = (16, 24, 32, 48, 64, 128, 256)) -> Path:
-    """Write the icon of the application and return the path."""
+def write_icon(
+    path: Path,
+    sizes: tuple[int, ...] = (16, 24, 32, 48, 64, 128, 256),
+    source: Path | None = None,
+) -> Path:
+    """Write the icon of the application and return the path.
+
+    The picture comes from `source`, or from the icon file of the
+    program.  The picture of the file that is written is never read, so
+    the icon cannot be filled with the drawing of the fallback face by
+    accident.
+    """
+
+    from PIL import Image
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    images = [draw_icon(size) for size in sizes]
+    origin = source if source is not None else picture_path()
+    if not origin.is_file():
+        _log(f"the picture is not there, so a face is drawn: {origin}")
+        images = [draw_icon(size) for size in sizes]
+        images[-1].save(path, format="ICO", sizes=[(size, size) for size in sizes])
+        return path
+    with Image.open(origin) as image:
+        picture = image.convert("RGBA")
+        images = [
+            picture.resize((size, size), Image.LANCZOS) for size in sizes
+        ]
     images[-1].save(path, format="ICO", sizes=[(size, size) for size in sizes])
     return path
 

@@ -98,6 +98,7 @@ extern "system" {
     fn CloseHandle(handle: isize) -> i32;
     fn EnumWindows(callback: WindowCallback, extra: isize) -> i32;
     fn ShowWindow(handle: isize, command: i32) -> i32;
+    fn IsZoomed(handle: isize) -> i32;
     fn SetForegroundWindow(handle: isize) -> i32;
 }
 
@@ -379,26 +380,31 @@ fn window_of_the_process(pid: u32) -> Option<isize> {
         if owner == wanted && unsafe { IsWindowVisible(handle) } != 0 {
             // The window is remembered through the address of the found
             // one, which is given back in the extra.
-            unsafe {
-                FOUND_WINDOW = handle;
-            }
+            FOUND_WINDOW.with(|found| found.set(handle));
             return 0;
         }
         1
     }
     unsafe {
-        FOUND_WINDOW = 0;
+        FOUND_WINDOW.with(|found| found.set(0));
         EnumWindows(callback, pid as isize);
-        if FOUND_WINDOW == 0 {
-            None
-        } else {
-            Some(FOUND_WINDOW)
-        }
+    }
+    let handle = FOUND_WINDOW.with(|found| found.get());
+    if handle == 0 {
+        None
+    } else {
+        Some(handle)
     }
 }
 
-/// The window that the search of the windows found.
-static mut FOUND_WINDOW: isize = 0;
+thread_local! {
+    /// The window that the search of the windows found.
+    ///
+    /// The search of the windows runs on the thread that asked for it,
+    /// so the window is remembered per thread.  Two threads that search
+    /// at the same time do not mix their answers.
+    static FOUND_WINDOW: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+}
 
 /// Bring a window to the front.
 ///
@@ -435,29 +441,78 @@ fn maximize_window(handle: isize) {
 /// The window of a program that starts is made as big as the screen.
 ///
 /// A program needs a moment to show its window, so the window is looked
-/// for a while.  The program is only looked at, so nothing is started
-/// here.
-fn maximize_window_when_it_appears(program: &str) {
+/// for a while.  The window of the program that was started is looked
+/// for first, so the window of another program with the same name is
+/// left alone.
+///
+/// Some programs put their window back to the size they had, after they
+/// showed it.  So the window is looked at for a while longer, and it is
+/// made big again when the program put it back.
+fn maximize_window_when_it_appears(program: &str, pid: Option<u32>) {
+    let mut window = None;
     for _ in 0..50 {
-        if let Some(window) = window_of_the_program(program) {
-            maximize_window(window);
-            return;
+        let found = match pid {
+            Some(pid) => window_of_the_process(pid).or_else(|| window_of_the_program(program)),
+            None => window_of_the_program(program),
+        };
+        if let Some(found) = found {
+            maximize_window(found);
+            window = Some(found);
+            break;
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
+    let window = match window {
+        Some(window) => window,
+        None => return,
+    };
+    // The program may put its window back, so it is made big again when
+    // that happens.
+    for _ in 0..10 {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        if unsafe { IsZoomed(window) } == 0 {
+            maximize_window(window);
+        }
+    }
+}
+
+/// What the launch of a program is for.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Launch {
+    /// The program is an application, so it is shown in the whole screen.
+    Application,
+    /// The program is a command, so it is only run.
+    Command,
+}
+
+/// Tell what the launch of a program is for.
+///
+/// A program that runs with switches (`powershell.exe -Command ...`) is a
+/// command, so it is only run.  A program that runs with a file or a
+/// link (`notepad.exe notes.txt`) is an application, so it is shown in
+/// the whole screen and it is not started a second time.
+pub fn launch_of(arguments: &[String]) -> Launch {
+    let rest = arguments.iter().skip(1).skip_while(|item| item.is_empty());
+    for argument in rest {
+        if argument.starts_with('-') || argument.starts_with('/') {
+            return Launch::Command;
+        }
+    }
+    Launch::Application
 }
 
 /// Start a program, or bring the one that runs to the front.
 ///
 /// A program that runs already is not started again, because a program
-/// with two copies of it is confusing.  Only a program that is started
-/// on its own is activated, because a program that runs with arguments
-/// is a command and not an application.
+/// with two copies of it is confusing.  An application is also made as
+/// big as the screen, so the user can work right away.  A command is
+/// only run, because its window is not something the user looks at.
 pub fn send_command(arguments: &[String], cwd: Option<&str>) -> Result<(), String> {
     if arguments.is_empty() {
         return Err("the command has no arguments".to_string());
     }
-    if arguments.len() == 1 {
+    let launch = launch_of(arguments);
+    if launch == Launch::Application {
         if let Some(window) = window_of_the_program(&arguments[0]) {
             bring_to_front(window);
             maximize_window(window);
@@ -472,15 +527,21 @@ pub fn send_command(arguments: &[String], cwd: Option<&str>) -> Result<(), Strin
         }
     }
     let program = arguments[0].clone();
-    command
+    let child = command
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
-        .map(|_| {
-            // The window of the program that starts is made as big as the
-            // screen too, so the program is the same either way.
-            std::thread::spawn(move || maximize_window_when_it_appears(&program));
-        })
-        .map_err(|exc| format!("the command could not start: {exc}"))
+        .map_err(|exc| format!("the command could not start: {exc}"))?;
+    if launch == Launch::Application {
+        // The window of the program that starts is made as big as the
+        // screen too, so the program is the same either way.  The window
+        // of the program that was started is looked for first, so the
+        // window of another program with the same name is left alone.
+        let pid = child.id();
+        std::thread::spawn(move || {
+            maximize_window_when_it_appears(&program, Some(pid));
+        });
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -521,6 +582,47 @@ mod tests {
     #[test]
     fn a_program_that_does_not_run_has_no_window() {
         assert!(window_of_the_program("there-is-no-such-program-12345.exe").is_none());
+    }
+
+    /// A program without arguments is an application.
+    #[test]
+    fn a_program_without_arguments_is_an_application() {
+        let arguments = vec![r"C:\Obsidian\Obsidian.exe".to_string()];
+
+        assert_eq!(launch_of(&arguments), Launch::Application);
+    }
+
+    /// A program with a switch is a command.
+    #[test]
+    fn a_program_with_a_switch_is_a_command() {
+        let arguments = vec![
+            "powershell.exe".to_string(),
+            "-NoProfile".to_string(),
+            "-Command".to_string(),
+            "Start".to_string(),
+        ];
+
+        assert_eq!(launch_of(&arguments), Launch::Command);
+    }
+
+    /// A program with a file is an application, so it is not started a
+    /// second time when it runs already.
+    #[test]
+    fn a_program_with_a_file_is_an_application() {
+        let arguments = vec!["notepad.exe".to_string(), r"C:\notes.txt".to_string()];
+
+        assert_eq!(launch_of(&arguments), Launch::Application);
+    }
+
+    /// A program with a link is an application too.
+    #[test]
+    fn a_program_with_a_link_is_an_application() {
+        let arguments = vec![
+            "obsidian.exe".to_string(),
+            "obsidian://open?vault=notes".to_string(),
+        ];
+
+        assert_eq!(launch_of(&arguments), Launch::Application);
     }
 
     /// The window that is in front can be found by its class and title.
