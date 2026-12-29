@@ -100,6 +100,18 @@ export function PresetSection({
     });
   };
 
+  // The profiles that are in use now are kept as the ones that every
+  // new profile starts from.
+  const saveAsDefaults = () =>
+    run(async () => {
+      const answer = await api.savePresetsAsDefaults();
+      notify(
+        `${t("preset.savedAsDefaults")} (${answer.count})`,
+        "ok"
+      );
+      await load();
+    });
+
   const remove = (preset: CustomPreset) => {
     // The profile of the user is not easy to get back, so the app asks
     // before it is gone.
@@ -343,6 +355,14 @@ export function PresetSection({
           )}
           <button className="btn btn--small" onClick={create} disabled={busy}>
             {t("preset.create")}
+          </button>
+          <button
+            className="btn btn--small"
+            onClick={() => void saveAsDefaults()}
+            disabled={busy}
+            title={t("preset.saveAsDefaultsHint")}
+          >
+            {t("preset.saveAsDefaults")}
           </button>
           <button
             className="btn btn--small"

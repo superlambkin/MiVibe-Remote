@@ -470,14 +470,58 @@ def available_preset_order(keys_config: dict) -> tuple[str, ...]:
     return PRESET_ORDER + tuple(custom_preset_definitions(keys_config))
 
 
+def default_profile_bindings(keys_config: dict) -> dict:
+    """The bindings that every profile starts from.
+
+    The user can keep the profiles that are in use now as the defaults,
+    so a new profile starts from the work of the user and not from the
+    factory.
+    """
+
+    defaults = {}
+    stored = keys_config.get("default_preset_bindings")
+    if isinstance(stored, dict):
+        for preset, bindings in stored.items():
+            if isinstance(bindings, dict):
+                defaults[str(preset)] = copy.deepcopy(bindings)
+    for preset in PRESET_ORDER:
+        if preset not in defaults:
+            defaults[preset] = preset_button_bindings(preset)
+    return defaults
+
+
+def save_profiles_as_the_defaults(keys_config: dict) -> dict:
+    """Keep the profiles that are in use now as the defaults.
+
+    The profile that is in use and the ones that are saved are kept, so
+    a new profile starts from them.
+    """
+
+    profiles = keys_config.get("preset_bindings")
+    if not isinstance(profiles, dict):
+        profiles = {}
+    kept: dict[str, dict] = {}
+    for preset, bindings in profiles.items():
+        if isinstance(bindings, dict) and bindings:
+            kept[str(preset)] = copy.deepcopy(bindings)
+    for preset in PRESET_ORDER:
+        if preset not in kept:
+            kept[preset] = preset_button_bindings(preset)
+    keys_config["default_preset_bindings"] = kept
+    return kept
+
+
 def saved_preset_button_bindings(keys_config: dict, preset: str) -> dict:
-    """Return an independent saved profile, falling back to its factory preset."""
+    """Return an independent saved profile, falling back to its default."""
 
     profiles = keys_config.get("preset_bindings", {})
     if isinstance(profiles, dict):
         saved = profiles.get(preset)
-        if isinstance(saved, dict):
+        if isinstance(saved, dict) and saved:
             return copy.deepcopy(saved)
+    defaults = default_profile_bindings(keys_config)
+    if preset in defaults:
+        return copy.deepcopy(defaults[preset])
     return preset_button_bindings(preset)
 
 

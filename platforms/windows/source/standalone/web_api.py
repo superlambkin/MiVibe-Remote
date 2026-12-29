@@ -1036,6 +1036,21 @@ def _clear_preset_keys(context: ApiContext, preset: str) -> dict:
     return {"id": preset, "presets": _custom_preset_payload(keys)}
 
 
+def _save_presets_as_the_defaults(context: ApiContext) -> dict:
+    """Keep the profiles that are in use now as the defaults.
+
+    Every profile that is saved becomes the one that a new profile
+    starts from, so the work of the user is not lost.
+    """
+
+    from bridges.xiaomi.xiaomi_config import save_profiles_as_the_defaults
+
+    keys = _read_json(context.keys_path)
+    kept = save_profiles_as_the_defaults(keys)
+    _write_json(context.keys_path, keys)
+    return {"presets": sorted(kept), "count": len(kept)}
+
+
 def _event_stream(context: ApiContext):
     """Stream the notices of the bridge to the window (server sent events)."""
 
@@ -1404,6 +1419,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                 "ok": True,
                 "data": _clear_preset_keys(context, str(body.get("preset") or "")),
             }
+        elif path == "/api/preset/save-defaults" and method == "POST":
+            payload = {"ok": True, "data": _save_presets_as_the_defaults(context)}
         elif path == "/api/preset/delete" and method == "POST":
             body = _read_body(request)
             payload = {"ok": True, "data": _delete_preset(context, str(body.get("preset") or ""))}

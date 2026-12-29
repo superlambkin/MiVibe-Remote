@@ -596,6 +596,15 @@ export const api = {
       body: JSON.stringify({ preset }),
     });
   },
+  savePresetsAsDefaults: async (): Promise<{ presets: string[]; count: number }> => {
+    if (MOCK_MODE) {
+      return { presets: [], count: 0 };
+    }
+    return request<{ presets: string[]; count: number }>(
+      "/api/preset/save-defaults",
+      { method: "POST", body: JSON.stringify({}) }
+    );
+  },
   deletePreset: async (preset: string) => {
     if (MOCK_MODE) {
       return { id: preset, presets: [] };

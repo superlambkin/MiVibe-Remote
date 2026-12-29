@@ -272,8 +272,14 @@ async function main() {
     const known = await knownPictures(page);
 
     await field.click({ force: true });
-    await field.type(args.prompt, { delay: 20 });
-    await page.waitForTimeout(500);
+    // The text is set at once, because typing it letter by letter takes
+    // a long time with a long prompt.
+    await field.evaluate((node, text) => {
+      node.focus();
+      node.textContent = text;
+      node.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    }, args.prompt);
+    await page.waitForTimeout(800);
     await page.keyboard.press('Enter');
 
     const deadline = Date.now() + args.timeoutMs;
