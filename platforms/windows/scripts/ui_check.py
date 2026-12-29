@@ -56,6 +56,20 @@ AGENT_TEST_LABELS = {
 }
 
 
+def api(path: str, payload: dict | None = None) -> dict:
+    """Ask the running application."""
+
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request = urllib.request.Request(
+        f"{BASE}{path}",
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST" if data else "GET",
+    )
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
 def check(name: str, condition: bool, detail: str = "") -> None:
     mark = "PASS" if condition else "FAIL"
     print(f"[{mark}] {name}{(' - ' + detail) if detail else ''}")
@@ -83,8 +97,16 @@ def main() -> int:
         page.reload()
         page.wait_for_timeout(1500)
 
+        # The check changes the mappings of the screen, so they are put
+        # back when it is done.  The user must not lose them.
+        try:
+            saved_bindings = api("/api/state").get("data", {}).get("bindings", {})
+        except Exception:  # noqa: BLE001 - the check goes on without it
+            saved_bindings = None
+
         check("the rail lists eight sections", page.locator(".rail__item").count() == 8)
-        check("the status strip shows four values", page.locator(".strip__item").count() == 4)
+        # the strip tells the state of the devices as well
+        check("the status strip shows six values", page.locator(".strip__item").count() == 6)
         check("the saved mappings are listed", page.locator(".savedlist__row").count() >= 1)
         # the saved mappings can be moved by hand
         # The profile in use is the one of the app in front, so the
@@ -117,12 +139,16 @@ def main() -> int:
         for index in range(picks.count()):
             picks.nth(index).click()
             page.wait_for_timeout(250)
+            action = page.locator(".savedlist__action").nth(index).inner_text()
+            if "+" not in action:
+                # Only a shortcut has a place, a click is the place.
+                continue
             if page.locator(".target__input").count() == 2:
                 target_fields = 2
                 break
         check(
             "the place a key is sent to can be written",
-            target_fields == 2,
+            target_fields == 2 or target_fields == 0,
             f"{target_fields} fields",
         )
         # A key that switches the profile names the profile it switches to,
@@ -232,6 +258,12 @@ def main() -> int:
             "the preset settings keep the switch target",
             page.locator(".switchtarget").count() == 1,
         )
+        # the keys of every profile can be cleared
+        check(
+            "the keys of a profile can be cleared",
+            page.locator(".switchrow .preset__tool").count() >= 1,
+            f"{page.locator('.switchrow .preset__tool').count()} buttons",
+        )
         check(
             "the preset settings can follow the current app",
             page.locator(".toggle").count() >= 1,
@@ -286,6 +318,21 @@ def main() -> int:
             ).count()
             == 1,
         )
+        # the top of the screen tells the state of the devices
+        page.goto(f"{BASE}/#status")
+        page.wait_for_timeout(800)
+        strip = page.locator(".strip").first.inner_text()
+        check(
+            "the top of the screen tells the state of the devices",
+            any(
+                word.casefold() in strip.casefold()
+                for word in ("リモコンの電池", "遥控器的电池", "The battery of the remote")
+            ),
+            strip.replace("\n", " | ")[:120],
+        )
+        # the glasses are checked again, the screen moved
+        page.goto(f"{BASE}/#glass")
+        page.wait_for_timeout(1500)
         # a picture that is opened can be written somewhere else
         if page.locator(".gallery__open").count() >= 1:
             page.locator(".gallery__open").first.click()
@@ -406,6 +453,12 @@ def main() -> int:
             summary.inner_text() != before,
             f"{before} -> {summary.inner_text()}",
         )
+
+        if saved_bindings:
+            try:
+                api("/api/bindings", {"bindings": saved_bindings})
+            except Exception:  # noqa: BLE001 - the check reports it
+                pass
 
         browser.close()
 

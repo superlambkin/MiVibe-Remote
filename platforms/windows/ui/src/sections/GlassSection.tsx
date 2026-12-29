@@ -173,6 +173,17 @@ export function GlassSection({
     return words;
   };
 
+  const pickFolder = async (field: GlassFieldSpec) => {
+    await run(async () => {
+      const answer = await api.pickFolder();
+      if (!answer.path) {
+        return;
+      }
+      await save(tab, field, answer.path);
+      notify(`${t("glass.folderSet")}: ${answer.path}`, "ok");
+    });
+  };
+
   const remove = async (name: string) => {
     await run(async () => {
       await api.deleteGlassCapture(name);
@@ -471,6 +482,17 @@ export function GlassSection({
                     }
                   >
                     {revealed.has(name) ? t("glass.hide") : t("glass.show")}
+                  </button>
+                ) : null}
+                {field.kind === "path" ? (
+                  <button
+                    type="button"
+                    className="glassfield__reveal"
+                    onClick={() => void pickFolder(field)}
+                    disabled={field.readonly || busy}
+                    title={t("glass.pickFolder")}
+                  >
+                    {t("glass.pickFolder")}
                   </button>
                 ) : null}
                 {help ? <span className="glassfield__help">{help}</span> : null}

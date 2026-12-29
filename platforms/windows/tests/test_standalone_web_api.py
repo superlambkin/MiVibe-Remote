@@ -236,6 +236,57 @@ class RequestHandlingTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("codex", payload["data"]["summary"])
 
+    def test_the_keys_of_a_profile_can_be_cleared(self) -> None:
+        # Every profile keeps its own keys, so they can be cleared one
+        # profile at a time.
+        self.context.keys_path.write_text(
+            json.dumps(
+                {
+                    "button_bindings": {"power": [{"type": "hotkey"}]},
+                    "preset_bindings": {
+                        "music": {"power": [{"type": "hotkey"}]},
+                        "other": {"up": [{"type": "click", "x": 1, "y": 2}]},
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        body = json.dumps({"preset": "music"}).encode("utf-8")
+        status, payload = self._call("POST", "/api/preset/clear-keys", body)
+
+        self.assertEqual(status, 200)
+        keys = json.loads(self.context.keys_path.read_text(encoding="utf-8"))
+        self.assertEqual(keys["preset_bindings"]["music"], {})
+        # The other profile keeps its keys.
+        self.assertEqual(len(keys["preset_bindings"]["other"]["up"]), 1)
+
+    def test_the_keys_of_the_profile_in_use_are_cleared_too(self) -> None:
+        self.context.keys_path.write_text(
+            json.dumps(
+                {
+                    "button_bindings": {"power": [{"type": "hotkey"}]},
+                    "preset_bindings": {"music": {"power": [{"type": "hotkey"}]}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.context.config_path.write_text(
+            json.dumps({"active_preset": "music"}), encoding="utf-8"
+        )
+
+        body = json.dumps({"preset": "music"}).encode("utf-8")
+        status, _payload = self._call("POST", "/api/preset/clear-keys", body)
+
+        self.assertEqual(status, 200)
+        keys = json.loads(self.context.keys_path.read_text(encoding="utf-8"))
+        self.assertEqual(keys["button_bindings"], {})
+
+    def test_an_unknown_profile_is_refused(self) -> None:
+        body = json.dumps({"preset": "nope"}).encode("utf-8")
+        status, _payload = self._call("POST", "/api/preset/clear-keys", body)
+        self.assertEqual(status, 404)
+
     def test_autostart_can_be_switched_off(self) -> None:
         body = json.dumps({"enabled": False}).encode("utf-8")
         status, payload = self._call("POST", "/api/autostart", body)

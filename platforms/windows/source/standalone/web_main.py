@@ -40,7 +40,7 @@ from bridges.xiaomi.xiaomi_config import (
 
 LOG_DIR = APPDATA / "logs"
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.4.0"
 
 
 def _log(message: str) -> None:
@@ -419,6 +419,7 @@ class WebApp:
             worker_status=self.workers.status,
             restart_bridge=self.workers.restart_bridge,
             pick_file=self.pick_file,
+            pick_folder=self.pick_folder,
             save_picture=self.save_picture,
             run_action=self._run_action,
             apply_preset=self._apply_preset,
@@ -464,6 +465,15 @@ class WebApp:
             "file",
             allow_multiple=False,
             file_types=("Executable (*.exe)", "All files (*.*)"),
+        )
+
+    def pick_folder(self) -> str:
+        """Ask the user for a folder.  The path is empty when there is none."""
+
+        return self._ask_for_a_place(
+            webview.OPEN_DIALOG,
+            "folder",
+            directory=True,
         )
 
     def save_picture(self, name: str) -> str:

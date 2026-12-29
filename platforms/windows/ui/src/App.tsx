@@ -41,7 +41,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.3.0";
+const FALLBACK_VERSION = "0.4.0";
 
 function readStoredTheme(): Theme {
   try {
@@ -210,10 +210,31 @@ function Shell() {
   // window and the application can never tell different versions.
   const version = String(state?.config?.version ?? FALLBACK_VERSION);
 
+  // The devices that are connected, with the battery they have left.
+  const battery = state?.battery ?? {};
+  const remoteBattery = battery.remote;
+  const glassesBattery = battery.glasses;
+
   const strip = [
     { label: t("status.bridge"), alive: Boolean(status.bridge_alive) },
     { label: t("status.audio"), alive: Boolean(status.audio_alive) },
     { label: t("status.tap"), alive: true },
+    {
+      label: t("status.batteryRemote"),
+      alive: typeof remoteBattery === "number",
+      text:
+        typeof remoteBattery === "number"
+          ? `${t("status.connected")} · ${remoteBattery}%`
+          : t("status.notConnected"),
+    },
+    {
+      label: t("status.batteryGlasses"),
+      alive: typeof glassesBattery === "number",
+      text:
+        typeof glassesBattery === "number"
+          ? `${t("status.connected")} · ${glassesBattery}%`
+          : t("status.notConnected"),
+    },
     {
       label: t("preset.active"),
       alive: true,

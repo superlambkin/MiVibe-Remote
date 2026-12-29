@@ -102,6 +102,8 @@ class ApiContext:
     worker_status: Callable[[], Mapping[str, Any]] = lambda: {}
     restart_bridge: Callable[[], int] | None = None
     pick_file: Callable[[], str | None] | None = None
+    # Ask the user for a folder.  The path is empty when there is none.
+    pick_folder: Callable[[], str] = lambda: ""
     # Write one picture where the user wants it.  The path is empty when
     # the place was not chosen.
     save_picture: Callable[[str], str] = lambda name: ""
@@ -933,6 +935,30 @@ def _delete_preset(context: ApiContext, preset: str) -> dict:
     _write_json(context.keys_path, keys)
     return {"id": preset, "presets": _custom_preset_payload(keys)}
 
+def _clear_preset_keys(context: ApiContext, preset: str) -> dict:
+    """Clear the keys that are saved for a profile.
+
+    Every profile keeps its own keys, so they can be cleared one
+    profile at a time.  The profile in use is cleared as well, so the
+    keys that are sent are the new ones.
+    """
+
+    keys = _read_json(context.keys_path)
+    profiles = keys.get("preset_bindings")
+    if not isinstance(profiles, dict) or preset not in profiles:
+        raise ApiError(
+            404,
+            "カスタムプロファイルが見つかりません",
+            key="api.error.noCustomProfile",
+        )
+    profiles[preset] = {}
+    config = _read_json(context.config_path)
+    if str(config.get("active_preset", "")) == preset:
+        keys["button_bindings"] = {}
+    _write_json(context.keys_path, keys)
+    return {"id": preset, "presets": _custom_preset_payload(keys)}
+
+
 def _event_stream(context: ApiContext):
     """Stream the notices of the bridge to the window (server sent events)."""
 
@@ -1291,6 +1317,12 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
         elif path == "/api/preset/rename" and method == "POST":
             body = _read_body(request)
             payload = {"ok": True, "data": _rename_preset(context, str(body.get("preset") or ""), str(body.get("name") or ""))}
+        elif path == "/api/preset/clear-keys" and method == "POST":
+            body = _read_body(request)
+            payload = {
+                "ok": True,
+                "data": _clear_preset_keys(context, str(body.get("preset") or "")),
+            }
         elif path == "/api/preset/delete" and method == "POST":
             body = _read_body(request)
             payload = {"ok": True, "data": _delete_preset(context, str(body.get("preset") or ""))}
@@ -1315,6 +1347,14 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": _save_bindings(context, _read_body(request))}
         elif path == "/api/action/test" and method == "POST":
             payload = {"ok": True, "data": _test_action(context, _read_body(request))}
+        elif path == "/api/app/pick-folder" and method == "POST":
+            if context.pick_folder is None:
+                raise ApiError(
+                    503,
+                    "フォルダの選択は利用できません",
+                    key="api.error.noFolderPicker",
+                )
+            payload = {"ok": True, "data": {"path": context.pick_folder()}}
         elif path == "/api/app/pick" and method == "POST":
             if context.pick_file is None:
                 raise ApiError(

@@ -86,6 +86,20 @@ export function PresetSection({
     );
   };
 
+  // The keys that are saved for a profile can be cleared, so the
+  // profile starts over without a key.
+  const clearKeys = async (preset: string) => {
+    const question = t("preset.clearKeysConfirm").replace("{name}", nameOf(preset));
+    if (!window.confirm(question)) {
+      return;
+    }
+    await run(async () => {
+      await api.clearPresetKeys(preset);
+      notify(`${t("preset.cleared")}: ${nameOf(preset)}`, "ok");
+      await load();
+    });
+  };
+
   const remove = (preset: CustomPreset) => {
     // The profile of the user is not easy to get back, so the app asks
     // before it is gone.
@@ -189,6 +203,14 @@ export function PresetSection({
                     />
                     <span>{t("preset.launchAfterShort")}</span>
                   </label>
+                  <button
+                    className="preset__tool"
+                    onClick={() => clearKeys(row.preset)}
+                    disabled={busy}
+                    title={t("preset.clearKeys")}
+                  >
+                    ⌫
+                  </button>
                 </div>
               ))}
             </div>

@@ -587,6 +587,15 @@ export const api = {
       { method: "POST", body: JSON.stringify({ preset, name }) }
     );
   },
+  clearPresetKeys: async (preset: string): Promise<{ id: string }> => {
+    if (MOCK_MODE) {
+      return { id: preset };
+    }
+    return request<{ id: string }>("/api/preset/clear-keys", {
+      method: "POST",
+      body: JSON.stringify({ preset }),
+    });
+  },
   deletePreset: async (preset: string) => {
     if (MOCK_MODE) {
       return { id: preset, presets: [] };
@@ -617,6 +626,15 @@ export const api = {
           method: "POST",
           body: "{}",
         }),
+  pickFolder: async (): Promise<{ path: string }> => {
+    if (MOCK_MODE) {
+      return { path: "" };
+    }
+    return request<{ path: string }>("/api/app/pick-folder", {
+      method: "POST",
+      body: "{}",
+    });
+  },
   doctor: async (): Promise<DoctorReport> =>
     MOCK_MODE
       ? (await import("./mock")).mockDoctor()

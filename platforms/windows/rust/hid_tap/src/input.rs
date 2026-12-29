@@ -51,6 +51,24 @@ union InputUnion {
     mouse: MouseInput,
 }
 
+/// One process of the list of the system.
+#[repr(C)]
+struct ProcessEntry {
+    dw_size: u32,
+    cnt_usage: u32,
+    process_id: u32,
+    default_heap_id: usize,
+    module_id: u32,
+    cnt_threads: u32,
+    parent_process_id: u32,
+    pri_class_base: i32,
+    dw_flags: u32,
+    exe_file: [u16; 260],
+}
+
+/// The function that the system calls for every window.
+type WindowCallback = extern "system" fn(isize, isize) -> i32;
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Input {
@@ -66,12 +84,16 @@ extern "system" {
     fn SetProcessDpiAwarenessContext(value: isize) -> i32;
     fn FindWindowW(class_name: *const u16, title: *const u16) -> isize;
     fn GetForegroundWindow() -> isize;
-    fn GetClassNameW(handle: isize, name: *mut u16, size: i32) -> i32;
-    fn GetWindowTextW(handle: isize, text: *mut u16, size: i32) -> i32;
     fn GetWindowThreadProcessId(handle: isize, process: *mut u32) -> u32;
+    fn IsWindowVisible(handle: isize) -> i32;
     fn GetCurrentThreadId() -> u32;
     fn AttachThreadInput(from: u32, to: u32, attach: i32) -> i32;
     fn BringWindowToTop(handle: isize) -> i32;
+    fn CreateToolhelp32Snapshot(flags: u32, process: u32) -> isize;
+    fn Process32FirstW(snapshot: isize, entry: *mut ProcessEntry) -> i32;
+    fn Process32NextW(snapshot: isize, entry: *mut ProcessEntry) -> i32;
+    fn CloseHandle(handle: isize) -> i32;
+    fn EnumWindows(callback: WindowCallback, extra: isize) -> i32;
     fn ShowWindow(handle: isize, command: i32) -> i32;
     fn SetForegroundWindow(handle: isize) -> i32;
 }
@@ -273,9 +295,123 @@ pub fn send_mouse_wheel(delta: i32) -> Result<(), String> {
 }
 
 /// Start a program without a window.
+/// The process of a program, when it runs.
+fn pid_of_the_program(program: &str) -> Option<u32> {
+    let wanted = program
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(program)
+        .to_lowercase();
+    if wanted.is_empty() {
+        return None;
+    }
+    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+    const INVALID_HANDLE_VALUE: isize = -1;
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let mut entry = ProcessEntry {
+            dw_size: std::mem::size_of::<ProcessEntry>() as u32,
+            cnt_usage: 0,
+            process_id: 0,
+            default_heap_id: 0,
+            module_id: 0,
+            cnt_threads: 0,
+            parent_process_id: 0,
+            pri_class_base: 0,
+            dw_flags: 0,
+            exe_file: [0; 260],
+        };
+        let mut found = None;
+        if Process32FirstW(snapshot, &mut entry) != 0 {
+            loop {
+                let mut name = [0u16; 260];
+                name.copy_from_slice(&entry.exe_file);
+                let current = String::from_utf16_lossy(&name)
+                    .trim_end_matches('\0')
+                    .to_lowercase();
+                if current == wanted {
+                    found = Some(entry.process_id);
+                    break;
+                }
+                if Process32NextW(snapshot, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snapshot);
+        found
+    }
+}
+
+/// The window of a process, when it has one that can be seen.
+fn window_of_the_process(pid: u32) -> Option<isize> {
+    extern "system" fn callback(handle: isize, extra: isize) -> i32 {
+        let wanted = extra as u32;
+        let mut owner = 0u32;
+        unsafe {
+            GetWindowThreadProcessId(handle, &mut owner);
+        }
+        if owner == wanted && unsafe { IsWindowVisible(handle) } != 0 {
+            // The window is remembered through the address of the found
+            // one, which is given back in the extra.
+            unsafe {
+                FOUND_WINDOW = handle;
+            }
+            return 0;
+        }
+        1
+    }
+    unsafe {
+        FOUND_WINDOW = 0;
+        EnumWindows(callback, pid as isize);
+        if FOUND_WINDOW == 0 {
+            None
+        } else {
+            Some(FOUND_WINDOW)
+        }
+    }
+}
+
+/// The window that the search of the windows found.
+static mut FOUND_WINDOW: isize = 0;
+
+/// Bring a window to the front.
+///
+/// Windows does not let a program in the background take the
+/// foreground, so the thread of the window that is in front is borrowed.
+fn bring_to_front(handle: isize) {
+    unsafe {
+        let foreground = GetForegroundWindow();
+        let foreground_thread =
+            GetWindowThreadProcessId(foreground, std::ptr::null_mut());
+        let own_thread = GetCurrentThreadId();
+        let borrowed = foreground_thread != 0 && foreground_thread != own_thread;
+        if borrowed {
+            AttachThreadInput(own_thread, foreground_thread, 1);
+        }
+        ShowWindow(handle, 9); // SW_RESTORE
+        SetForegroundWindow(handle);
+        BringWindowToTop(handle);
+        if borrowed {
+            AttachThreadInput(own_thread, foreground_thread, 0);
+        }
+    }
+}
+
 pub fn send_command(arguments: &[String], cwd: Option<&str>) -> Result<(), String> {
     if arguments.is_empty() {
         return Err("the command has no arguments".to_string());
+    }
+    // A program that is already running is only brought to the front, so
+    // a second copy is not started.
+    if let Some(pid) = pid_of_the_program(&arguments[0]) {
+        if let Some(window) = window_of_the_process(pid) {
+            bring_to_front(window);
+            return Ok(());
+        }
     }
     let mut command = std::process::Command::new(&arguments[0]);
     command.args(&arguments[1..]);
@@ -295,6 +431,25 @@ pub fn send_command(arguments: &[String], cwd: Option<&str>) -> Result<(), Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    extern "system" {
+        fn GetClassNameW(handle: isize, name: *mut u16, size: i32) -> i32;
+        fn GetWindowTextW(handle: isize, text: *mut u16, size: i32) -> i32;
+    }
+
+    /// A program that runs is found by its name.
+    #[test]
+    fn a_program_that_runs_is_found() {
+        // The explorer of Windows is always running.
+        let found = pid_of_the_program("explorer.exe");
+        assert!(found.is_some());
+    }
+
+    /// A program that does not run is not found.
+    #[test]
+    fn a_program_that_does_not_run_is_not_found() {
+        assert!(pid_of_the_program("there-is-no-such-program-12345.exe").is_none());
+    }
 
     /// The window that is in front can be found by its class and title.
     #[test]
