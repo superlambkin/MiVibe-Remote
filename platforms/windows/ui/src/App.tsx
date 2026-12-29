@@ -279,7 +279,7 @@ function Shell() {
         </nav>
 
         <div className="rail__foot">
-          <div>MyMiVibeRemote {version}</div>
+          <div>MyVibeRemote {version}</div>
           <div>GPL-3.0 · fork of wyuzhi/MiVibe-Remote</div>
         </div>
       </aside>

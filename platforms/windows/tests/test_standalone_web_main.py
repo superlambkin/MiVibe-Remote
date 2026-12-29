@@ -152,7 +152,7 @@ class TrayTitleTests(unittest.TestCase):
         self.assertIn("not connected", title)
 
     def test_the_profile_is_still_in_the_tip(self) -> None:
-        self.assertIn("MyMiVibeRemote", self._title(85, 40))
+        self.assertIn("MyVibeRemote", self._title(85, 40))
 
 
 class ForegroundWatcherTests(unittest.TestCase):

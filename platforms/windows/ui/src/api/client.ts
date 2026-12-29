@@ -647,7 +647,7 @@ export const api = {
     if (MOCK_MODE) {
       return {
         process: "Obsidian.exe",
-        title: "MyMiVibeRemote 実装計画 — Obsidian Vault",
+        title: "MyVibeRemote 実装計画 — Obsidian Vault",
         executable: "C:\\Program Files\\Obsidian\\Obsidian.exe",
         profile: "obsidian",
         presets: ["codex", "workbuddy", "wechat", "qianwen", "obsidian"],

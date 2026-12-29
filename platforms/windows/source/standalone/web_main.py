@@ -1,4 +1,4 @@
-"""Run MyMiVibeRemote with the React window (POC_027A).
+"""Run MyVibeRemote with the React window (POC_027A).
 
 The tray stays on pystray, the bridge and the voice path stay in Python and
 the window is the React front end served by the local API.  The web view
@@ -593,9 +593,9 @@ class WebApp:
                     name = ""
             if not name:
                 name = active
-        lines = ["MyMiVibeRemote"]
+        lines = ["MyVibeRemote"]
         if name:
-            lines[0] = f"MyMiVibeRemote - {name}"
+            lines[0] = f"MyVibeRemote - {name}"
         lines.extend(self._tray_devices())
         # The tip of the icon is shown in several lines, so the devices
         # have a line of their own.
@@ -670,7 +670,7 @@ class WebApp:
             except Exception as exc:  # noqa: BLE001 - the picture is a bonus
                 _log(f"the tray icon could not be changed: {exc}")
         try:
-            set_window_icon("MyMiVibeRemote")
+            set_window_icon("MyVibeRemote")
         except Exception as exc:  # noqa: BLE001 - the picture is a bonus
             _log(f"the window icon could not be changed: {exc}")
 
@@ -687,7 +687,7 @@ class WebApp:
         def run() -> None:
             for _ in range(60):
                 try:
-                    if set_window_icon("MyMiVibeRemote"):
+                    if set_window_icon("MyVibeRemote"):
                         return
                 except Exception:  # noqa: BLE001 - the picture is a bonus
                     pass
@@ -881,7 +881,7 @@ class WebApp:
             self._publish_url(self.server.url)
 
             self.window = webview.create_window(
-                "MyMiVibeRemote",
+                "MyVibeRemote",
                 f"{self.server.url}#buttons",
                 width=1280,
                 height=860,
@@ -1081,8 +1081,8 @@ def main(argv: list[str] | None = None) -> int:
         _log(f"another copy is already running: {exc}")
         if not _ask_the_running_one_to_end():
             _show_message(
-                "MyMiVibeRemote",
-                "MyMiVibeRemote は既に起動しています。\n"
+                "MyVibeRemote",
+                "MyVibeRemote は既に起動しています。\n"
                 "トレイのアイコンから終了してから、もう一度起動してください。",
             )
             return 0
@@ -1092,7 +1092,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:  # noqa: BLE001 - report to the log
             _log(f"fatal error: {type(exc).__name__}: {exc}")
             _show_message(
-                "MyMiVibeRemote",
+                "MyVibeRemote",
                 f"起動に失敗しました。\n{type(exc).__name__}: {exc}\n\n"
                 f"詳細: {LOG_DIR / 'host.log'}",
             )
@@ -1101,7 +1101,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001 - report to the log
         _log(f"fatal error: {type(exc).__name__}: {exc}")
         _show_message(
-            "MyMiVibeRemote",
+            "MyVibeRemote",
             f"起動に失敗しました。\n{type(exc).__name__}: {exc}\n\n"
             f"詳細: {LOG_DIR / 'host.log'}",
         )

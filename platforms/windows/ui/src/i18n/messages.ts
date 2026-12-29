@@ -7,7 +7,7 @@ export const LANGUAGES: { id: Language; label: string; native: string }[] = [
 ];
 
 export const ja = {
-  "app.title": "MyMiVibeRemote",
+  "app.title": "MyVibeRemote",
   "app.subtitle": "Xiaomi Bluetooth Voice Remote 2 Pro の制御",
 
   "nav.buttons": "キー割り当て",
@@ -144,7 +144,7 @@ export const ja = {
   "settings.releaseDebounce": "離す debounce（ミリ秒）",
   "settings.address": "リモコンの BLE アドレス",
   "settings.autostart": "Windows 起動時に自動実行",
-  "settings.autostartHint": "Windows にサインインした後に MyMiVibeRemote を自動実行します（管理者権限は不要）",
+  "settings.autostartHint": "Windows にサインインした後に MyVibeRemote を自動実行します（管理者権限は不要）",
   "settings.restartBridge": "ブリッジを再起動",
   "settings.bridgeRestarted": "ブリッジを再起動しました",
 
@@ -293,7 +293,7 @@ export const ja = {
   "status.clearHint": "このログを空にします（記録は続きます）",
   "status.clearConfirm": "{name} を消去しますか？ 記録は続きます。",
 
-  "about.title": "MyMiVibeRemote について",
+  "about.title": "MyVibeRemote について",
   "about.version": "バージョン",
   "about.upstream": "元プロジェクト",
   "about.license": "ライセンス",
@@ -388,7 +388,7 @@ export const ja = {
 };
 
 export const zh: Record<keyof typeof ja, string> = {
-  "app.title": "MyMiVibeRemote",
+  "app.title": "MyVibeRemote",
   "app.subtitle": "小米蓝牙语音遥控器 2 Pro 控制",
 
   "nav.buttons": "按键",
@@ -525,7 +525,7 @@ export const zh: Record<keyof typeof ja, string> = {
   "settings.releaseDebounce": "释放防抖（毫秒）",
   "settings.address": "遥控器 BLE 地址",
   "settings.autostart": "开机自动启动",
-  "settings.autostartHint": "Windows 登录后自动运行 MyMiVibeRemote（无需管理员权限）",
+  "settings.autostartHint": "Windows 登录后自动运行 MyVibeRemote（无需管理员权限）",
   "settings.restartBridge": "重启桥接",
   "settings.bridgeRestarted": "桥接已重启",
 
@@ -612,7 +612,7 @@ export const zh: Record<keyof typeof ja, string> = {
   "status.clearHint": "把这个日志清空（记录会继续）",
   "status.clearConfirm": "要清空 {name} 吗？记录会继续。",
 
-  "about.title": "关于 MyMiVibeRemote",
+  "about.title": "关于 MyVibeRemote",
   "preset.title": "配置文件（按应用）",
   "preset.hint": "每个应用可以有自己的按键映射。",
   "preset.detailTitle": "配置文件设置",
@@ -764,7 +764,7 @@ export const zh: Record<keyof typeof ja, string> = {
 };
 
 export const en: Record<keyof typeof ja, string> = {
-  "app.title": "MyMiVibeRemote",
+  "app.title": "MyVibeRemote",
   "app.subtitle": "Xiaomi Bluetooth Remote 2 Pro control",
 
   "nav.buttons": "Buttons",
@@ -902,7 +902,7 @@ export const en: Record<keyof typeof ja, string> = {
   "settings.address": "Remote BLE address",
   "settings.autostart": "Start with Windows",
   "settings.autostartHint":
-    "Runs MyMiVibeRemote after you log in to Windows (no administrator rights needed)",
+    "Runs MyVibeRemote after you log in to Windows (no administrator rights needed)",
   "settings.restartBridge": "Restart bridge",
   "settings.bridgeRestarted": "Bridge restarted",
 
@@ -989,7 +989,7 @@ export const en: Record<keyof typeof ja, string> = {
   "status.clearHint": "Empty this log (the recording goes on)",
   "status.clearConfirm": "Clear {name}? The recording goes on.",
 
-  "about.title": "About MyMiVibeRemote",
+  "about.title": "About MyVibeRemote",
   "preset.title": "Profiles per application",
   "preset.hint": "Every application can carry its own mapping.",
   "preset.detailTitle": "Profile settings",

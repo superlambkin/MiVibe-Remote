@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "..", "dist-single");
 
 const notice = `<!--
-  MyMiVibeRemote mock build.  Open this file directly: the application
+  MyVibeRemote mock build.  Open this file directly: the application
   detects the file:// protocol and switches to the sample data set.
 -->`;
 
