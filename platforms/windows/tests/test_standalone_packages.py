@@ -59,6 +59,42 @@ class StandalonePackageTests(unittest.TestCase):
             spec,
         )
 
+    def test_the_package_carries_the_five_pictures(self) -> None:
+        # Without the pictures, the user cannot pick the icon that is the
+        # clearest.
+        spec = (SOURCE / "XiaomiRemoteBridge.spec").read_text(encoding="utf-8")
+        self.assertIn(
+            '(str(icon_candidates), "bridges/xiaomi/assets/icons")',
+            spec,
+        )
+        icons = SOURCE / "bridges" / "xiaomi" / "assets" / "icons"
+        self.assertTrue(icons.is_dir(), icons)
+        pictures = sorted(icons.glob("*.png"))
+        self.assertEqual(len(pictures), 5, [p.name for p in pictures])
+
+    def test_the_shortcut_of_the_desktop_shows_the_icon_file(self) -> None:
+        # The shortcut shows the icon file beside the program, so the
+        # picture that the user picked can be written into that file.
+        setup = (
+            ROOT / "delivery" / "standalone" / "setup" / "StandaloneBridgeSetup.common.iss"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            'IconFilename: "{app}\\MiVibeRemote.ico"',
+            setup,
+        )
+
+    def test_the_icon_file_lies_beside_the_program(self) -> None:
+        # The build copies the icon file next to the program, so the
+        # shortcut finds it.
+        build = (
+            ROOT / "delivery" / "build-standalone-packages.ps1"
+        ).read_text(encoding="utf-8")
+        self.assertIn("MiVibeRemote.ico", build)
+        self.assertIn(
+            "source\\bridges\\xiaomi\\assets\\MiVibeRemote.ico",
+            build,
+        )
+
     def test_three_independent_entries_exist(self) -> None:
         for name in ("xiaomi_main.py", "t1_main.py", "v60_main.py"):
             self.assertTrue((SOURCE / "standalone" / name).is_file(), name)

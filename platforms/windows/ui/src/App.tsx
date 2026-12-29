@@ -11,6 +11,7 @@ import { HelpSection } from "./sections/HelpSection";
 import { ProfilePanel } from "./sections/ProfilePanel";
 import { PresetSection } from "./sections/PresetSection";
 import { GlassSection } from "./sections/GlassSection";
+import { IconSection } from "./sections/IconSection";
 import { KeyMonitor } from "./sections/KeyMonitor";
 import { useAppEvents } from "./components/useAppEvents";
 
@@ -22,6 +23,7 @@ type SectionId =
   | "doctor"
   | "monitor"
   | "status"
+  | "icons"
   | "help";
 
 const SECTION_IDS: SectionId[] = [
@@ -32,6 +34,7 @@ const SECTION_IDS: SectionId[] = [
   "doctor",
   "monitor",
   "status",
+  "icons",
   "help",
 ];
 
@@ -70,7 +73,8 @@ const SECTION_GLYPHS: Record<SectionId, string> = {
   doctor: "05",
   monitor: "06",
   status: "07",
-  help: "08",
+  icons: "08",
+  help: "09",
 };
 
 interface ToastState {
@@ -163,6 +167,7 @@ function Shell() {
           ["doctor", t("nav.doctor")],
           ["monitor", t("nav.monitor")],
           ["status", t("nav.status")],
+          ["icons", t("nav.icons")],
           ["help", t("nav.about")],
         ] as [SectionId, string][]
       ).map(([id, label]) => ({ id, label })),
@@ -177,6 +182,7 @@ function Shell() {
     doctor: t("nav.doctor"),
     monitor: t("nav.monitor"),
     status: t("nav.status"),
+    icons: t("nav.icons"),
     help: t("nav.about"),
   };
 
@@ -188,6 +194,7 @@ function Shell() {
     doctor: t("doctor.hint"),
     monitor: t("monitor.hint"),
     status: t("status.title"),
+    icons: t("icon.hint"),
     help: t("help.editHint"),
   };
 
@@ -424,6 +431,7 @@ function Shell() {
                 onChanged={() => void loadState()}
               />
             ) : null}
+            {section === "icons" ? <IconSection notify={notify} /> : null}
             {section === "help" ? (
               <HelpSection
                 config={state?.config ?? null}

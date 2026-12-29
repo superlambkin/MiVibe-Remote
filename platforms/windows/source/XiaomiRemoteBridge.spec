@@ -10,6 +10,7 @@ assets = source / "bridges" / "xiaomi" / "assets"
 about_assets = source.parent.parent / "shared" / "about"
 frida_gadget = assets / "frida-gadget-17.15.3-windows-x86_64.dll.xz"
 app_icon = assets / "MiVibeRemote.ico"
+icon_candidates = assets / "icons"
 author_douyin = about_assets / "AuthorDouyin.jpg"
 author_xiaohongshu = about_assets / "AuthorXiaohongshu.jpg"
 vendor = source.parent / "delivery" / "vendor" / "winsparkle"
@@ -55,6 +56,8 @@ datas = [
     # The picture of the application, so the window and the taskbar can
     # have it as well.
     (str(app_icon), "bridges/xiaomi/assets"),
+    # The five pictures the user can pick from.
+    (str(icon_candidates), "bridges/xiaomi/assets/icons"),
     (str(ui_dist), "ui"),
     (str(glass_schema), "standalone"),
     (str(update_config), "update"),

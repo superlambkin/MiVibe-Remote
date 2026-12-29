@@ -19,6 +19,20 @@ from standalone.app_icon import draw_icon, write_icon
 from standalone.web_api import ApiContext, handle_request
 
 
+def _size_of(path: Path, size: int):
+    """One size of an icon file, as a picture.
+
+    An icon file carries every size, so the size that is wanted is
+    taken from the file itself.  Reading the largest one and making it
+    smaller would make the picture soft.
+    """
+
+    from PIL import Image
+
+    with Image.open(path) as image:
+        return image.ico.getimage((size, size)).convert("RGBA")
+
+
 class _Request:
     """Minimal request stand-in for the API handler."""
 
@@ -83,15 +97,15 @@ class AppIconTests(unittest.TestCase):
         self.assertTrue(path.is_file(), path)
 
     def test_the_icon_comes_from_the_picture(self) -> None:
-        # The picture of the girl is the icon of the program.  The small
-        # icon is made smaller, so the picture is compared with the
-        # picture of the file, and not with the face of the fallback.
+        # The picture of the girl is the icon of the program.  The icon
+        # file carries every size, so the icon is compared with the size
+        # of the file that matches it, and not with the face of the
+        # fallback.
         from PIL import Image, ImageChops
 
         from standalone.app_icon import draw_a_face, draw_icon, picture_path
 
-        with Image.open(picture_path()) as picture:
-            picture = picture.convert("RGBA").resize((64, 64), Image.LANCZOS)
+        picture = _size_of(picture_path(), 64)
 
         drawn = draw_icon(64)
         face = draw_a_face(64)

@@ -120,6 +120,13 @@ class ApiContext:
     available_presets: Callable[[], list[str]] | None = None
     autostart_value_name: str = autostart_module.DEFAULT_VALUE_NAME
     autostart_command: Callable[[], str] = autostart_module.pythonw_autostart_command
+    # Put the window away while the user clicks on the screen, and show
+    # it again afterwards.
+    set_window_visible: Callable[[bool], bool] = lambda visible: False
+    # The window that shows the time that is left.
+    capture_overlay: Callable[[int], Any] | None = None
+    # Show the picture that the user picked in the tray and the window.
+    refresh_icon: Callable[[], None] = lambda: None
     # The report of the checks, so the answer is fast.
     doctor: "DoctorReport" = field(default_factory=lambda: DoctorReport())
     extra: dict[str, Any] = field(default_factory=dict)
@@ -708,13 +715,104 @@ def _voice_devices(context: ApiContext) -> dict:
     }
 
 
+def _icon_settings(context: ApiContext) -> Path:
+    """The file where the choice of the picture is kept."""
+
+    from standalone import app_icon
+
+    settings = context.extra.get("icon_settings")
+    if isinstance(settings, Path):
+        return settings
+    return app_icon.choice_path()
+
+
+def _icon_home(context: ApiContext) -> Path | None:
+    """The folder where the icon of the program is kept."""
+
+    home = context.extra.get("icon_home")
+    if isinstance(home, Path):
+        return home
+    return None
+
+
+def _icon_candidates(context: ApiContext) -> dict:
+    """The pictures the user can pick, and the one that is in use."""
+
+    from standalone import app_icon
+
+    names = app_icon.candidate_names()
+    current = app_icon.chosen_candidate(_icon_settings(context))
+    return {
+        "candidates": list(names),
+        "current": current,
+    }
+
+
+def _icon_candidate_bytes(context: ApiContext, name: str) -> bytes:
+    """The picture of one candidate, as the bytes of a PNG."""
+
+    from standalone import app_icon
+
+    try:
+        picture = app_icon.candidate_picture(name)
+    except ValueError:
+        raise ApiError(
+            404,
+            "アイコンが見つかりません",
+            key="api.error.noSuchIcon",
+        ) from None
+    if not picture.is_file():
+        raise ApiError(
+            404,
+            "アイコンが見つかりません",
+            key="api.error.noSuchIcon",
+        )
+    return picture.read_bytes()
+
+
+def _choose_icon(context: ApiContext, payload: dict) -> dict:
+    """Keep the picture that the user picked, and show it right away."""
+
+    from standalone import app_icon
+    from standalone import desktop_icon
+
+    name = str(payload.get("candidate", ""))
+    try:
+        app_icon.choose_candidate(name, _icon_settings(context))
+    except ValueError:
+        raise ApiError(
+            400,
+            "アイコンが見つかりません",
+            key="api.error.noSuchIcon",
+        ) from None
+
+    # The tray and the window of the program show this file, so it has
+    # to carry the picture that was picked.
+    try:
+        app_icon.write_the_live_icon(
+            _icon_settings(context), home=_icon_home(context)
+        )
+    except OSError as exc:
+        print(f"ICON the icon was not written: {exc}", flush=True)
+
+    # The shortcut of the desktop shows the icon file beside the
+    # program, so it has to carry the picture as well.
+    desktop_icon.refresh_the_desktop_icon(_icon_settings(context))
+
+    # The tray and the window of the program show the picture as well.
+    try:
+        context.refresh_icon()
+    except Exception as exc:  # noqa: BLE001 - the picture is a bonus
+        print(f"ICON the picture could not be shown: {exc}", flush=True)
+    return {"current": name, "candidates": list(app_icon.candidate_names())}
+
+
 def _show_marker(context: ApiContext, payload: dict) -> dict:
     """Show the point of a click on the screen."""
 
     import threading
 
     from standalone.screen_marker import show_marker
-
     try:
         x = int(payload.get("x"))
         y = int(payload.get("y"))
@@ -886,7 +984,13 @@ def _custom_preset_payload(keys: dict) -> list[dict]:
         if isinstance(details, dict)
     ]
 def _capture_screen_point(context: ApiContext, payload: dict) -> dict:
-    """Wait for a click and return the position of the pointer."""
+    """Wait for a click and return the position of the pointer.
+
+    The settings window is put away while the user clicks, so the click
+    lands on the program the user wants and not on the window of the
+    program.  The time that is left is shown on the screen, and the
+    window comes back when the point is known.
+    """
 
     timeout = payload.get("timeout", screen_capture.DEFAULT_TIMEOUT_S)
     try:
@@ -894,8 +998,17 @@ def _capture_screen_point(context: ApiContext, payload: dict) -> dict:
     except (TypeError, ValueError):
         timeout = screen_capture.DEFAULT_TIMEOUT_S
     timeout = max(1.0, min(30.0, timeout))
+
+    # The window goes away first, so the click does not land on it.
     try:
-        return screen_capture.capture_click_position(timeout)
+        context.set_window_visible(False)
+    except Exception as exc:  # noqa: BLE001 - the capture is the answer
+        print(f"CAPTURE the window could not be put away: {exc}", flush=True)
+    try:
+        return screen_capture.capture_click_position_with_countdown(
+            timeout=timeout,
+            overlay=context.capture_overlay,
+        )
     except OSError as exc:
         raise ApiError(
             500,
@@ -903,6 +1016,12 @@ def _capture_screen_point(context: ApiContext, payload: dict) -> dict:
             key="api.error.noScreenPoint",
             params={"error": exc},
         ) from None
+    finally:
+        # The window comes back, even when the capture failed.
+        try:
+            context.set_window_visible(True)
+        except Exception as exc:  # noqa: BLE001 - the window is a must
+            print(f"CAPTURE the window could not be shown: {exc}", flush=True)
 
 
 def _restart_bridge(context: ApiContext) -> int | None:
@@ -1357,6 +1476,16 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": _capture_screen_point(context, _read_body(request))}
         elif path == "/api/voice/devices" and method == "GET":
             payload = {"ok": True, "data": _voice_devices(context)}
+        elif path == "/api/icon/candidates" and method == "GET":
+            payload = {"ok": True, "data": _icon_candidates(context)}
+        elif path.startswith("/api/icon/candidate/") and method == "GET":
+            name = path[len("/api/icon/candidate/") :]
+            return 200, _icon_candidate_bytes(context, name)
+        elif path == "/api/icon/choose" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _choose_icon(context, _read_body(request)),
+            }
         elif path == "/api/switch-target" and method == "GET":
             active = _switch_target(context)
             payload = {

@@ -248,6 +248,15 @@ export interface VoiceDevicesResponse {
   device: string;
 }
 
+/** The pictures of the program that the user can pick. */
+export interface IconCandidates {
+  candidates: string[];
+  current: string;
+}
+
+/** The candidates of the picture, when there is no Python process. */
+const ICON_CANDIDATES = ["pink", "orange", "silver", "brown", "yellow"];
+
 /** One setting of the AI glasses, as the glasses describe it. */
 export interface GlassFieldSpec {
   key: string;
@@ -363,6 +372,8 @@ export const api = {
       y: number;
       captured: boolean;
       button?: string;
+      /** The seconds that were left when the click came. */
+      remaining?: number;
       /** The class of the window that was there. */
       window_class?: string;
       /** The title of the window that was there. */
@@ -386,6 +397,24 @@ export const api = {
       return { devices: [], source: "remote", device: "" };
     }
     return request<VoiceDevicesResponse>("/api/voice/devices");
+  },
+  iconCandidates: async (): Promise<IconCandidates> => {
+    if (MOCK_MODE) {
+      return { candidates: ICON_CANDIDATES, current: ICON_CANDIDATES[0] };
+    }
+    return request<IconCandidates>("/api/icon/candidates");
+  },
+  /** The picture of one candidate, as the address of the picture. */
+  iconCandidateUrl: (name: string): string =>
+    MOCK_MODE ? "" : `/api/icon/candidate/${encodeURIComponent(name)}`,
+  chooseIcon: async (candidate: string): Promise<IconCandidates> => {
+    if (MOCK_MODE) {
+      return { candidates: ICON_CANDIDATES, current: candidate };
+    }
+    return request<IconCandidates>("/api/icon/choose", {
+      method: "POST",
+      body: JSON.stringify({ candidate }),
+    });
   },
   switchTarget: async () => {
     if (MOCK_MODE) {

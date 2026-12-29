@@ -236,6 +236,18 @@ foreach ($productDefinition in $selectedProducts) {
     --workpath $productWork `
     (Join-Path $Project ("source\" + $productDefinition.Spec))
   if ($LASTEXITCODE -ne 0) { throw "$($productDefinition.Id) PyInstaller build failed: $LASTEXITCODE" }
+
+  # The shortcut of the desktop shows the icon file that lies beside the
+  # program, and not the one that is built into the program.  So the
+  # file has to lie beside the program, and the program writes the
+  # picture that the user picked into it.
+  if ($productDefinition.Id -eq 'xiaomi') {
+    $icon = Join-Path $Project "source\bridges\xiaomi\assets\MiVibeRemote.ico"
+    if (-not (Test-Path -LiteralPath $icon)) {
+      throw "The icon of the program is missing: $icon"
+    }
+    Copy-Item -LiteralPath $icon -Destination (Join-Path $Dist $productDefinition.Folder) -Force
+  }
 }
 
 foreach ($productDefinition in $selectedProducts) {

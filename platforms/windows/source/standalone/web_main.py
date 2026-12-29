@@ -17,6 +17,7 @@ import time
 import webview
 
 from standalone.foreground import detect_foreground, profile_for_process
+from standalone import capture_overlay
 from standalone import glass_bridge
 from standalone.mivibe_doctor import render_report, run_doctor_checks
 from standalone.web_api import ApiContext, EventHub
@@ -360,6 +361,10 @@ class WebApp:
         # The battery of the glasses, in percent.
         self.glasses_battery: int | None = None
         self.battery = BatteryWatcher(self)
+        # The countdown of the capture of the screen.  The layer of the
+        # HTTP makes an overlay through this seam, so it does not have
+        # to import the module of the windows itself.
+        self.capture_overlay = capture_overlay.show_overlay
         # The context of the API, which is made once, so the report of
         # the checks is kept.
         self._api_context: ApiContext | None = None
@@ -435,6 +440,9 @@ class WebApp:
             recent_keys=self.control.recent,
             battery=self._battery,
             events=self.events,
+            set_window_visible=self.set_window_visible,
+            capture_overlay=self.capture_overlay,
+            refresh_icon=self._refresh_the_icon,
             available_presets=lambda: list(
                 available_preset_order(load_keys_config(KEYS_CONFIG_PATH))
             ),
@@ -628,6 +636,44 @@ class WebApp:
 
         return draw_icon(64)
 
+    def _write_the_icon_of_the_user(self) -> None:
+        """Write the picture that the user picked into the icon file.
+
+        The file is written before the tray is made, so the tray and the
+        window show the picture that the user chose.  The shortcut of the
+        desktop shows the same file.
+        """
+
+        from standalone import app_icon
+        from standalone import desktop_icon
+
+        try:
+            app_icon.write_the_live_icon()
+        except Exception as exc:  # noqa: BLE001 - the picture is a bonus
+            _log(f"the icon of the user could not be written: {exc}")
+        desktop_icon.refresh_the_desktop_icon()
+
+    def _refresh_the_icon(self) -> None:
+        """Show the picture that the user picked in the tray and the window.
+
+        The tray shows the picture of the program, so it has to be
+        redrawn when the user picks another one.  The window of the
+        program shows it in the taskbar as well.
+        """
+
+        from standalone.app_icon import set_window_icon
+
+        icon = getattr(self, "tray_icon", None)
+        if icon is not None:
+            try:
+                icon.icon = self._icon_image()
+            except Exception as exc:  # noqa: BLE001 - the picture is a bonus
+                _log(f"the tray icon could not be changed: {exc}")
+        try:
+            set_window_icon("MyMiVibeRemote")
+        except Exception as exc:  # noqa: BLE001 - the picture is a bonus
+            _log(f"the window icon could not be changed: {exc}")
+
     def _set_window_icon(self) -> None:
         """Give the window the picture of the tray.
 
@@ -663,6 +709,33 @@ class WebApp:
             self.window.hide()
         except Exception as exc:  # noqa: BLE001 - the tray keeps the app alive
             _log(f"window hide failed: {type(exc).__name__}: {exc}")
+
+    def set_window_visible(self, visible: bool) -> bool:
+        """Show the window again, or put it away for a moment.
+
+        The capture of the screen puts the window away while the user
+        points at the place, and shows it again when the point is taken.
+        Unlike the tray, this hide is a short visit, so it can be undone
+        and a window that was minimized is brought back first.  The
+        answer is False when there is no window or the window does not
+        want to, and it never raises.
+        """
+
+        window = self.window
+        if window is None:
+            return False
+        try:
+            if visible:
+                restore = getattr(window, "restore", None)
+                if callable(restore):
+                    restore()
+                window.show()
+            else:
+                window.hide()
+            return True
+        except Exception as exc:  # noqa: BLE001 - the capture goes on without the window
+            _log(f"window visible failed: {type(exc).__name__}: {exc}")
+            return False
 
     def on_closing(self) -> bool:
         """What the X button of the window means.
@@ -816,6 +889,7 @@ class WebApp:
                 background_color="#070910",
             )
             self._watch_the_closing()
+            self._write_the_icon_of_the_user()
             self._run_tray()
             self._set_window_icon()
             webview.start(debug=False)

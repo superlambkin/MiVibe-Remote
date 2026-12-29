@@ -75,7 +75,14 @@ Source: "configure-native-audio.ps1"; DestDir: "{app}\support"; Flags: ignorever
 [Icons]
 Name: "{autoprograms}\{#AppGroupName}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: startmenuicon
 Name: "{autoprograms}\{#AppGroupName}\{#AppName} 使用说明"; Filename: "{sys}\notepad.exe"; Parameters: """{app}\使用说明.txt"""; Tasks: startmenuicon
+#if ProductKind == "xiaomi"
+; The shortcut shows the icon file beside the program, and not the one
+; that is built into the program.  So the picture that the user picks
+; can be written into that file, and the shortcut shows it right away.
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\MiVibeRemote.ico"; IconIndex: 0; WorkingDir: "{app}"; Tasks: desktopicon
+#else
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+#endif
 Name: "{userstartup}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Parameters: "--minimized"; WorkingDir: "{app}"; Tasks: startup
 #if ProductKind == "xiaomi"
 Name: "{autoprograms}\{#AppGroupName}\小米语音环境检查与修复"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\support\configure-xiaomi-audio.ps1"" -Mode Repair -AppPath ""{app}"""; WorkingDir: "{app}\support"

@@ -1801,3 +1801,57 @@
   font-size: 12px;
   color: var(--text);
 }
+
+/* the pictures of the program that the user can pick */
+.icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 12px;
+}
+
+.icons__item {
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ink-850) 70%, transparent);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text-dim);
+  font: inherit;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.icons__item:hover:not(:disabled) {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.icons__item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.icons__item--active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+}
+
+.icons__picture {
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  image-rendering: auto;
+}
+
+.icons__label {
+  font-size: 12.5px;
+}
+
+.icons__mark {
+  font-size: 11px;
+  color: var(--accent);
+}

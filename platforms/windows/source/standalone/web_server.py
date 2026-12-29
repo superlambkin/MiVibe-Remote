@@ -106,6 +106,8 @@ class _Handler(SimpleHTTPRequestHandler):
             content_type = "application/json; charset=utf-8"
             if body[:2] == b"\xff\xd8":
                 content_type = "image/jpeg"
+            elif body[:4] == b"\x89PNG":
+                content_type = "image/png"
             self._send(status, body, content_type)
             return
         self._serve_static()
