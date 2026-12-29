@@ -360,6 +360,9 @@ class WebApp:
         # The battery of the glasses, in percent.
         self.glasses_battery: int | None = None
         self.battery = BatteryWatcher(self)
+        # The context of the API, which is made once, so the report of
+        # the checks is kept.
+        self._api_context: ApiContext | None = None
 
     # -- api -----------------------------------------------------------
     def _apply_preset(self, preset: str) -> str:
@@ -412,7 +415,11 @@ class WebApp:
         }
 
     def _context(self) -> ApiContext:
-        return ApiContext(
+        # The context is made once, so the report of the checks is kept
+        # and the screen of the checks opens at once.
+        if self._api_context is not None:
+            return self._api_context
+        self._api_context = ApiContext(
             config_path=CONFIG_PATH,
             keys_path=KEYS_CONFIG_PATH,
             log_dir=LOG_DIR,
@@ -432,6 +439,7 @@ class WebApp:
                 available_preset_order(load_keys_config(KEYS_CONFIG_PATH))
             ),
         )
+        return self._api_context
 
     @staticmethod
     def _run_action(actions) -> str:
@@ -790,6 +798,9 @@ class WebApp:
         try:
             self.workers.start()
             self._apply_startup_profile()
+            # The report of the checks is made in the background, so the
+            # screen of the checks opens at once.
+            self._warm_the_doctor_report()
 
             port = find_free_port()
             self.server = UiServer(self._context(), port=port).start()
@@ -815,6 +826,21 @@ class WebApp:
             self.foreground.stop()
             self.workers.stop()
             self.control.stop()
+
+    def _warm_the_doctor_report(self) -> None:
+        """Make the report of the checks, so the screen opens at once.
+
+        One of the checks waits for the voice server, so the report is
+        made in the background while the program starts.
+        """
+
+        def run() -> None:
+            try:
+                self._context().doctor.payload()
+            except Exception as exc:  # noqa: BLE001 - the report says it
+                _log(f"the report of the checks could not be made: {exc}")
+
+        threading.Thread(target=run, name="mivibe-doctor-warm", daemon=True).start()
 
     def _migrate_configuration(self) -> None:
         """Store the migrated configuration once, before the workers read it."""
