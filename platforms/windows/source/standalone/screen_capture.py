@@ -21,7 +21,9 @@ import ctypes
 from ctypes import wintypes
 import threading
 import time
-from typing import Callable
+from typing import Any, Callable
+
+from standalone import capture_overlay
 
 
 DEFAULT_TIMEOUT_S = 10.0
@@ -349,3 +351,43 @@ def capture_click_position(
             sleep(POLL_INTERVAL_S)
     finally:
         hook.stop()
+
+
+def capture_click_position_with_countdown(
+    timeout: float = DEFAULT_TIMEOUT_S,
+    position: Callable[[], tuple[int, int]] = cursor_position,
+    button_state: Callable[[], int] = right_button_state,
+    sleep: Callable[[float], None] = time.sleep,
+    window_of: Callable[[int, int], dict] = window_at,
+    overlay: Callable[[float], Any] | None = None,
+) -> dict:
+    """Wait for a click while the seconds that are left are shown.
+
+    The wait itself is the one of capture_click_position.  While it
+    lasts, the overlay shows the countdown on the screen, so the user
+    knows how long the wait goes on and when it ends.
+
+    The overlay is made through the factory, which is given the whole
+    wait in seconds, and it is closed on every way out, so it is never
+    left behind on the screen.
+    """
+
+    limit = max(0.0, float(timeout))
+    if overlay is None:
+        overlay = capture_overlay.show_overlay
+    shown = overlay(limit)
+    try:
+        result = capture_click_position(
+            timeout=limit,
+            position=position,
+            button_state=button_state,
+            sleep=sleep,
+            window_of=window_of,
+        )
+    finally:
+        shown.close()
+    try:
+        result["remaining"] = int(shown.remaining())
+    except Exception:  # noqa: BLE001 - the overlay is a bonus of the screen
+        result["remaining"] = 0
+    return result
