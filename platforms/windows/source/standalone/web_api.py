@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import copy
 import json
+import os
 import queue
 import threading
 from pathlib import Path
@@ -289,6 +290,21 @@ def _clear_log(context: ApiContext, payload: dict) -> dict:
     except OSError as exc:
         raise ApiError(500, f"ログを消去できません: {exc}") from None
     return {"name": name, "cleared": True}
+
+
+def _open_bluetooth_settings() -> dict:
+    """Open the Bluetooth settings of Windows.
+
+    The pairing and the removal of a device is the work of Windows, so
+    the app leads the user to the place where it is done.
+    """
+
+    try:
+        os.startfile("ms-settings:bluetooth")
+    except OSError as exc:  # noqa: BLE001 - the settings may be missing
+        _log(f"the bluetooth settings could not be opened: {exc}")
+        return {"opened": False}
+    return {"opened": True}
 
 
 def _doctor_payload() -> dict:
@@ -1011,6 +1027,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": build_state(context)}
         elif path == "/api/doctor" and method == "GET":
             payload = {"ok": True, "data": _doctor_payload()}
+        elif path == "/api/system/bluetooth-settings" and method == "POST":
+            payload = {"ok": True, "data": _open_bluetooth_settings()}
         elif path == "/api/preset/activate" and method == "POST":
             body = _read_body(request)
             payload = {

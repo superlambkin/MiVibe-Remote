@@ -10,6 +10,9 @@ import unittest
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 sys.path.insert(0, str(SOURCE))
 
+from unittest import mock
+
+from standalone import web_api
 from standalone.web_api import (
     ApiContext,
     build_state,
@@ -156,6 +159,22 @@ class RequestHandlingTests(unittest.TestCase):
         self.assertEqual(
             saved["button_bindings"]["power"], [{"type": "hotkey"}]
         )
+
+    def test_the_bluetooth_settings_of_windows_can_be_opened(self) -> None:
+        # The pairing and the removal of a device is the work of Windows,
+        # so the app leads the user to the settings of Windows.
+        opened: list[str] = []
+
+        with mock.patch.object(
+            web_api.os, "startfile", side_effect=opened.append
+        ):
+            status, payload = self._call(
+                "POST", "/api/system/bluetooth-settings", b"{}"
+            )
+
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["data"]["opened"])
+        self.assertEqual(opened, ["ms-settings:bluetooth"])
 
     def test_action_test_reports_the_result(self) -> None:
         body = json.dumps({"button": "power"}).encode("utf-8")

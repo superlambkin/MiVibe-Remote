@@ -152,6 +152,21 @@ def main() -> int:
             + page.locator(".doctor__row", has_text="Glasses").count()
             >= 1,
         )
+        # the pairing of a device is the work of Windows, so the screen
+        # leads the user there
+        check(
+            "the doctor leads to the bluetooth settings of windows",
+            page.locator(".doctor__row").count() >= 8
+            and page.get_by_role(
+                "button",
+                name={
+                    "ja": "Windows の Bluetooth 設定を開く",
+                    "zh": "打开 Windows 的 Bluetooth 设置",
+                    "en": "Open the Bluetooth settings of Windows",
+                }.get(language, "Windows の Bluetooth 設定を開く"),
+            ).count()
+            == 1,
+        )
         page.screenshot(path=str(OUT / f"ui-{language}-doctor.png"))
 
         # the settings show the autostart switch

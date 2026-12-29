@@ -588,6 +588,13 @@ export const api = {
   },
   state: async (): Promise<AppState> =>
     MOCK_MODE ? (await import("./mock")).mockState() : request<AppState>("/api/state"),
+  openBluetoothSettings: async (): Promise<{ opened: boolean }> =>
+    MOCK_MODE
+      ? { opened: false }
+      : request<{ opened: boolean }>("/api/system/bluetooth-settings", {
+          method: "POST",
+          body: "{}",
+        }),
   doctor: async (): Promise<DoctorReport> =>
     MOCK_MODE
       ? (await import("./mock")).mockDoctor()

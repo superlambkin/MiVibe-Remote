@@ -44,6 +44,19 @@ export function DoctorSection() {
     );
   };
 
+  // The pairing and the removal of a device is the work of Windows, so
+  // the screen leads the user to the place where it is done.
+  const openBluetoothSettings = async () => {
+    setBusy(true);
+    try {
+      await api.openBluetoothSettings();
+    } catch {
+      // The settings of Windows may not be there.
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Card
       title={t("doctor.title")}
@@ -84,6 +97,14 @@ export function DoctorSection() {
             <Pill tone="ok">ok {report.ok}</Pill>
             <Pill tone="warn">warn {report.warn}</Pill>
             <Pill tone="fail">fail {report.fail}</Pill>
+            <button
+              className="btn btn--small"
+              onClick={() => void openBluetoothSettings()}
+              disabled={busy}
+              title={t("doctor.bluetoothSettingsHint")}
+            >
+              {t("doctor.bluetoothSettings")}
+            </button>
           </div>
         </>
       ) : (
