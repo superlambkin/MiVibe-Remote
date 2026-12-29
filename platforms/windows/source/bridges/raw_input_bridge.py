@@ -618,25 +618,67 @@ def pids_of_the_program(program: str) -> list[int]:
 
     A program can have more than one process, and only one of them has
     the window that the user sees.
+
+    The list of the processes of Windows is read with one call, so the
+    answer comes in a few milliseconds.  The slower way of asking every
+    process of the system would make a key press wait for a second.
+    """
+
+    wanted = str(program or "").lower()
+    if not wanted:
+        return []
+    return [
+        pid
+        for pid, name in _snapshot_of_the_processes()
+        if name == wanted
+    ]
+
+
+class _ProcessEntry(ctypes.Structure):
+    """One process of the list of Windows."""
+
+    _fields_ = [
+        ("dw_size", wintypes.DWORD),
+        ("cnt_usage", wintypes.DWORD),
+        ("process_id", wintypes.DWORD),
+        ("default_heap_id", ctypes.c_size_t),
+        ("module_id", wintypes.DWORD),
+        ("cnt_threads", wintypes.DWORD),
+        ("parent_process_id", wintypes.DWORD),
+        ("pri_class_base", ctypes.c_long),
+        ("dw_flags", wintypes.DWORD),
+        ("exe_file", wintypes.WCHAR * 260),
+    ]
+
+
+def _snapshot_of_the_processes() -> list[tuple[int, str]]:
+    """The processes of Windows, with the name of their program.
+
+    The list is read with one call, so the cost does not grow with the
+    number of the processes.
     """
 
     if not hasattr(ctypes, "windll"):
         return []
-    wanted = str(program or "").lower()
-    if not wanted:
+    kernel32 = ctypes.windll.kernel32
+    # TH32CS_SNAPPROCESS
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
+    # INVALID_HANDLE_VALUE
+    if snapshot == -1 or snapshot is None:
         return []
+    found: list[tuple[int, str]] = []
     try:
-        import psutil
-    except ImportError:
-        return []
-    found: list[int] = []
-    for process in psutil.process_iter(["name"]):
-        try:
-            name = str(process.info.get("name") or "").lower()
-        except Exception:  # noqa: BLE001 - the process may be gone
-            continue
-        if name == wanted:
-            found.append(int(process.pid))
+        entry = _ProcessEntry()
+        entry.dw_size = ctypes.sizeof(_ProcessEntry)
+        more = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more:
+            name = str(entry.exe_file or "").lower()
+            found.append((int(entry.process_id), name))
+            more = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    except Exception:  # noqa: BLE001 - the list may not be read
+        return found
+    finally:
+        kernel32.CloseHandle(snapshot)
     return found
 
 

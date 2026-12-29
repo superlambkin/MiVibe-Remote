@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
 import time
 from typing import Callable, Iterable
 
@@ -116,6 +117,9 @@ def start_application(
     A program that runs already is not started again, because a program
     with two copies of it is confusing.  Its window is made as big as the
     screen, so the user can work right away.
+
+    A program that starts shows its window a little later, so the window
+    is looked for in a thread of its own and made big when it is there.
     """
 
     if not arguments:
@@ -130,6 +134,14 @@ def start_application(
         bring_to_the_front(handle)
         return show_in_the_whole_screen(handle)
     _start(arguments, cwd, starter)
+    # The window of the program that starts is made big as well, so the
+    # program looks the same whether it was running or not.
+    threading.Thread(
+        target=maximize_the_window_when_it_appears,
+        args=(program,),
+        name="mivibe-maximize-window",
+        daemon=True,
+    ).start()
     return True
 
 

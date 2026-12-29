@@ -156,6 +156,55 @@ class StartApplicationTests(unittest.TestCase):
     def test_an_action_without_arguments_does_nothing(self) -> None:
         self.assertFalse(start_application([]))
 
+    def test_a_program_that_starts_is_made_big_when_its_window_appears(self) -> None:
+        # The program that is started shows its window a little later, so
+        # the window is looked for and made big when it is there.
+        with mock.patch(
+            "bridges.xiaomi.app_launcher.window_of_the_program", return_value=0
+        ), mock.patch(
+            "bridges.xiaomi.app_launcher._start"
+        ) as start, mock.patch(
+            "bridges.xiaomi.app_launcher.maximize_the_window_when_it_appears"
+        ) as maximize:
+            start_application([r"C:\Obsidian\Obsidian.exe"])
+
+        start.assert_called_once()
+        maximize.assert_called_once_with("obsidian.exe")
+
+    def test_a_program_that_runs_is_not_started_again(self) -> None:
+        # The window of the program that runs is made big right away, so
+        # there is no need to wait for a window that is already there.
+        with mock.patch(
+            "bridges.xiaomi.app_launcher.window_of_the_program", return_value=99
+        ), mock.patch("bridges.xiaomi.app_launcher._start") as start, mock.patch(
+            "bridges.xiaomi.app_launcher.maximize_the_window_when_it_appears"
+        ) as maximize:
+            start_application([r"C:\Obsidian\Obsidian.exe"])
+
+        start.assert_not_called()
+        maximize.assert_not_called()
+
+    def test_the_starter_is_called_with_the_arguments_and_the_folder(self) -> None:
+        # The bridge starts the program without a console window, so the
+        # starter has to be given both the arguments and the folder.
+        calls: list[tuple[list[str], str | None]] = []
+
+        def recording_starter(args, cwd=None):
+            calls.append((list(args), cwd))
+
+        with mock.patch(
+            "bridges.xiaomi.app_launcher.window_of_the_program", return_value=0
+        ), mock.patch(
+            "bridges.xiaomi.app_launcher.maximize_the_window_when_it_appears"
+        ):
+            start_application(
+                [r"C:\Obsidian\Obsidian.exe"], cwd=r"C:\Obsidian", starter=recording_starter
+            )
+
+        self.assertEqual(
+            calls, [([r"C:\Obsidian\Obsidian.exe"], r"C:\Obsidian")]
+        )
+
 
 class MaximizeWhenItAppearsTests(unittest.TestCase):
     """The window of a program that starts is made big as well."""

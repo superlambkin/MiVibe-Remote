@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
+import time
 import unittest
 
 
@@ -244,6 +245,97 @@ class DoctorResilienceTests(unittest.TestCase):
         self.assertEqual(results[0].status, STATUS_FAIL)
         self.assertIn("radio exploded", results[0].detail)
         self.assertTrue(all(item.status == STATUS_OK for item in results[1:]))
+
+    def test_the_checks_run_at_the_same_time(self) -> None:
+        # Every check waits a little, the way the ASR check waits for
+        # its server.  The checks run at the same time, so the whole
+        # answer takes as long as the slowest one and not as long as all
+        # of them together.
+        def slow_result():
+            time.sleep(0.3)
+            return None
+
+        def slow_radio():
+            slow_result()
+            return _ok(NAME_BLUETOOTH)
+
+        def slow_pairing(address):
+            slow_result()
+            return _ok(NAME_PAIRING)
+
+        def slow_glasses(address):
+            slow_result()
+            return _ok(NAME_GLASSES)
+
+        def slow_atvv(address):
+            slow_result()
+            return _ok(NAME_ATVV)
+
+        def slow_health(url):
+            slow_result()
+            return _ok(NAME_ASR)
+
+        def slow_privilege():
+            slow_result()
+            return _ok(NAME_PRIVILEGE)
+
+        def slow_config():
+            slow_result()
+            return _ok(NAME_CONFIG)
+
+        def slow_microphone():
+            slow_result()
+            return _ok(NAME_MICROPHONE)
+
+        started = time.perf_counter()
+        results = run_doctor_checks(
+            {},
+            radio_check=slow_radio,
+            pairing_check=slow_pairing,
+            glasses_check=slow_glasses,
+            atvv_check=slow_atvv,
+            health_check=slow_health,
+            privilege_check=slow_privilege,
+            config_check=slow_config,
+            microphone_check=slow_microphone,
+        )
+        elapsed = time.perf_counter() - started
+
+        self.assertEqual(len(results), 8)
+        self.assertLess(elapsed, 1.2, "the checks did not run at the same time")
+
+    def test_the_order_is_kept_when_the_checks_run_at_the_same_time(self) -> None:
+        # The checks are told in the order of the screen, no matter in
+        # which order they answer.
+        def late(url):
+            time.sleep(0.3)
+            return _ok(NAME_ASR)
+
+        results = run_doctor_checks(
+            {},
+            radio_check=lambda: _ok(NAME_BLUETOOTH),
+            pairing_check=lambda address: _ok(NAME_PAIRING),
+            glasses_check=lambda address: _ok(NAME_GLASSES),
+            atvv_check=lambda address: _ok(NAME_ATVV),
+            health_check=late,
+            privilege_check=lambda: _ok(NAME_PRIVILEGE),
+            config_check=lambda: _ok(NAME_CONFIG),
+            microphone_check=lambda: _ok(NAME_MICROPHONE),
+        )
+
+        self.assertEqual(
+            [item.name for item in results],
+            [
+                NAME_BLUETOOTH,
+                NAME_PAIRING,
+                NAME_GLASSES,
+                NAME_ATVV,
+                NAME_ASR,
+                NAME_PRIVILEGE,
+                NAME_CONFIG,
+                NAME_MICROPHONE,
+            ],
+        )
 
     def test_exit_code_fails_when_one_check_fails(self) -> None:
         results = [

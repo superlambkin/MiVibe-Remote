@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
 import os
@@ -683,22 +684,36 @@ def run_doctor_checks(
     ]
 
     results: list[CheckResult] = []
-    for name, kind, run in checks:
-        try:
-            results.append(run())
-        except Exception as exc:  # noqa: BLE001 - a diagnosis never raises
-            results.append(
-                CheckResult(
-                    name=name,
-                    status=STATUS_FAIL,
-                    detail=f"確認中に例外が発生しました: {exc}",
-                    detail_key="doctor.detail.error",
-                    params=(("error", str(exc)),),
-                    hint="詳細をログで確認してください",
-                    hint_key="doctor.hint.log",
-                )
-            )
+    # The checks run at the same time, so the answer takes as long as the
+    # slowest check and not as long as all of them together.  The order
+    # of the screen is kept, because the results are put back in the
+    # order of the checks.
+    with ThreadPoolExecutor(max_workers=len(checks)) as pool:
+        futures = [
+            pool.submit(_run_one_check, name, run) for name, _kind, run in checks
+        ]
+        results = [future.result() for future in futures]
     return results
+
+
+def _run_one_check(name: str, run: Callable[[], CheckResult]) -> CheckResult:
+    """Run one check and turn a failure into a result.
+
+    A diagnosis never raises, so the other checks still answer.
+    """
+
+    try:
+        return run()
+    except Exception as exc:  # noqa: BLE001 - a diagnosis never raises
+        return CheckResult(
+            name=name,
+            status=STATUS_FAIL,
+            detail=f"確認中に例外が発生しました: {exc}",
+            detail_key="doctor.detail.error",
+            params=(("error", str(exc)),),
+            hint="詳細をログで確認してください",
+            hint_key="doctor.hint.log",
+        )
 
 
 def render_check_line(result: CheckResult) -> str:
