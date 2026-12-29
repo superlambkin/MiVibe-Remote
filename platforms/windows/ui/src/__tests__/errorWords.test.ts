@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { errorWords } from "../components/errorWords";
-import { ApiError } from "../api/client";
+import { ApiError, api } from "../api/client";
 import { ja } from "../i18n/messages";
 
 const t = (key: string) => (ja as Record<string, string>)[key] ?? key;
@@ -26,6 +26,33 @@ describe("the words of an error", () => {
       new ApiError("x", "api.error.noMapping", { button: "power" })
     );
     expect(words).toContain("power");
+  });
+
+  it("keeps the key of the words when the server refuses", async () => {
+    // The client keeps the key of the words, so the screen can say them
+    // in the language of the user.
+    const fetchMock = vi.fn(
+      async (_path: string, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            ok: false,
+            error: "設定がありません",
+            error_key: "api.error.noConfig",
+            params: {},
+          }),
+          { status: 400, headers: { "Content-Type": "application/json" } }
+        )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await api.saveConfig({});
+      expect.unreachable("the call should have failed");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ApiError);
+      expect((error as ApiError).key).toBe("api.error.noConfig");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("says the message of the server when the key is not known", () => {

@@ -151,13 +151,26 @@ def _read_body(request) -> dict:
         length = 0
     raw = request.rfile.read(length) if length > 0 else b""
     if not raw:
-        raise ApiError(400, "リクエストボディがありません")
+        raise ApiError(
+            400,
+            "リクエストボディがありません",
+            key="api.error.noBody",
+        )
     try:
         payload = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ApiError(400, f"JSON を解釈できません: {exc}") from None
+        raise ApiError(
+            400,
+            f"JSON を解釈できません: {exc}",
+            key="api.error.badJson",
+            params={"error": exc},
+        ) from None
     if not isinstance(payload, dict):
-        raise ApiError(400, "リクエストボディはオブジェクトである必要があります")
+        raise ApiError(
+            400,
+            "リクエストボディはオブジェクトである必要があります",
+            key="api.error.bodyNotObject",
+        )
     return payload
 
 
@@ -274,21 +287,42 @@ def _clear_log(context: ApiContext, payload: dict) -> dict:
 
     name = str(payload.get("name") or "").strip()
     if not name:
-        raise ApiError(400, "ログ名が指定されていません")
+        raise ApiError(
+            400,
+            "ログ名が指定されていません",
+            key="api.error.noLogName",
+        )
     if Path(name).name != name or not name.endswith(".log"):
-        raise ApiError(400, "ログ名が正しくありません")
+        raise ApiError(
+            400,
+            "ログ名が正しくありません",
+            key="api.error.badLogName",
+        )
     try:
         target = (context.log_dir / name).resolve()
         target.relative_to(context.log_dir.resolve())
     except (OSError, ValueError):
-        raise ApiError(400, "ログ名が正しくありません") from None
+        raise ApiError(
+            400,
+            "ログ名が正しくありません",
+            key="api.error.badLogName",
+        ) from None
     if not target.is_file():
-        raise ApiError(404, "ログが見つかりません")
+        raise ApiError(
+            404,
+            "ログが見つかりません",
+            key="api.error.noSuchLog",
+        )
     try:
         with target.open("w", encoding="utf-8"):
             pass
     except OSError as exc:
-        raise ApiError(500, f"ログを消去できません: {exc}") from None
+        raise ApiError(
+            500,
+            f"ログを消去できません: {exc}",
+            key="api.error.clearLogFailed",
+            params={"error": exc},
+        ) from None
     return {"name": name, "cleared": True}
 
 
@@ -334,7 +368,11 @@ def _doctor_payload() -> dict:
 def _save_config(context: ApiContext, payload: dict) -> dict:
     config = payload.get("config")
     if not isinstance(config, dict):
-        raise ApiError(400, "config オブジェクトがありません")
+        raise ApiError(
+            400,
+            "config オブジェクトがありません",
+            key="api.error.noConfigObject",
+        )
 
     from bridges.xiaomi.xiaomi_config import apply_voice_text_settings
 
@@ -353,7 +391,11 @@ def _save_config(context: ApiContext, payload: dict) -> dict:
 def _save_bindings(context: ApiContext, payload: dict) -> dict:
     bindings = payload.get("bindings")
     if not isinstance(bindings, dict):
-        raise ApiError(400, "bindings オブジェクトがありません")
+        raise ApiError(
+            400,
+            "bindings オブジェクトがありません",
+            key="api.error.noBindings",
+        )
     current = _read_json(context.keys_path)
     current.update(bindings)
     _write_json(context.keys_path, current)
@@ -382,24 +424,42 @@ def _test_action(context: ApiContext, payload: dict) -> dict:
     action = actions[0] if isinstance(actions, list) else actions
     if isinstance(action, dict) and action.get("type") == "preset_cycle":
         if context.cycle_preset is None:
-            raise ApiError(503, "プロファイルの切り替えは利用できません")
+            raise ApiError(
+            503,
+            "プロファイルの切り替えは利用できません",
+            key="api.error.noPresetSwitch",
+        )
         try:
             preset = context.cycle_preset()
         except Exception as exc:  # noqa: BLE001 - reported to the client
-            raise ApiError(500, f"切り替えに失敗しました: {exc}") from None
+            raise ApiError(
+            500,
+            f"切り替えに失敗しました: {exc}",
+            key="api.error.switchFailed",
+            params={"error": exc},
+        ) from None
         return {
             "summary": f"切换配置文件 -> {preset}",
             "action": action,
             "path": "",
         }
     if context.run_action is None:
-        raise ApiError(503, "この操作は実行できません")
+        raise ApiError(
+            503,
+            "この操作は実行できません",
+            key="api.error.notAvailable",
+        )
     try:
         summary = context.run_action(actions)
     except ValueError as exc:
         raise ApiError(400, str(exc)) from None
     except OSError as exc:
-        raise ApiError(500, f"実行に失敗しました: {exc}") from None
+        raise ApiError(
+            500,
+            f"実行に失敗しました: {exc}",
+            key="api.error.runFailed",
+            params={"error": exc},
+        ) from None
     # The screen says what the key does, in the language of the user, so
     # the action itself is sent with the answer.
     from bridges.xiaomi.action_runner import app_path_of
@@ -422,7 +482,12 @@ def _set_autostart(context: ApiContext, payload: dict) -> dict:
             context.autostart_value_name,
         )
     except OSError as exc:
-        raise ApiError(500, f"自動起動の設定に失敗しました: {exc}") from None
+        raise ApiError(
+            500,
+            f"自動起動の設定に失敗しました: {exc}",
+            key="api.error.autostartFailed",
+            params={"error": exc},
+        ) from None
     return {"enabled": enabled, "command": stored}
 
 
@@ -519,17 +584,31 @@ def _activate_preset(context: ApiContext, preset: str, launch: bool = False) -> 
         try:
             data["launched"] = context.run_power_action()
         except Exception as exc:  # noqa: BLE001 - reported to the client
-            raise ApiError(500, f"起動に失敗しました: {exc}") from None
+            raise ApiError(
+            500,
+            f"起動に失敗しました: {exc}",
+            key="api.error.startFailed",
+            params={"error": exc},
+        ) from None
     return data
 
 
 def _activate_preset_only(context: ApiContext, preset: str) -> dict:
     if context.apply_preset is None:
-        raise ApiError(503, "プロファイルの切り替えは利用できません")
+        raise ApiError(
+            503,
+            "プロファイルの切り替えは利用できません",
+            key="api.error.noPresetSwitch",
+        )
     try:
         applied = context.apply_preset(preset)
     except Exception as exc:  # noqa: BLE001 - reported to the client
-        raise ApiError(500, f"プロファイルの切り替えに失敗しました: {exc}") from None
+        raise ApiError(
+            500,
+            f"プロファイルの切り替えに失敗しました: {exc}",
+            key="api.error.presetSwitchFailed",
+            params={"error": exc},
+        ) from None
     return {"preset": applied, "presets": _preset_list(context)}
 
 
@@ -558,7 +637,11 @@ def _show_marker(context: ApiContext, payload: dict) -> dict:
         x = int(payload.get("x"))
         y = int(payload.get("y"))
     except (TypeError, ValueError):
-        raise ApiError(400, "座標が正しくありません") from None
+        raise ApiError(
+            400,
+            "座標が正しくありません",
+            key="api.error.badPoint",
+        ) from None
 
     def run() -> None:
         try:
@@ -577,7 +660,11 @@ def _follow_foreground(context: ApiContext) -> dict:
     detector = context.foreground_app or detect_foreground
     app = detector()
     if app is None:
-        raise ApiError(503, "フォアグラウンドのアプリを取得できませんでした")
+        raise ApiError(
+            503,
+            "フォアグラウンドのアプリを取得できませんでした",
+            key="api.error.noForeground",
+        )
     from bridges.xiaomi.xiaomi_config import preset_process_map
 
     config = _read_json(context.config_path)
@@ -672,13 +759,25 @@ def _add_foreground_process(context: ApiContext, payload: dict) -> dict:
     detector = context.foreground_app or detect_foreground
     app = detector()
     if app is None:
-        raise ApiError(503, "フォアグラウンドのアプリを取得できませんでした")
+        raise ApiError(
+            503,
+            "フォアグラウンドのアプリを取得できませんでした",
+            key="api.error.noForeground",
+        )
     process = str(app.process or "").strip()
     if not process:
-        raise ApiError(503, "フォアグラウンドのアプリが不明です")
+        raise ApiError(
+            503,
+            "フォアグラウンドのアプリが不明です",
+            key="api.error.unknownForeground",
+        )
     profile = str(payload.get("profile") or "").strip()
     if not profile:
-        raise ApiError(400, "プリセットが指定されていません")
+        raise ApiError(
+            400,
+            "プリセットが指定されていません",
+            key="api.error.noPreset",
+        )
     config = _read_json(context.config_path)
     mapping = config.get("preset_process_map")
     mapping = dict(mapping) if isinstance(mapping, dict) else {}
@@ -716,7 +815,12 @@ def _capture_screen_point(context: ApiContext, payload: dict) -> dict:
     try:
         return screen_capture.capture_click_position(timeout)
     except OSError as exc:
-        raise ApiError(500, f"画面座標を取得できませんでした: {exc}") from None
+        raise ApiError(
+            500,
+            f"画面座標を取得できませんでした: {exc}",
+            key="api.error.noScreenPoint",
+            params={"error": exc},
+        ) from None
 
 
 def _restart_bridge(context: ApiContext) -> int | None:
@@ -736,9 +840,17 @@ def _create_preset(context: ApiContext, name: str) -> dict:
 
     clean = str(name or "").strip()
     if not clean:
-        raise ApiError(400, "プロファイル名を入力してください")
+        raise ApiError(
+            400,
+            "プロファイル名を入力してください",
+            key="api.error.noProfileName",
+        )
     if len(clean) > 20:
-        raise ApiError(400, "プロファイル名は 20 文字以��にしてください")
+        raise ApiError(
+            400,
+            "プロファイル名は 20 文字以内にしてください",
+            key="api.error.profileNameTooLong",
+        )
 
     keys = _read_json(context.keys_path)
     custom = keys.get("custom_presets")
@@ -751,7 +863,11 @@ def _create_preset(context: ApiContext, name: str) -> dict:
         if isinstance(details, dict)
     }
     if clean.casefold() in existing:
-        raise ApiError(400, "同名のプロファイルが既にあります")
+        raise ApiError(
+            400,
+            "同名のプロファイルが既にあります",
+            key="api.error.profileExists",
+        )
 
     config = _read_json(context.config_path)
     preset_id = f"custom_{uuid.uuid4().hex[:12]}"
@@ -776,11 +892,19 @@ def _create_preset(context: ApiContext, name: str) -> dict:
 def _rename_preset(context: ApiContext, preset: str, name: str) -> dict:
     clean = str(name or "").strip()
     if not clean:
-        raise ApiError(400, "プロファイル名を入力してください")
+        raise ApiError(
+            400,
+            "プロファイル名を入力してください",
+            key="api.error.noProfileName",
+        )
     keys = _read_json(context.keys_path)
     custom = keys.get("custom_presets")
     if not isinstance(custom, dict) or preset not in custom:
-        raise ApiError(404, "カスタムプロファイルが見つかりません")
+        raise ApiError(
+            404,
+            "カスタムプロファイルが見つかりません",
+            key="api.error.noCustomProfile",
+        )
     custom[preset]["name"] = clean
     _write_json(context.keys_path, keys)
     return {"id": preset, "name": clean, "presets": _custom_preset_payload(keys)}
@@ -790,7 +914,11 @@ def _delete_preset(context: ApiContext, preset: str) -> dict:
     keys = _read_json(context.keys_path)
     custom = keys.get("custom_presets")
     if not isinstance(custom, dict) or preset not in custom:
-        raise ApiError(404, "カスタムプロファイルが見つかりません")
+        raise ApiError(
+            404,
+            "カスタムプロファイルが見つかりません",
+            key="api.error.noCustomProfile",
+        )
     custom.pop(preset, None)
     profiles = keys.get("preset_bindings")
     if isinstance(profiles, dict):
@@ -836,10 +964,18 @@ def _check_origin(request) -> None:
     try:
         hostname = urllib.parse.urlparse(origin).hostname or ""
     except ValueError:
-        raise ApiError(403, "このリクエストは許可されていません") from None
+        raise ApiError(
+            403,
+            "このリクエストは許可されていません",
+            key="api.error.notAllowed",
+        ) from None
     if hostname in {"127.0.0.1", "localhost", "::1"}:
         return
-    raise ApiError(403, "このリクエストは許可されていません")
+    raise ApiError(
+            403,
+            "このリクエストは許可されていません",
+            key="api.error.notAllowed",
+        )
 
 
 def _glass_interfaces() -> dict:
@@ -1073,14 +1209,22 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             name = path[len("/api/glass/captures/") :]
             data = _glass_capture_bytes(name)
             if data is None:
-                raise ApiError(404, "画像が見つかりません")
+                raise ApiError(
+            404,
+            "画像が見つかりません",
+            key="api.error.noSuchPicture",
+        )
             return 200, data
         elif path.startswith("/api/glass/captures/") and method == "DELETE":
             from standalone import glass_bridge
 
             name = path[len("/api/glass/captures/") :]
             if not glass_bridge.delete_capture(name):
-                raise ApiError(404, "画像を消せませんでした")
+                raise ApiError(
+            404,
+            "画像を消せませんでした",
+            key="api.error.pictureNotDeleted",
+        )
             payload = {"ok": True, "data": {"name": name, "deleted": True}}
         elif path == "/api/screen/marker" and method == "POST":
             payload = {"ok": True, "data": _show_marker(context, _read_body(request))}
@@ -1170,21 +1314,42 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": _test_action(context, _read_body(request))}
         elif path == "/api/app/pick" and method == "POST":
             if context.pick_file is None:
-                raise ApiError(503, "ファイル選択は利用できません")
+                raise ApiError(
+            503,
+            "ファイル選択は利用できません",
+            key="api.error.noFilePicker",
+        )
             chosen = context.pick_file()
             payload = {"ok": True, "data": {"path": chosen or ""}}
         elif path == "/api/bridge/restart" and method == "POST":
             if context.restart_bridge is None:
-                raise ApiError(503, "ブリッジの再起動は利用できません")
+                raise ApiError(
+            503,
+            "ブリッジの再起動は利用できません",
+            key="api.error.noBridgeRestart",
+        )
             try:
                 pid = context.restart_bridge()
             except Exception as exc:  # noqa: BLE001 - reported to the client
-                raise ApiError(500, f"再起動に失敗しました: {exc}") from None
+                raise ApiError(
+            500,
+            f"再起動に失敗しました: {exc}",
+            key="api.error.restartFailed",
+            params={"error": exc},
+        ) from None
             payload = {"ok": True, "data": {"pid": pid}}
         elif path.startswith("/api/"):
-            raise ApiError(404, "未知の API です")
+            raise ApiError(
+            404,
+            "未知の API です",
+            key="api.error.unknownApi",
+        )
         else:
-            raise ApiError(404, "未知のパスです")
+            raise ApiError(
+            404,
+            "未知のパスです",
+            key="api.error.unknownPath",
+        )
     except ApiError as exc:
         return exc.status, json.dumps(
             {
