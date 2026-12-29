@@ -14,6 +14,7 @@ from standalone.mivibe_doctor import (
     NAME_ATVV,
     NAME_BLUETOOTH,
     NAME_CONFIG,
+    NAME_GLASSES,
     NAME_MICROPHONE,
     NAME_PAIRING,
     NAME_PRIVILEGE,
@@ -22,6 +23,7 @@ from standalone.mivibe_doctor import (
     STATUS_WARN,
     CheckResult,
     check_config_validity,
+    check_glasses_paired,
     exit_code_for,
     run_doctor_checks,
     results_to_json,
@@ -38,6 +40,7 @@ class DoctorOrderTests(unittest.TestCase):
             {"voice": {"asr_url": "http://127.0.0.1:9000/asr"}, "address": "AA"},
             radio_check=lambda: _ok(NAME_BLUETOOTH),
             pairing_check=lambda address: _ok(NAME_PAIRING),
+            glasses_check=lambda address: _ok(NAME_GLASSES),
             atvv_check=lambda address: _ok(NAME_ATVV),
             health_check=lambda url: _ok(NAME_ASR),
             privilege_check=lambda: _ok(NAME_PRIVILEGE),
@@ -50,6 +53,7 @@ class DoctorOrderTests(unittest.TestCase):
             [
                 NAME_BLUETOOTH,
                 NAME_PAIRING,
+                NAME_GLASSES,
                 NAME_ATVV,
                 NAME_ASR,
                 NAME_PRIVILEGE,
@@ -83,6 +87,68 @@ class DoctorOrderTests(unittest.TestCase):
         self.assertEqual(seen["url"], "http://x/asr")
 
 
+class DoctorGlassesTests(unittest.TestCase):
+    """The glasses are checked as well as the remote."""
+
+    def test_the_glasses_are_in_the_list_of_the_checks(self) -> None:
+        results = run_doctor_checks(
+            {},
+            radio_check=lambda: _ok(NAME_BLUETOOTH),
+            pairing_check=lambda address: _ok(NAME_PAIRING),
+            glasses_check=lambda address: _ok(NAME_GLASSES),
+            atvv_check=lambda address: _ok(NAME_ATVV),
+            health_check=lambda url: _ok(NAME_ASR),
+            privilege_check=lambda: _ok(NAME_PRIVILEGE),
+            config_check=lambda: _ok(NAME_CONFIG),
+            microphone_check=lambda: _ok(NAME_MICROPHONE),
+        )
+
+        self.assertIn(NAME_GLASSES, [item.name for item in results])
+
+    def test_the_address_of_the_glasses_reaches_its_check(self) -> None:
+        seen: dict[str, object] = {}
+
+        def glasses(address):
+            seen["address"] = address
+            return _ok(NAME_GLASSES)
+
+        run_doctor_checks(
+            {"glasses": {"address": "AA:BB:CC:DD:EE:FF"}},
+            radio_check=lambda: _ok(NAME_BLUETOOTH),
+            pairing_check=lambda address: _ok(NAME_PAIRING),
+            atvv_check=lambda address: _ok(NAME_ATVV),
+            health_check=lambda url: _ok(NAME_ASR),
+            privilege_check=lambda: _ok(NAME_PRIVILEGE),
+            config_check=lambda: _ok(NAME_CONFIG),
+            microphone_check=lambda: _ok(NAME_MICROPHONE),
+            glasses_check=glasses,
+        )
+
+        self.assertEqual(seen["address"], "AA:BB:CC:DD:EE:FF")
+
+    def test_a_glasses_without_an_address_is_a_failure(self) -> None:
+        result = check_glasses_paired("")
+        self.assertEqual(result.status, STATUS_FAIL)
+        self.assertIn(NAME_GLASSES, result.name)
+
+    def test_a_paired_glasses_is_told(self) -> None:
+        class FakeDevice:
+            name = "HS600-0A9F"
+            connection_status = "connected"
+
+        result = check_glasses_paired(
+            "AA:BB:CC:DD:EE:FF", device_check=lambda value: FakeDevice()
+        )
+        self.assertEqual(result.status, STATUS_OK)
+        self.assertIn("HS600-0A9F", result.detail)
+
+    def test_a_glasses_that_is_not_there_is_a_failure(self) -> None:
+        result = check_glasses_paired(
+            "AA:BB:CC:DD:EE:FF", device_check=lambda value: None
+        )
+        self.assertEqual(result.status, STATUS_FAIL)
+
+
 class DoctorResilienceTests(unittest.TestCase):
     def test_a_raising_check_becomes_a_failure_and_the_rest_still_run(self) -> None:
         def boom():
@@ -92,6 +158,7 @@ class DoctorResilienceTests(unittest.TestCase):
             {},
             radio_check=boom,
             pairing_check=lambda address: _ok(NAME_PAIRING),
+            glasses_check=lambda address: _ok(NAME_GLASSES),
             atvv_check=lambda address: _ok(NAME_ATVV),
             health_check=lambda url: _ok(NAME_ASR),
             privilege_check=lambda: _ok(NAME_PRIVILEGE),
@@ -99,7 +166,7 @@ class DoctorResilienceTests(unittest.TestCase):
             microphone_check=lambda: _ok(NAME_MICROPHONE),
         )
 
-        self.assertEqual(len(results), 7)
+        self.assertEqual(len(results), 8)
         self.assertEqual(results[0].status, STATUS_FAIL)
         self.assertIn("radio exploded", results[0].detail)
         self.assertTrue(all(item.status == STATUS_OK for item in results[1:]))

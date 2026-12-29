@@ -32,6 +32,7 @@ STATUS_FAIL = "fail"
 
 NAME_BLUETOOTH = "Bluetooth アダプタ"
 NAME_PAIRING = "リモコンのペアリング"
+NAME_GLASSES = "メガネのペアリング"
 NAME_ATVV = "ATVV 到達"
 NAME_ASR = "MyWhisperServer"
 NAME_PRIVILEGE = "注入権限"
@@ -42,6 +43,7 @@ NAME_MICROPHONE = "既定のマイク"
 CHECK_KEYS = {
     NAME_BLUETOOTH: "bluetooth",
     NAME_PAIRING: "pairing",
+    NAME_GLASSES: "glasses",
     NAME_ATVV: "atvv",
     NAME_ASR: "asr",
     NAME_PRIVILEGE: "privilege",
@@ -68,6 +70,9 @@ HINT_KEYS = {
     "音声設定は既定値で動作します": "doctor.hint.config.defaults",
     "既定のマイクを CABLE Output にしてください": "doctor.hint.microphone.cable",
     "既定のマイクを確かめられませんでした": "doctor.hint.microphone.unknown",
+    "AIグラスの設定でアドレスを指定してください": "doctor.hint.glasses.address",
+    "Windows の Bluetooth 設定でメガネをペアリングしてください": "doctor.hint.glasses.pairing",
+    "winrt-Windows.Devices.Bluetooth を再インストールしてください": "doctor.hint.winrt.module",
 }
 
 
@@ -262,6 +267,97 @@ def check_remote_paired(address: str | None) -> CheckResult:
         detail=f"{address} はペアリング済み（{device.name}）",
         detail_key="doctor.detail.pairing.ok",
         params=(("address", address), ("device", device.name)),
+    )
+
+
+def _device_is_connected(device) -> bool:
+    """Tell whether a Bluetooth device is connected right now."""
+
+    status = getattr(device, "connection_status", None)
+    if status is None:
+        return False
+    try:
+        from winrt.windows.devices.bluetooth import BluetoothConnectionStatus
+    except ImportError:
+        return str(status).casefold() == "connected"
+    try:
+        return int(status) == int(BluetoothConnectionStatus.CONNECTED)
+    except (TypeError, ValueError):
+        return str(status).casefold() == "connected"
+
+
+def check_glasses_paired(
+    address: str | None,
+    device_check: Callable[[int], object] | None = None,
+) -> CheckResult:
+    """Report whether the AI glasses are paired with this PC.
+
+    The glasses are a classic Bluetooth device, so Windows is asked about
+    them the same way the remote is asked.
+    """
+
+    value = _address_int(address)
+    if value is None:
+        return CheckResult(
+            name=NAME_GLASSES,
+            status=STATUS_FAIL,
+            detail="設定にメガネのアドレスがありません",
+            detail_key="doctor.detail.glasses.noaddress",
+            hint="AIグラスの設定でアドレスを指定してください",
+        )
+
+    if device_check is None:
+        try:
+            from winrt.windows.devices.bluetooth import BluetoothDevice
+        except ImportError as exc:
+            return CheckResult(
+                name=NAME_GLASSES,
+                status=STATUS_FAIL,
+                detail=f"WinRT Bluetooth モジュールを読み込めません: {exc}",
+                hint="winrt-Windows.Devices.Bluetooth を再インストールしてください",
+            )
+
+        def device_check(value: int):
+            return _run_with_timeout(
+                lambda: _await_device(BluetoothDevice, value),
+                _ATVV_TIMEOUT_S,
+            )
+
+    try:
+        device = device_check(value)
+    except Exception as exc:  # noqa: BLE001 - a diagnosis never raises
+        return CheckResult(
+            name=NAME_GLASSES,
+            status=STATUS_FAIL,
+            detail=f"メガネの接続を確認できませんでした: {exc}",
+            hint="Bluetooth 設定を確認してください",
+        )
+
+    if device is None:
+        return CheckResult(
+            name=NAME_GLASSES,
+            status=STATUS_FAIL,
+            detail=f"{address} のペアリング情報がありません",
+            detail_key="doctor.detail.glasses.missing",
+            params=(("address", address),),
+            hint="Windows の Bluetooth 設定でメガネをペアリングしてください",
+        )
+
+    name = str(getattr(device, "name", "") or "")
+    if _device_is_connected(device):
+        return CheckResult(
+            name=NAME_GLASSES,
+            status=STATUS_OK,
+            detail=f"{address} は接続しています（{name}）",
+            detail_key="doctor.detail.glasses.ok",
+            params=(("address", address), ("device", name)),
+        )
+    return CheckResult(
+        name=NAME_GLASSES,
+        status=STATUS_WARN,
+        detail=f"{address} はペアリング済みですが今は未接続です（{name}）",
+        detail_key="doctor.detail.glasses.idle",
+        params=(("address", address), ("device", name)),
     )
 
 
@@ -473,11 +569,34 @@ def check_default_microphone() -> CheckResult:
     )
 
 
+def glasses_address(config: dict | None = None) -> str:
+    """The address of the AI glasses, from their own settings."""
+
+    if isinstance(config, dict):
+        glasses = config.get("glasses")
+        if isinstance(glasses, dict):
+            value = str(glasses.get("address") or "").strip()
+            if value:
+                return value
+    try:
+        from standalone import glass_bridge
+
+        path = glass_bridge.config_path()
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+    except Exception:  # noqa: BLE001 - a missing file only means no address
+        return ""
+    glasses = raw.get("glasses") if isinstance(raw, dict) else None
+    if isinstance(glasses, dict):
+        return str(glasses.get("address") or "").strip()
+    return ""
+
+
 def run_doctor_checks(
     config: dict | None = None,
     *,
     radio_check: Callable[[], CheckResult] | None = None,
     pairing_check: Callable[[str | None], CheckResult] | None = None,
+    glasses_check: Callable[[str | None], CheckResult] | None = None,
     atvv_check: Callable[[str | None], CheckResult] | None = None,
     health_check: Callable[[str], CheckResult] | None = None,
     privilege_check: Callable[[], CheckResult] | None = None,
@@ -490,6 +609,7 @@ def run_doctor_checks(
         config = load_config_readonly()
     asr_url = str((config.get("voice") or {}).get("asr_url") or DEFAULT_ASR_URL)
     address = config.get("address")
+    glasses = glasses_address(config)
 
     def _config_runner() -> CheckResult:
         if config_check is not None:
@@ -502,6 +622,11 @@ def run_doctor_checks(
             NAME_PAIRING,
             "pairing",
             lambda: (pairing_check or check_remote_paired)(address),
+        ),
+        (
+            NAME_GLASSES,
+            "glasses",
+            lambda: (glasses_check or check_glasses_paired)(glasses),
         ),
         (
             NAME_ATVV,
