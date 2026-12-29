@@ -394,7 +394,9 @@ def test_agent() -> dict:
     it as it is.
     """
 
-    answer = _ask_json("/agent/test", payload={}, method="POST", timeout=60.0)
+    answer = _ask_json(
+        "/agent/test", payload={}, method="POST", timeout=60.0, ignore_the_cache=True
+    )
     if isinstance(answer, dict) and answer.get("data") is not None:
         answer = answer.get("data")
     return answer if isinstance(answer, dict) else {}

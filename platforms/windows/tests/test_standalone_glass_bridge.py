@@ -160,8 +160,17 @@ class _GlassBridgeTest(unittest.TestCase):
     def test_the_agent_of_the_glasses_is_tested(self) -> None:
         asked: list[tuple] = []
 
-        def fake(path: str, payload=None, method: str = "GET", timeout: float = 2.0):
+        def fake(
+            path: str,
+            payload=None,
+            method: str = "GET",
+            timeout: float = 2.0,
+            ignore_the_cache: bool = False,
+        ):
             asked.append((path, payload, method))
+            # The test of the agent is a button the user presses, so it
+            # asks the bridge even when the bridge was away a moment ago.
+            assert ignore_the_cache is True
             return {
                 "cli": "C:/fake/claude.cmd",
                 "found": True,
