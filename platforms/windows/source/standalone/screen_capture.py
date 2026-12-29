@@ -106,8 +106,36 @@ def right_button_down() -> bool:
     return bool(right_button_state() & BUTTON_DOWN)
 
 
+def unhook_hook(handle) -> bool:
+    """Take a hook away.
+
+    The hook has to be taken away by the thread that installed it, so
+    this is only called from that thread.
+    """
+
+    if not handle:
+        return False
+    try:
+        return bool(ctypes.windll.user32.UnhookWindowsHookEx(handle))
+    except OSError:
+        return False
+
+
+def call_next_hook(code: int, wparam: int, lparam: int) -> int:
+    """Pass the mouse on to the next hook."""
+
+    return int(ctypes.windll.user32.CallNextHookEx(None, code, wparam, lparam))
+
+
 class _Hook:
-    """A low level mouse hook that reports the point of the right click."""
+    """A low level mouse hook that reports the point of the right click.
+
+    The hook is taken away by the thread that installed it, and the
+    callback is let go only after that thread is gone.  A callback that
+    is let go while the system can still call it makes the program read
+    a piece of memory that is not there, and the whole application goes
+    down.
+    """
 
     def __init__(self) -> None:
         self.point: tuple[int, int] | None = None
@@ -119,14 +147,12 @@ class _Hook:
         self._thread_id = 0
 
     def _procedure(self, code: int, wparam: int, lparam: int) -> int:
-        # The hook may still be called while it is being taken away, so
-        # every step is guarded.  A crash here would take the whole
-        # application down.
+        # The hook is called by the system, so it must never raise.
         try:
             if code == HC_ACTION and wparam == WM_RBUTTONDOWN:
                 data = ctypes.cast(lparam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
                 self.point = (int(data.pt.x), int(data.pt.y))
-            return int(ctypes.windll.user32.CallNextHookEx(None, code, wparam, lparam))
+            return int(call_next_hook(code, wparam, lparam))
         except Exception:  # noqa: BLE001 - the hook must never raise
             return 0
 
@@ -150,13 +176,6 @@ class _Hook:
         user32.SetWindowsHookExW.restype = wintypes.HHOOK
         user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
         user32.UnhookWindowsHookEx.restype = ctypes.c_bool
-        user32.CallNextHookEx.argtypes = [
-            wintypes.HHOOK,
-            ctypes.c_int,
-            wintypes.WPARAM,
-            wintypes.LPARAM,
-        ]
-        user32.CallNextHookEx.restype = ctypes.c_long
         kernel32.GetCurrentThreadId.restype = wintypes.DWORD
 
         # The callback has to be kept, or the system calls a piece of
@@ -165,25 +184,31 @@ class _Hook:
 
         def run() -> None:
             self._thread_id = int(kernel32.GetCurrentThreadId())
-            # The module of the thread is given, so the hook belongs to the
-            # program that made it and not to the program of the system.
-            module = kernel32.GetModuleHandleW(None)
+            # The module is left empty, because the callback belongs to this
+            # program and not to a library.  With a module the system looks
+            # for an exported hook procedure and does not find one.
             handle = user32.SetWindowsHookExW(
-                WH_MOUSE_LL, self._callback, module, 0
+                WH_MOUSE_LL, self._callback, None, 0
             )
             self._handle = handle
             self.ready.set()
             if not handle:
                 return
-            # The hook only works while the thread has a message loop.
             message = wintypes.MSG()
-            while not self._done.is_set():
-                if user32.PeekMessageW(
-                    ctypes.byref(message), None, 0, 0, PM_REMOVE
-                ):
-                    user32.TranslateMessage(ctypes.byref(message))
-                    user32.DispatchMessageW(ctypes.byref(message))
-                time.sleep(0.005)
+            try:
+                # The hook only works while the thread has a message loop.
+                while not self._done.is_set():
+                    if user32.PeekMessageW(
+                        ctypes.byref(message), None, 0, 0, PM_REMOVE
+                    ):
+                        user32.TranslateMessage(ctypes.byref(message))
+                        user32.DispatchMessageW(ctypes.byref(message))
+                    time.sleep(0.005)
+            finally:
+                # The hook is taken away by the thread that installed it,
+                # so the system cannot call the callback after this.
+                unhook_hook(handle)
+                self._handle = None
 
         self._thread = threading.Thread(
             target=run, name="mivibe-click-hook", daemon=True
@@ -196,16 +221,12 @@ class _Hook:
         """Take the hook away and wait for the thread to end."""
 
         self._done.set()
-        if self._handle:
-            try:
-                ctypes.windll.user32.UnhookWindowsHookEx(self._handle)
-            except OSError:
-                pass
-            self._handle = None
         # The thread has to be gone before the callback is let go, or the
         # system could call it after it is gone.
         if self._thread is not None:
-            self._thread.join(timeout=1.0)
+            self._thread.join(timeout=2.0)
+            self._thread = None
+        self._handle = None
         self._callback = None
 
 
