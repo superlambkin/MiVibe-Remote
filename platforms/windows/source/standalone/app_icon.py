@@ -1,8 +1,12 @@
 """The picture of the application (POC_027A).
 
 The tray of the system and the installer use the same drawing: a little
-face on the body of the remote.  The picture is drawn large and made
+girl with a remote in her hands.  The picture is drawn large and made
 smaller afterwards, so the small sizes stay smooth.
+
+The drawing comes from a picture file, so it can be changed without
+touching the code.  When the file is not there, a simple face is drawn,
+so the program still has an icon.
 """
 
 from __future__ import annotations
@@ -11,7 +15,10 @@ from pathlib import Path
 import sys
 
 
-# The colours of the picture.
+# The name of the picture of the application.
+PICTURE_NAME = "MiVibeRemote.ico"
+
+# The colours of the drawing that is made when the picture is not there.
 BODY_TOP = (247, 190, 122)
 BODY_BOTTOM = (232, 146, 66)
 BODY_EDGE = (176, 98, 34)
@@ -20,8 +27,42 @@ CHEEK = (240, 141, 141, 120)
 HIGHLIGHT = (255, 250, 240, 235)
 
 
+def picture_path() -> Path:
+    """The file of the picture, in the source and in the package.
+
+    The picture is kept in the icon file, so there is one file to carry
+    and one file to change when the picture is changed.
+    """
+
+    return icon_path()
+
+
 def draw_icon(size: int = 64):
-    """Draw the icon of the application and return the picture."""
+    """The picture of the application, in the size that is asked for.
+
+    The picture is made big once and made smaller afterwards, so the
+    small sizes stay smooth.  A simple face is drawn when the icon file
+    is not there, so the program always has an icon.
+    """
+
+    from PIL import Image
+
+    side = max(16, int(size))
+    picture = picture_path()
+    if picture.is_file():
+        try:
+            with Image.open(picture) as image:
+                big = image.convert("RGBA").resize(
+                    (side * 4, side * 4), Image.LANCZOS
+                )
+            return big.resize((side, side), Image.LANCZOS)
+        except Exception:  # noqa: BLE001 - the drawing is the answer
+            pass
+    return draw_a_face(side)
+
+
+def draw_a_face(size: int = 64):
+    """Draw a simple face, for when the picture file is not there."""
 
     from PIL import Image, ImageDraw
 
@@ -75,9 +116,9 @@ def draw_icon(size: int = 64):
         draw.ellipse(
             (
                 point(centre) - eye + point(0.022),
-                point(0.40) - eye + point(0.020),
+                point(0.40) + point(0.020),
                 point(centre) - eye + point(0.022) + shine * 2,
-                point(0.40) - eye + point(0.020) + shine * 2,
+                point(0.40) + point(0.020) + shine * 2,
             ),
             fill=HIGHLIGHT,
         )

@@ -69,6 +69,29 @@ export function HelpSection({
         </p>
       </Card>
 
+      <Card title={t("help.guide")} hint={t("help.guideHint")}>
+        <div className="guide">
+          {(
+            [
+              ["buttons", t("help.guide.buttons"), t("help.guide.buttonsText")],
+              ["presets", t("help.guide.presets"), t("help.guide.presetsText")],
+              ["glass", t("help.guide.glass"), t("help.guide.glassText")],
+              ["settings", t("help.guide.settings"), t("help.guide.settingsText")],
+              ["doctor", t("help.guide.doctor"), t("help.guide.doctorText")],
+              ["monitor", t("help.guide.monitor"), t("help.guide.monitorText")],
+              ["status", t("help.guide.status"), t("help.guide.statusText")],
+              ["tray", t("help.guide.tray"), t("help.guide.trayText")],
+              ["power", t("help.guide.power"), t("help.guide.powerText")],
+            ] as [string, string, string][]
+          ).map(([id, title, text]) => (
+            <div className="guide__item" key={id}>
+              <span className="guide__title">{title}</span>
+              <span className="guide__text">{text}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+
       <Card title={t("help.history")} hint={t("help.historyHint")}>
         {RELEASE_HISTORY.map((note) => (
           <div className="release" key={note.version}>

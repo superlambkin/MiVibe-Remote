@@ -74,6 +74,39 @@ class AppIconTests(unittest.TestCase):
         self.assertTrue(path.name.endswith(".ico"))
         self.assertTrue(path.is_file(), path)
 
+    def test_the_picture_of_the_application_is_found(self) -> None:
+        from standalone.app_icon import picture_path
+
+        path = picture_path()
+
+        self.assertTrue(path.name.endswith(".ico"))
+        self.assertTrue(path.is_file(), path)
+
+    def test_the_icon_comes_from_the_picture(self) -> None:
+        # The picture of the girl is the icon of the program, so the
+        # colors of the drawing are the ones of the picture.
+        from PIL import Image
+
+        from standalone.app_icon import draw_icon, picture_path
+
+        with Image.open(picture_path()) as picture:
+            picture = picture.convert("RGBA")
+            colors = {picture.getpixel((x, y)) for x in range(0, 64, 4) for y in range(0, 64, 4)}
+
+        image = draw_icon(64)
+        drawn = {image.getpixel((x, y)) for x in range(0, 64, 4) for y in range(0, 64, 4)}
+
+        self.assertTrue(colors & drawn, "the icon is not the picture")
+
+    def test_a_face_is_drawn_when_the_picture_is_not_there(self) -> None:
+        from PIL import Image
+
+        from standalone.app_icon import draw_a_face
+
+        image = draw_a_face(64)
+
+        self.assertEqual(image.size, (64, 64))
+
 
 class MarkerApiTests(unittest.TestCase):
     """A point of a click on the screen can be shown again."""

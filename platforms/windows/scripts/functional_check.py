@@ -17,7 +17,10 @@ import time
 import urllib.request
 from pathlib import Path
 
-BASE = "http://127.0.0.1:47321"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from app_address import base_url
+
+BASE = base_url()
 CONTROL_PORT = 31690
 FAILURES: list[str] = []
 

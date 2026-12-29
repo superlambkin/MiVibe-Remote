@@ -23,6 +23,9 @@ const MAPVK_VK_TO_VSC: u32 = 0;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// The window is made as big as the screen, with the taskbar still there.
+const SW_MAXIMIZE: i32 = 3;
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct KeyboardInput {
@@ -294,23 +297,30 @@ pub fn send_mouse_wheel(delta: i32) -> Result<(), String> {
     send(&inputs, "SendInput mouse wheel")
 }
 
-/// Start a program without a window.
-/// The process of a program, when it runs.
-fn pid_of_the_program(program: &str) -> Option<u32> {
-    let wanted = program
+/// The name of the file of a program, in small letters.
+fn file_name_of(program: &str) -> String {
+    program
         .rsplit(['\\', '/'])
         .next()
         .unwrap_or(program)
-        .to_lowercase();
+        .to_lowercase()
+}
+
+/// The processes of a program that runs.
+///
+/// A program can have more than one process, and only one of them has
+/// the window that the user sees.
+fn pids_of_the_program(program: &str) -> Vec<u32> {
+    let wanted = file_name_of(program);
     if wanted.is_empty() {
-        return None;
+        return Vec::new();
     }
     const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
     const INVALID_HANDLE_VALUE: isize = -1;
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snapshot == INVALID_HANDLE_VALUE {
-            return None;
+            return Vec::new();
         }
         let mut entry = ProcessEntry {
             dw_size: std::mem::size_of::<ProcessEntry>() as u32,
@@ -324,7 +334,7 @@ fn pid_of_the_program(program: &str) -> Option<u32> {
             dw_flags: 0,
             exe_file: [0; 260],
         };
-        let mut found = None;
+        let mut found: Vec<u32> = Vec::new();
         if Process32FirstW(snapshot, &mut entry) != 0 {
             loop {
                 let mut name = [0u16; 260];
@@ -333,8 +343,7 @@ fn pid_of_the_program(program: &str) -> Option<u32> {
                     .trim_end_matches('\0')
                     .to_lowercase();
                 if current == wanted {
-                    found = Some(entry.process_id);
-                    break;
+                    found.push(entry.process_id);
                 }
                 if Process32NextW(snapshot, &mut entry) == 0 {
                     break;
@@ -344,6 +353,19 @@ fn pid_of_the_program(program: &str) -> Option<u32> {
         CloseHandle(snapshot);
         found
     }
+}
+
+/// The window of a program that runs, when it has one that can be seen.
+///
+/// Every process of the program is looked at, because the window belongs
+/// to one of them only.
+fn window_of_the_program(program: &str) -> Option<isize> {
+    for pid in pids_of_the_program(program) {
+        if let Some(window) = window_of_the_process(pid) {
+            return Some(window);
+        }
+    }
+    None
 }
 
 /// The window of a process, when it has one that can be seen.
@@ -401,15 +423,44 @@ fn bring_to_front(handle: isize) {
     }
 }
 
+/// Make a window as big as the screen.
+///
+/// The taskbar stays, so the other programs are still reachable.
+fn maximize_window(handle: isize) {
+    unsafe {
+        ShowWindow(handle, SW_MAXIMIZE);
+    }
+}
+
+/// The window of a program that starts is made as big as the screen.
+///
+/// A program needs a moment to show its window, so the window is looked
+/// for a while.  The program is only looked at, so nothing is started
+/// here.
+fn maximize_window_when_it_appears(program: &str) {
+    for _ in 0..50 {
+        if let Some(window) = window_of_the_program(program) {
+            maximize_window(window);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+/// Start a program, or bring the one that runs to the front.
+///
+/// A program that runs already is not started again, because a program
+/// with two copies of it is confusing.  Only a program that is started
+/// on its own is activated, because a program that runs with arguments
+/// is a command and not an application.
 pub fn send_command(arguments: &[String], cwd: Option<&str>) -> Result<(), String> {
     if arguments.is_empty() {
         return Err("the command has no arguments".to_string());
     }
-    // A program that is already running is only brought to the front, so
-    // a second copy is not started.
-    if let Some(pid) = pid_of_the_program(&arguments[0]) {
-        if let Some(window) = window_of_the_process(pid) {
+    if arguments.len() == 1 {
+        if let Some(window) = window_of_the_program(&arguments[0]) {
             bring_to_front(window);
+            maximize_window(window);
             return Ok(());
         }
     }
@@ -420,14 +471,18 @@ pub fn send_command(arguments: &[String], cwd: Option<&str>) -> Result<(), Strin
             command.current_dir(folder);
         }
     }
+    let program = arguments[0].clone();
     command
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
-        .map(|_| ())
+        .map(|_| {
+            // The window of the program that starts is made as big as the
+            // screen too, so the program is the same either way.
+            std::thread::spawn(move || maximize_window_when_it_appears(&program));
+        })
         .map_err(|exc| format!("the command could not start: {exc}"))
 }
 
-#[cfg(test)]
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -441,14 +496,31 @@ mod tests {
     #[test]
     fn a_program_that_runs_is_found() {
         // The explorer of Windows is always running.
-        let found = pid_of_the_program("explorer.exe");
-        assert!(found.is_some());
+        let found = pids_of_the_program("explorer.exe");
+        assert!(!found.is_empty());
     }
 
     /// A program that does not run is not found.
     #[test]
     fn a_program_that_does_not_run_is_not_found() {
-        assert!(pid_of_the_program("there-is-no-such-program-12345.exe").is_none());
+        assert!(pids_of_the_program("there-is-no-such-program-12345.exe").is_empty());
+    }
+
+    /// The window of a program that runs is found.
+    ///
+    /// A program can have more than one process, and only one of them
+    /// has the window that the user sees.
+    #[test]
+    fn the_window_of_a_program_that_runs_is_found() {
+        // The explorer of Windows is always running.
+        let found = window_of_the_program("explorer.exe");
+        assert!(found.is_some());
+    }
+
+    /// A program that does not run has no window.
+    #[test]
+    fn a_program_that_does_not_run_has_no_window() {
+        assert!(window_of_the_program("there-is-no-such-program-12345.exe").is_none());
     }
 
     /// The window that is in front can be found by its class and title.
@@ -470,8 +542,6 @@ mod tests {
             assert!(activate_window(&class_text, &title_text));
         }
     }
-
-    use super::*;
 
     #[test]
     fn the_events_have_the_size_that_the_system_expects() {

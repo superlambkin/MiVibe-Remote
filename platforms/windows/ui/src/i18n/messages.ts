@@ -287,6 +287,36 @@ export const ja = {
   "help.fixed": "修正不具合",
   "help.edit": "編集",
   "help.editHint": "ここでバージョンの確認と基本設定の変更ができます。",
+
+  "help.guide": "使い方",
+  "help.guideHint": "画面の役割と、はじめの一歩です",
+  "help.guide.buttons": "キー割り当て",
+  "help.guide.buttonsText":
+    "リモコンのキーに動作を割り当てます。キーを押して記録すると、そのキーがそのまま書かれます。「対象位置」を指定すると、その窓へだけ送ります。",
+  "help.guide.presets": "プリセット設定",
+  "help.guide.presetsText":
+    "アプリごとに別の割り当てを保存します。前面のアプリが変わると、そのアプリの設定へ自動で切り替わります。「保存済みのキーを消す」で初期状態に戻せます。",
+  "help.guide.glass": "AI グラス",
+  "help.guide.glassText":
+    "AI グラスの設定と、撮影画像の整理をします。撮った画像は PC の好きなフォルダへ保存できます。",
+  "help.guide.settings": "設定",
+  "help.guide.settingsText":
+    "自動起動、音声の入力先、表示のテーマなどを設定します。変更はすぐ反映されます。",
+  "help.guide.doctor": "環境チェック",
+  "help.guide.doctorText":
+    "Bluetooth のペアリングから音声入力までの条件を 1 つずつ確認します。駄目なところには直し方が書いてあります。",
+  "help.guide.monitor": "キー入力テスト",
+  "help.guide.monitorText":
+    "リモコンのキーが本当に PC へ届いているかを確かめます。届いていないときはここを見てください。",
+  "help.guide.status": "状態",
+  "help.guide.statusText":
+    "ブリッジと音声ルートの動き、リモコンと AI グラスの電池、そしてログをここで確認します。",
+  "help.guide.tray": "トレイから使う",
+  "help.guide.trayText":
+    "X で閉じてもトレイに残ります。トレイのアイコンから画面を出したり、終了したりできます。",
+  "help.guide.power": "Power キーでアプリを出す",
+  "help.guide.powerText":
+    "Power キーに割り当てたアプリは、すでに起動していれば前面に出すだけです。起動するアプリはすべて画面いっぱいに表示されます。",
   "theme.dark": "ダーク",
   "theme.light": "ライト",
 
@@ -616,6 +646,33 @@ export const zh: Record<keyof typeof ja, string> = {
   "help.fixed": "修好的故障",
   "help.edit": "编辑",
   "help.editHint": "在这里确认版本并修改基本设置。",
+
+  "help.guide": "使用方法",
+  "help.guideHint": "各个画面的作用和最初的一步",
+  "help.guide.buttons": "按键分配",
+  "help.guide.buttonsText":
+    "给遥控器的按键分配动作。按住按键记录，写进去的就是那个按键。指定「目标位置」时，只送到那个窗口。",
+  "help.guide.presets": "配置文件设置",
+  "help.guide.presetsText":
+    "按应用分别保存分配。前面的应用一变，就自动切到那个应用的设置。用「清除已保存的按键」可以恢复原样。",
+  "help.guide.glass": "AI 眼镜",
+  "help.guide.glassText":
+    "设置 AI 眼镜，并整理拍下来的照片。拍的照片可以存到电脑上的任意文件夹。",
+  "help.guide.settings": "设置",
+  "help.guide.settingsText": "设置自动启动、语音的输入来源和显示主题。改完马上生效。",
+  "help.guide.doctor": "环境检查",
+  "help.guide.doctorText":
+    "从蓝牙配对到语音输入的条件，一项一项地确认。有问题的地方写着怎么修。",
+  "help.guide.monitor": "按键输入测试",
+  "help.guide.monitorText": "确认遥控器的按键真的传到了电脑。没传到的时候看这里。",
+  "help.guide.status": "状态",
+  "help.guide.statusText":
+    "在这里看桥接和语音线路的动静、遥控器与 AI 眼镜的电量，以及日志。",
+  "help.guide.tray": "从托盘使用",
+  "help.guide.trayText": "按 X 关闭后仍留在托盘里。从托盘的图标可以打开画面，也可以退出。",
+  "help.guide.power": "用 Power 键打开应用",
+  "help.guide.powerText":
+    "分配给 Power 键的应用，已经在运行的话只把它调到前面。所有启动的应用都会铺满屏幕显示。",
   "theme.dark": "深色",
   "theme.light": "浅色",
 
@@ -946,6 +1003,36 @@ export const en: Record<keyof typeof ja, string> = {
   "help.fixed": "Fixed",
   "help.edit": "Edit",
   "help.editHint": "Review the version and change the basic settings here.",
+
+  "help.guide": "How to use it",
+  "help.guideHint": "What every screen is for, and where to begin",
+  "help.guide.buttons": "Key mapping",
+  "help.guide.buttonsText":
+    "Assign an action to every button of the remote. Record a button and the key you pressed is what gets written. With a target position the keys go to that one window only.",
+  "help.guide.presets": "Profiles",
+  "help.guide.presetsText":
+    "Keep separate assignments for every application. The settings of the application in front are used, and they change on their own. “Clear the saved keys” puts a profile back as it was.",
+  "help.guide.glass": "AI glasses",
+  "help.guide.glassText":
+    "Set the AI glasses up and tidy the pictures they take. The pictures can be kept in any folder of the computer.",
+  "help.guide.settings": "Settings",
+  "help.guide.settingsText":
+    "The start with Windows, the source of the voice and the theme of the window. A change is used at once.",
+  "help.guide.doctor": "Environment check",
+  "help.guide.doctorText":
+    "Every condition from the pairing of the bluetooth to the voice input, one after the other. What to do about a fault is written with it.",
+  "help.guide.monitor": "Key input test",
+  "help.guide.monitorText":
+    "See that the keys of the remote really reach the computer. Look here when they do not.",
+  "help.guide.status": "State",
+  "help.guide.statusText":
+    "The bridge, the voice line, the batteries of the remote and the glasses, and the log are all here.",
+  "help.guide.tray": "From the tray",
+  "help.guide.trayText":
+    "The program stays in the tray after the window is closed. The icon of the tray opens the window again and ends the program.",
+  "help.guide.power": "Open an application with the power key",
+  "help.guide.powerText":
+    "An application of the power key that runs already is only brought to the front. Every application that is started fills the screen.",
   "theme.dark": "Dark",
   "theme.light": "Light",
 

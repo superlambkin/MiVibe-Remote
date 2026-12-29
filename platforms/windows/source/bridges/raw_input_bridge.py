@@ -570,6 +570,113 @@ def activate_window(window_class: str = "", window_title: str = "") -> bool:
     return True
 
 
+def bring_to_front(handle: int) -> bool:
+    """Bring the window that is known to the front."""
+
+    if not hasattr(ctypes, "windll"):
+        return False
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        foreground = user32.GetForegroundWindow()
+        foreground_thread = user32.GetWindowThreadProcessId(foreground, None)
+        own_thread = kernel32.GetCurrentThreadId()
+        borrowed = False
+        if foreground_thread and foreground_thread != own_thread:
+            user32.AttachThreadInput(own_thread, foreground_thread, True)
+            borrowed = True
+        try:
+            user32.ShowWindow(int(handle), 9)  # SW_RESTORE
+            user32.SetForegroundWindow(int(handle))
+            user32.BringWindowToTop(int(handle))
+        finally:
+            if borrowed:
+                user32.AttachThreadInput(own_thread, foreground_thread, False)
+    except Exception:  # noqa: BLE001 - the window may be gone
+        return False
+    return True
+
+
+def maximize_window(handle: int) -> bool:
+    """Make the window as big as the screen.
+
+    The taskbar stays, so the other programs are still reachable.
+    """
+
+    if not hasattr(ctypes, "windll"):
+        return False
+    try:
+        # SW_MAXIMIZE
+        ctypes.windll.user32.ShowWindow(int(handle), 3)
+    except Exception:  # noqa: BLE001 - the window may be gone
+        return False
+    return True
+
+
+def pids_of_the_program(program: str) -> list[int]:
+    """The processes of a program that runs.
+
+    A program can have more than one process, and only one of them has
+    the window that the user sees.
+    """
+
+    if not hasattr(ctypes, "windll"):
+        return []
+    wanted = str(program or "").lower()
+    if not wanted:
+        return []
+    try:
+        import psutil
+    except ImportError:
+        return []
+    found: list[int] = []
+    for process in psutil.process_iter(["name"]):
+        try:
+            name = str(process.info.get("name") or "").lower()
+        except Exception:  # noqa: BLE001 - the process may be gone
+            continue
+        if name == wanted:
+            found.append(int(process.pid))
+    return found
+
+
+def window_of_process(pid: int) -> int:
+    """The window of a process that the user can see.
+
+    The window is the one that is on the screen, so the program that
+    the user starts is the one that is shown.
+    """
+
+    if not hasattr(ctypes, "windll"):
+        return 0
+    try:
+        import ctypes as _ctypes
+        from ctypes import wintypes as _wintypes
+
+        user32 = _ctypes.windll.user32
+        found: list[int] = []
+
+        callback_type = _ctypes.WINFUNCTYPE(
+            _wintypes.BOOL, _wintypes.HWND, _wintypes.LPARAM
+        )
+
+        def callback(handle, _extra):
+            owner = _wintypes.DWORD()
+            try:
+                user32.GetWindowThreadProcessId(handle, _ctypes.byref(owner))
+            except Exception:  # noqa: BLE001 - the window may be gone
+                return True
+            if int(owner.value) == int(pid) and user32.IsWindowVisible(handle):
+                found.append(int(handle))
+            return True
+
+        callback_ref = callback_type(callback)
+        user32.EnumWindows(callback_ref, 0)
+        return found[0] if found else 0
+    except Exception:  # noqa: BLE001 - the window may be gone
+        return 0
+
+
 def send_vk(vk: int, key_up: bool = False) -> None:
     inp = key_input(vk, key_up)
     sent = user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))

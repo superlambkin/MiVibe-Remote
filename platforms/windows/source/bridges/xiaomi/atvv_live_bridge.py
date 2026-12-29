@@ -34,6 +34,7 @@ from winrt.windows.devices.bluetooth.genericattributeprofile import (
 from winrt.windows.devices.enumeration import DeviceInformation
 from winrt.windows.storage.streams import DataReader
 
+from . import app_launcher as launcher
 from .atvv_record import (
     GET_CAPS_V10,
     VOICE_SERVICE_UUID,
@@ -526,6 +527,16 @@ class XiaomiSpecialKeyHook:
             self._bridge_core = bridge_core
             return bridge_core
 
+    @staticmethod
+    def _start_a_program(arguments: list[str], cwd: str | None = None) -> None:
+        """Start the program of a command action."""
+
+        subprocess.Popen(
+            list(arguments),
+            cwd=cwd or None,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+
     def _perform_button_action(self, name: str) -> bool:
         action = self._first_button_action(name)
         if action is None:
@@ -548,10 +559,12 @@ class XiaomiSpecialKeyHook:
                     arguments = action.get("args", [])
                     if not isinstance(arguments, list) or not arguments:
                         raise ValueError("command action requires a non-empty args list")
-                    subprocess.Popen(
+                    # The application is shown in the whole screen, so the
+                    # user can work right away.
+                    launcher.start_application(
                         [str(argument) for argument in arguments],
                         cwd=action.get("cwd") or None,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                        starter=self._start_a_program,
                     )
                 else:
                     core = self._load_bridge_core()

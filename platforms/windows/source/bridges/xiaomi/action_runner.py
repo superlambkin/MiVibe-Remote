@@ -12,7 +12,6 @@ the keyboard or the mouse.
 
 from __future__ import annotations
 
-import subprocess
 import time
 from typing import Callable, Iterable, Mapping, Sequence
 
@@ -76,15 +75,15 @@ def action_summary(actions) -> str:
 def _default_sender() -> SenderMap:
     from bridges import raw_input_bridge
 
+    from bridges.xiaomi import app_launcher as launcher
+
     return {
         "hotkey": raw_input_bridge.send_hotkey,
         "text": raw_input_bridge.send_text,
         "click": raw_input_bridge.send_click,
         "mouse_wheel": raw_input_bridge.send_mouse_wheel,
         "key": raw_input_bridge.send_vk,
-        "command": lambda args, cwd=None: subprocess.Popen(
-            list(args), cwd=cwd or None
-        ),
+        "command": launcher.start_application,
     }
 
 

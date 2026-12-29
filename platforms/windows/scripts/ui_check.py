@@ -16,7 +16,10 @@ import urllib.request
 
 from playwright.sync_api import sync_playwright
 
-BASE = "http://127.0.0.1:47321"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from app_address import base_url
+
+BASE = base_url()
 OUT = Path(__file__).resolve().parents[1] / "docs" / "ui-shots"
 FAILURES: list[str] = []
 
