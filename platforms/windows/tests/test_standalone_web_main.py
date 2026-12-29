@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import tempfile
 import unittest
@@ -125,6 +126,48 @@ class RestartTests(unittest.TestCase):
                 ended = web_main._ask_the_running_one_to_end(timeout=0.5)
 
         self.assertFalse(ended)
+
+
+class ForegroundWatcherTests(unittest.TestCase):
+    """The profile of the app in front only changes when the app changes."""
+
+    def test_the_profile_is_switched_when_the_app_in_front_changes(self) -> None:
+        app = web_main.WebApp()
+        watcher = web_main.ForegroundWatcher(app)
+        foreground = SimpleNamespace(process="Obsidian.exe")
+        config = {
+            "preset_follow_foreground": True,
+            "preset_process_map": {"Obsidian.exe": "obsidian"},
+            "active_preset": "codex",
+        }
+        with mock.patch.object(web_main, "detect_foreground", return_value=foreground):
+            with mock.patch.object(web_main, "load_config", return_value=config):
+                with mock.patch.object(
+                    app, "apply_profile", return_value="obsidian"
+                ) as apply:
+                    watcher.check()
+        apply.assert_called_once_with("obsidian")
+
+    def test_the_profile_of_the_user_is_kept_when_the_app_does_not_change(self) -> None:
+        # The user chose a profile by hand.  The app in front did not
+        # change, so the profile stays as the user left it.
+        app = web_main.WebApp()
+        watcher = web_main.ForegroundWatcher(app)
+        foreground = SimpleNamespace(process="Obsidian.exe")
+        config = {
+            "preset_follow_foreground": True,
+            "preset_process_map": {"Obsidian.exe": "obsidian"},
+            "active_preset": "codex",
+        }
+        with mock.patch.object(web_main, "detect_foreground", return_value=foreground):
+            with mock.patch.object(web_main, "load_config", return_value=config):
+                with mock.patch.object(app, "apply_profile", return_value="obsidian"):
+                    watcher.check()
+                with mock.patch.object(
+                    app, "apply_profile", return_value="obsidian"
+                ) as apply:
+                    watcher.check()
+        apply.assert_not_called()
 
 
 class ShutdownTests(unittest.TestCase):

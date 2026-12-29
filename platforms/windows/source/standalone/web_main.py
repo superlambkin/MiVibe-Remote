@@ -260,13 +260,22 @@ class ForegroundWatcher:
             self.stop_event.wait(self.interval)
 
     def check(self) -> str:
-        """Switch the profile when the application in front has one."""
+        """Switch the profile when the application in front has one.
+
+        Only a **change** of the application in front switches the
+        profile.  Otherwise the profile the user chose would be taken
+        away again and again.
+        """
 
         config = load_config(CONFIG_PATH)
         if not bool(config.get("preset_follow_foreground", False)):
             return ""
         app = detect_foreground()
         if app is None or not app.process:
+            return ""
+        if app.process == self.last_process:
+            # The application in front did not change, so the profile the
+            # user chose is kept.
             return ""
         self.last_process = app.process
         profile = profile_for_process(app.process, preset_process_map(config))

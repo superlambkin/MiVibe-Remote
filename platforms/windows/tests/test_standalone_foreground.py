@@ -177,6 +177,39 @@ class ForegroundWatcherTests(unittest.TestCase):
             preset_process_map={"Obsidian.exe": "obsidian"},
         )
         watcher = web_main.ForegroundWatcher(self.app)
+        apps = [
+            ForegroundApp("Obsidian.exe", "Obsidian", ""),
+            ForegroundApp("SodaMusic.exe", "Soda Music", ""),
+            ForegroundApp("Obsidian.exe", "Obsidian", ""),
+        ]
+        with mock.patch.object(
+            web_main,
+            "detect_foreground",
+            side_effect=apps,
+        ), mock.patch.object(
+            web_main, "load_config", side_effect=self._load_config
+        ):
+            watcher.check()
+            # the user goes to another application
+            watcher.check()
+            # and comes back to the first one
+            watcher.check()
+
+        self.assertEqual(self.applied, ["obsidian", "obsidian"])
+
+    def test_the_profile_the_user_picked_is_kept_while_the_app_stays(self) -> None:
+        """The user picks a profile by hand and the app in front stays.
+
+        The watcher only follows a **change** of the application in front,
+        so the profile of the user is not taken away again and again.
+        """
+
+        self._write_config(
+            active_preset="codex",
+            preset_follow_foreground=True,
+            preset_process_map={"Obsidian.exe": "obsidian"},
+        )
+        watcher = web_main.ForegroundWatcher(self.app)
         with mock.patch.object(
             web_main,
             "detect_foreground",
@@ -193,7 +226,7 @@ class ForegroundWatcherTests(unittest.TestCase):
             )
             watcher.check()
 
-        self.assertEqual(self.applied, ["obsidian", "obsidian"])
+        self.assertEqual(self.applied, ["obsidian"])
 
     def _load_config(self, path=None) -> dict:
         return json.loads(self.config_path.read_text(encoding="utf-8"))
