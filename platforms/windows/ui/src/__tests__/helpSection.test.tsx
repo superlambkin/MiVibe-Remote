@@ -18,7 +18,9 @@ function renderHelp() {
 }
 
 /** The screens that the guide tells about. */
-const GUIDE_SCREENS = [
+type MessageKey = keyof typeof ja;
+
+const GUIDE_SCREENS: { title: MessageKey; text: MessageKey }[] = [
   { title: "help.guide.buttons", text: "help.guide.buttonsText" },
   { title: "help.guide.presets", text: "help.guide.presetsText" },
   { title: "help.guide.glass", text: "help.guide.glassText" },
