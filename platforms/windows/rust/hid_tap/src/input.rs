@@ -65,6 +65,9 @@ extern "system" {
     fn SetCursorPos(x: i32, y: i32) -> i32;
     fn SetProcessDpiAwarenessContext(value: isize) -> i32;
     fn FindWindowW(class_name: *const u16, title: *const u16) -> isize;
+    fn GetForegroundWindow() -> isize;
+    fn GetClassNameW(handle: isize, name: *mut u16, size: i32) -> i32;
+    fn GetWindowTextW(handle: isize, text: *mut u16, size: i32) -> i32;
     fn ShowWindow(handle: isize, command: i32) -> i32;
     fn SetForegroundWindow(handle: isize) -> i32;
 }
@@ -271,7 +274,30 @@ pub fn send_command(arguments: &[String], cwd: Option<&str>) -> Result<(), Strin
 }
 
 #[cfg(test)]
+#[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// The window that is in front can be found by its class and title.
+    #[test]
+    fn the_window_in_front_can_be_found_again() {
+        unsafe {
+            let handle = GetForegroundWindow();
+            assert_ne!(handle, 0);
+            let mut class_name = [0u16; 256];
+            let read = GetClassNameW(handle, class_name.as_mut_ptr(), 256);
+            assert!(read > 0);
+            let mut title = [0u16; 256];
+            let read = GetWindowTextW(handle, title.as_mut_ptr(), 256);
+            assert!(read >= 0);
+            let class_text: String =
+                String::from_utf16_lossy(&class_name[..class_name.iter().position(|c| *c == 0).unwrap_or(256)]);
+            let title_text: String =
+                String::from_utf16_lossy(&title[..title.iter().position(|c| *c == 0).unwrap_or(256)]);
+            assert!(activate_window(&class_text, &title_text));
+        }
+    }
+
     use super::*;
 
     #[test]
