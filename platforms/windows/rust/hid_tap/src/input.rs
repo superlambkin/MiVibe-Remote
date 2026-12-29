@@ -68,6 +68,10 @@ extern "system" {
     fn GetForegroundWindow() -> isize;
     fn GetClassNameW(handle: isize, name: *mut u16, size: i32) -> i32;
     fn GetWindowTextW(handle: isize, text: *mut u16, size: i32) -> i32;
+    fn GetWindowThreadProcessId(handle: isize, process: *mut u32) -> u32;
+    fn GetCurrentThreadId() -> u32;
+    fn AttachThreadInput(from: u32, to: u32, attach: i32) -> i32;
+    fn BringWindowToTop(handle: isize) -> i32;
     fn ShowWindow(handle: isize, command: i32) -> i32;
     fn SetForegroundWindow(handle: isize) -> i32;
 }
@@ -98,8 +102,22 @@ pub fn activate_window(window_class: &str, window_title: &str) -> bool {
         if handle == 0 {
             return false;
         }
+        // Windows does not let a program in the background take the
+        // foreground.  Borrowing the thread of the window that is in
+        // front makes it possible.
+        let foreground = GetForegroundWindow();
+        let foreground_thread = GetWindowThreadProcessId(foreground, std::ptr::null_mut());
+        let own_thread = GetCurrentThreadId();
+        let borrowed = foreground_thread != 0 && foreground_thread != own_thread;
+        if borrowed {
+            AttachThreadInput(own_thread, foreground_thread, 1);
+        }
         ShowWindow(handle, 9); // SW_RESTORE
         SetForegroundWindow(handle);
+        BringWindowToTop(handle);
+        if borrowed {
+            AttachThreadInput(own_thread, foreground_thread, 0);
+        }
     }
     true
 }

@@ -547,8 +547,24 @@ def activate_window(window_class: str = "", window_title: str = "") -> bool:
     if not handle:
         return False
     try:
-        user32.ShowWindow(handle, 9)  # SW_RESTORE
-        user32.SetForegroundWindow(handle)
+        # Windows does not let a program in the background take the
+        # foreground.  Borrowing the thread of the window that is in
+        # front makes it possible.
+        kernel32 = ctypes.windll.kernel32
+        foreground = user32.GetForegroundWindow()
+        foreground_thread = user32.GetWindowThreadProcessId(foreground, None)
+        own_thread = kernel32.GetCurrentThreadId()
+        borrowed = False
+        if foreground_thread and foreground_thread != own_thread:
+            user32.AttachThreadInput(own_thread, foreground_thread, True)
+            borrowed = True
+        try:
+            user32.ShowWindow(handle, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(handle)
+            user32.BringWindowToTop(handle)
+        finally:
+            if borrowed:
+                user32.AttachThreadInput(own_thread, foreground_thread, False)
     except Exception:  # noqa: BLE001 - the keys still go somewhere
         return False
     return True
