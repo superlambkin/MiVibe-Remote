@@ -13,14 +13,18 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
 from typing import Any
 
 
+# The port the bridge of the glasses answers on.
+GLASS_API_PORT = 8765
 # The bridge of the glasses answers on this port.
-GLASS_API_BASE = "http://127.0.0.1:8765"
+GLASS_API_BASE = f"http://127.0.0.1:{GLASS_API_PORT}"
 # The pictures are big, so the list only carries the meta data.
 THUMBNAIL_EDGE = 320
 # The kinds of the pictures that the glasses take.
@@ -277,6 +281,77 @@ def _with_kind_and_time(entry: dict) -> dict:
     return item
 
 
+def bridge_python() -> Path:
+    """The program that runs the bridge of the glasses.
+
+    The bridge belongs to the project of the glasses, and it needs the
+    libraries of that project, so its own program is used.
+    """
+
+    return bridge_program().parent / ".venv" / "Scripts" / "python.exe"
+
+
+def _may_start_the_bridge() -> bool:
+    """Tell whether the bridge of the glasses may be started.
+
+    The bridge is started once in a while, so the answer comes right
+    away when the bridge is down.
+    """
+
+    global _started_at
+    now = time.monotonic()
+    if now - _started_at < _START_SECONDS:
+        return False
+    _started_at = now
+    return True
+
+
+def bridge_program() -> Path:
+    """The program of the bridge of the glasses.
+
+    The bridge belongs to the project of the glasses, so it is looked
+    for there.
+    """
+
+    return Path(__file__).resolve().parents[5] / "AIGlasses" / "bridge_server.py"
+
+
+def _start_the_bridge() -> None:
+    """Start the bridge of the glasses, when it is not there.
+
+    The bridge is started once in a while, so the answer comes right
+    away when the bridge is down.
+    """
+
+    program = bridge_program()
+    if not program.is_file():
+        return
+    try:
+        subprocess.Popen(
+            [
+                str(bridge_python()),
+                str(program),
+                "--port",
+                str(GLASS_API_PORT),
+            ],
+            cwd=str(program.parent),
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except Exception:  # noqa: BLE001 - the glasses are a bonus
+        return
+    # The bridge needs a moment to answer, so it is waited for.
+    for _ in range(20):
+        time.sleep(0.25)
+        try:
+            with urllib.request.urlopen(
+                f"{GLASS_API_BASE}/battery", timeout=2.0
+            ) as response:
+                response.read()
+            return
+        except (urllib.error.URLError, OSError, ValueError):
+            continue
+
+
 def battery() -> dict:
     """The battery of the glasses, in percent.
 
@@ -285,6 +360,12 @@ def battery() -> dict:
     """
 
     answer = _ask_json("/battery", timeout=20.0)
+    if answer is None and _may_start_the_bridge():
+        # The bridge of the glasses was not there, so it is started and
+        # the answer is asked again.  The user does not have to start it
+        # by hand.
+        _start_the_bridge()
+        answer = _ask_json("/battery", timeout=20.0, ignore_the_cache=True)
     if isinstance(answer, dict) and answer.get("data") is not None:
         answer = answer.get("data")
     if not isinstance(answer, dict):
@@ -382,15 +463,26 @@ def thumbnail(name: str) -> bytes | None:
 # when it starts.
 _OFFLINE_SECONDS = 30.0
 _offline_until = 0.0
+# The seconds between two starts of the bridge of the glasses.
+_START_SECONDS = 60.0
+_started_at = -3600.0
 
 
 def _ask_json(
-    path: str, payload: dict | None = None, method: str = "GET", timeout: float = 2.0
+    path: str,
+    payload: dict | None = None,
+    method: str = "GET",
+    timeout: float = 2.0,
+    ignore_the_cache: bool = False,
 ) -> Any:
-    """Ask the bridge of the glasses, when it answers."""
+    """Ask the bridge of the glasses, when it answers.
+
+    When the bridge was not there a moment ago, it is not asked again
+    for a while, so the answer comes right away.
+    """
 
     global _offline_until
-    if time.monotonic() < _offline_until:
+    if not ignore_the_cache and time.monotonic() < _offline_until:
         return None
     url = f"{GLASS_API_BASE}{path}"
     data = None
