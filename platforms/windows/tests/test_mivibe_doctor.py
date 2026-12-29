@@ -395,5 +395,46 @@ class ConfigValidityTests(unittest.TestCase):
         self.assertIn("text_mode", result.detail)
 
 
+class MicrophoneCheckTests(unittest.TestCase):
+    """Every way of the microphone says its words with a key."""
+
+    def _check_with(self, name: str):
+        class _DevicePair:
+            input = 0
+            output = 1
+
+            def __getitem__(self, index):
+                return index
+
+        class _Default:
+            device = _DevicePair()
+
+        class _Sound:
+            default = _Default()
+
+            @staticmethod
+            def query_devices(_index):
+                return {"name": name}
+
+        with mock.patch.dict(sys.modules, {"sounddevice": _Sound}):
+            return mivibe_doctor.check_default_microphone()
+
+    def test_the_microphone_of_the_room_says_its_words_with_a_key(self) -> None:
+        # The default microphone is a normal one, so the check warns
+        # about it.  The warning has to say its words with a key, or the
+        # screen cannot show them in the language of the user.
+        result = self._check_with("Headset Microphone")
+
+        self.assertEqual(result.status, STATUS_WARN)
+        self.assertTrue(result.detail_key, result.detail)
+        self.assertIn("device", dict(result.params))
+
+    def test_the_microphone_of_the_remote_says_its_words_with_a_key(self) -> None:
+        result = self._check_with("CABLE Output")
+
+        self.assertEqual(result.status, STATUS_OK)
+        self.assertTrue(result.detail_key, result.detail)
+
+
 if __name__ == "__main__":
     unittest.main()

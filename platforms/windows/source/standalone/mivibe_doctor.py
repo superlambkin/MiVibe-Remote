@@ -603,6 +603,8 @@ def check_default_microphone() -> CheckResult:
         name=NAME_MICROPHONE,
         status=STATUS_WARN,
         detail=f"{name}（リモコンのマイクではありません）",
+        detail_key="doctor.detail.microphone.notCable",
+        params=(("device", name),),
         hint="既定のマイクを CABLE Output にしてください",
     )
 
