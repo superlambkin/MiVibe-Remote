@@ -107,7 +107,7 @@ def main() -> int:
         except Exception:  # noqa: BLE001 - the check goes on without it
             saved_bindings = None
 
-        check("the rail lists eight sections", page.locator(".rail__item").count() == 8)
+        check("the rail lists nine sections", page.locator(".rail__item").count() == 9)
         # the strip tells the state of the devices as well
         check("the status strip shows six values", page.locator(".strip__item").count() == 6)
         check("the saved mappings are listed", page.locator(".savedlist__row").count() >= 1)
@@ -429,6 +429,45 @@ def main() -> int:
             "the history says what was added and fixed",
             page.locator(".release__group").count() >= 6,
             f"{page.locator('.release__group').count()} groups",
+        )
+
+        # the icon of the program can be picked from five pictures
+        page.goto(f"{BASE}/#icons")
+        page.wait_for_timeout(1500)
+        check(
+            "the five pictures of the icon are offered",
+            page.locator(".icons__item").count() == 5,
+            f"{page.locator('.icons__item').count()} pictures",
+        )
+        check(
+            "the pictures of the icon are shown",
+            page.locator(".icons__picture").count() == 5,
+        )
+        check(
+            "the picture that is in use is marked",
+            page.locator(".icons__item--active").count() == 1,
+        )
+
+        # the glasses can leave a hotkey alone
+        page.goto(f"{BASE}/#glass")
+        page.wait_for_timeout(1500)
+        # The tab is the one of the hotkeys, and its name changes with
+        # the language of the screen.
+        page.locator(".glasstab").nth(2).click()
+        page.wait_for_timeout(1200)
+        check(
+            "the hotkey of the glasses can be cleared",
+            page.locator(".glassfield__record .btn").count() >= 6,
+            f"{page.locator('.glassfield__record .btn').count()} buttons",
+        )
+
+        # the voice input can pick the window by itself
+        page.goto(f"{BASE}/#settings")
+        page.wait_for_timeout(1500)
+        check(
+            "the voice input has three ways to pick the target",
+            page.locator(".segmented__button").count() >= 3,
+            f"{page.locator('.segmented__button').count()} buttons",
         )
 
         # the preset switch releases the key that is selected
