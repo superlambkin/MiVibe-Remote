@@ -9,8 +9,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import json
 import socket
 import time
+import urllib.request
 
 from playwright.sync_api import sync_playwright
 
@@ -85,13 +87,28 @@ def main() -> int:
         check("the status strip shows four values", page.locator(".strip__item").count() == 4)
         check("the saved mappings are listed", page.locator(".savedlist__row").count() >= 1)
         # the saved mappings can be moved by hand
+        # The profile in use is the one of the app in front, so the
+        # number of the places is counted from the settings.
+        state = json.loads(
+            urllib.request.urlopen(f"{BASE}/api/state", timeout=15).read().decode("utf-8")
+        )
+        bindings = (state.get("data", {}).get("bindings", {}) or {}).get(
+            "button_bindings", {}
+        )
+        clicks = sum(
+            1
+            for actions in bindings.values()
+            if actions and actions[0].get("type") == "click"
+        )
         check(
             "the saved mappings have a number for the place",
-            page.locator(".savedlist__point input[type='number']").count() >= 2,
+            page.locator(".savedlist__point input[type='number']").count() == 2 * clicks,
+            f"{clicks} clicks",
         )
         check(
             "the saved mappings can be moved by one pixel",
-            page.locator(".savedlist__point .stepper").count() >= 4,
+            page.locator(".savedlist__point .stepper").count() == 4 * clicks,
+            f"{clicks} clicks",
         )
         # a key that sends keys can have a place, so the keys arrive at
         # the window that is there
