@@ -8,6 +8,7 @@ import {
   describeTokens,
   keyTokensFromCode,
 } from "../components/keyRecorder";
+import { describeAction } from "../components/actionText";
 
 interface ButtonsSectionProps {
   bindings: KeyBindings;
@@ -24,31 +25,13 @@ interface ButtonsSectionProps {
   };
 }
 
+/** The words of one action.  They live in one place, so the history of the received keys says the same. */
 function describe(
   action: MappingAction | undefined,
   cycleLabel: string,
   cycleTarget = ""
 ): string {
-  if (!action) return "";
-  switch (action.type) {
-    case "hotkey":
-      return describeTokens(action.keys ?? []);
-    case "key":
-      return String(action.key ?? "");
-    case "text":
-      return String(action.text ?? "");
-    case "click":
-      return `(${action.x ?? 0}, ${action.y ?? 0})`;
-    case "mouse_wheel":
-      return Number(action.delta ?? 0) > 0 ? "▲" : "▼";
-    case "command":
-      return action.label ?? String(action.args?.[0] ?? "");
-    case "preset_cycle":
-      // The row says which profile the key switches to.
-      return cycleTarget ? `${cycleLabel} → ${cycleTarget}` : cycleLabel;
-    default:
-      return action.type;
-  }
+  return describeAction(action, cycleLabel, cycleTarget);
 }
 
 export function ButtonsSection({

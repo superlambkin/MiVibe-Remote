@@ -9,6 +9,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import socket
+import time
+
 from playwright.sync_api import sync_playwright
 
 BASE = "http://127.0.0.1:47321"
@@ -117,6 +120,24 @@ def main() -> int:
         page.goto(f"{BASE}/#monitor")
         page.wait_for_timeout(1200)
         check("the monitor draws the remote", page.locator(".remote__svg").count() == 1)
+        # a key that arrives is written down with what it does
+        notice = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        for name, usage in (("power", "0x0074"), ("menu", "0x0082")):
+            notice.sendto(f"KEY:{name}:{usage}".encode("utf-8"), ("127.0.0.1", 31690))
+            time.sleep(0.3)
+        notice.close()
+        page.wait_for_timeout(1200)
+        rows = page.locator(".monitor__row")
+        check("the received keys are written down", rows.count() >= 2)
+        history = page.locator(".monitor").inner_text() if rows.count() else ""
+        check(
+            "the history says what the key does",
+            any(
+                word in history
+                for word in ("\u5272\u308a\u5f53\u305f\u306a\u3057", "\u672a\u5206\u914d", "No action", "Obsidian")
+            ),
+            history.replace("\n", " | ")[:120],
+        )
         page.screenshot(path=str(OUT / f"ui-{language}-monitor.png"))
 
         # the doctor shows its rows
