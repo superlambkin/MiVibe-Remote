@@ -482,6 +482,42 @@ class WebApp:
         threading.Thread(target=icon.run, name="mivibe-tray", daemon=True).start()
 
     # -- window --------------------------------------------------------
+    def minimize_to_tray(self) -> None:
+        """Put the window away and leave the tray icon."""
+
+        if self.window is None:
+            return
+        try:
+            self.window.hide()
+        except Exception as exc:  # noqa: BLE001 - the tray keeps the app alive
+            _log(f"window hide failed: {type(exc).__name__}: {exc}")
+
+    def on_closing(self) -> bool:
+        """Ask what the X button means.
+
+        True means the window goes to the tray and the app keeps running.
+        False means the app ends.
+        """
+
+        if _ask_minimize_or_quit():
+            self.minimize_to_tray()
+            return False
+        self.shutdown()
+        return True
+
+    def _window_events(self):
+        """The events of the window, so the X button asks first."""
+
+        class Events:
+            def __init__(self, app: "WebApp") -> None:
+                self.app = app
+
+            def closing(self) -> bool:
+                # True lets the window close.
+                return self.app.on_closing()
+
+        return Events(self)
+
     def apply_switch_target(self) -> str:
         """Activate the profile that the screen selected for the switch key.
 
@@ -576,6 +612,7 @@ class WebApp:
                 height=860,
                 min_size=(940, 620),
                 background_color="#070910",
+                events=self._window_events(),
             )
             self._run_tray()
             self._set_window_icon()
@@ -630,6 +667,31 @@ class WebApp:
             (APPDATA / "ui_url.txt").write_text(url, encoding="utf-8")
         except OSError as exc:
             _log(f"the window address could not be written: {exc}")
+
+
+def _ask_minimize_or_quit() -> bool:
+    """Ask the user whether the window goes to the tray or the app ends.
+
+    True means the window goes to the tray.  The tray is the safe way
+    out, so it is also the answer when the question cannot be shown.
+    """
+
+    try:
+        import ctypes
+
+        MB_YESNO = 0x04
+        MB_ICONQUESTION = 0x20
+        IDYES = 6
+        answer = ctypes.windll.user32.MessageBoxW(
+            None,
+            "Close the window to the tray, or end the application?\n"
+            "(Yes: to the tray, No: end)",
+            "MyMiVibeRemote",
+            MB_YESNO | MB_ICONQUESTION,
+        )
+        return int(answer) == IDYES
+    except Exception:  # noqa: BLE001 - the tray is the safe way out
+        return True
 
 
 def _show_message(title: str, body: str) -> None:
