@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type GlassCapture,
@@ -8,6 +8,11 @@ import {
 } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, Pill, Toggle } from "../components/Primitives";
+import {
+  MODIFIER_CODES,
+  keyTokensFromCode,
+} from "../components/keyRecorder";
+import { toGlassHotkey } from "../glassHotkey";
 
 type GlassValue = string | number | boolean | string[] | undefined;
 
@@ -44,6 +49,11 @@ export function GlassSection({
   const [errors, setErrors] = useState<Record<string, string>>({});
   // The settings that are hidden are shown by the button.
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  // The hotkey that is being recorded, if any.
+  const [recording, setRecording] = useState("");
+  // The modifiers are remembered while they are held, so the left and the
+  // right side of the keyboard stay apart.
+  const heldModifiers = useRef<string[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -99,31 +109,75 @@ export function GlassSection({
    * Write one setting.  It is called when the field is left, so a word
    * is not sent with every letter.
    */
-  const save = async (group: string, field: GlassFieldSpec, value: GlassValue) => {
-    const name = `${group}.${field.key}`;
-    setPending((current) => ({ ...current, [name]: "saving" }));
-    try {
-      const section = { ...((config as Record<string, unknown>)[group] as object) };
-      (section as Record<string, unknown>)[field.key] = value;
-      const result = await api.saveGlassConfig({ [group]: section });
-      setConfig(result.config ?? {});
-      setErrors((current) => {
-        const next = { ...current };
-        delete next[name];
-        return next;
-      });
-      setPending((current) => {
-        const next = { ...current };
-        delete next[name];
-        return next;
-      });
-      notify(`${t("glass.saved")}: ${name}`, "ok");
-    } catch (error) {
-      setPending((current) => ({ ...current, [name]: "error" }));
-      setErrors((current) => ({ ...current, [name]: (error as Error).message }));
-      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
-    }
-  };
+  const save = useCallback(
+    async (group: string, field: GlassFieldSpec, value: GlassValue) => {
+      const name = `${group}.${field.key}`;
+      setPending((current) => ({ ...current, [name]: "saving" }));
+      try {
+        const section = { ...((config as Record<string, unknown>)[group] as object) };
+        (section as Record<string, unknown>)[field.key] = value;
+        const result = await api.saveGlassConfig({ [group]: section });
+        setConfig(result.config ?? {});
+        setErrors((current) => {
+          const next = { ...current };
+          delete next[name];
+          return next;
+        });
+        setPending((current) => {
+          const next = { ...current };
+          delete next[name];
+          return next;
+        });
+        notify(`${t("glass.saved")}: ${name}`, "ok");
+      } catch (error) {
+        setPending((current) => ({ ...current, [name]: "error" }));
+        setErrors((current) => ({ ...current, [name]: (error as Error).message }));
+        notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+      }
+    },
+    [config, notify, t]
+  );
+
+  // The key that is pressed while a hotkey is recorded.
+  useEffect(() => {
+    if (!recording) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const held = heldModifiers.current;
+      if (MODIFIER_CODES.includes(event.code)) {
+        if (!held.includes(event.code)) held.push(event.code);
+        return;
+      }
+      const tokens = keyTokensFromCode([...held, event.code]);
+      held.length = 0;
+      if (tokens.length === 0) return;
+      const result = toGlassHotkey(tokens);
+      if (!result.spec) {
+        notify(result.error, "error");
+        return;
+      }
+      const field = schema.fields[tab]?.find((item) => item.key === recording);
+      if (field) {
+        void save(tab, field, result.spec);
+      }
+      setRecording("");
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      const held = heldModifiers.current;
+      const index = held.indexOf(event.code);
+      if (index >= 0) held.splice(index, 1);
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
+  }, [recording, tab, schema.fields, notify, save]);
 
   const remove = async (name: string) => {
     setBusy(true);
@@ -329,6 +383,32 @@ export function GlassSection({
                       )
                     }
                   />
+                );
+              }
+              if (tab === "hotkeys" && field.kind === "text") {
+                // The hotkeys of the glasses are recorded, so they are
+                // written the way the glasses know them.
+                return (
+                  <span className="glassfield__record">
+                    <input
+                      className="input input--mono"
+                      value={value === undefined || value === null ? "" : String(value)}
+                      disabled={field.readonly}
+                      onBlur={(event) => void save(tab, field, event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className={`btn btn--small${
+                        recording === field.key ? " btn--primary" : ""
+                      }`}
+                      onClick={() =>
+                        setRecording(recording === field.key ? "" : field.key)
+                      }
+                      disabled={field.readonly}
+                    >
+                      {t("buttons.record")}
+                    </button>
+                  </span>
                 );
               }
               return (
