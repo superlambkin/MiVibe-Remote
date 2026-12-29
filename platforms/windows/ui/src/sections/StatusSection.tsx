@@ -30,7 +30,9 @@ export function StatusSection({
   // The battery of the remote and of the glasses, when they are read.
   const battery = state?.battery ?? {};
   const batteryOf = (level: number | null | undefined) =>
-    typeof level === "number" ? `${level}%` : "—";
+    typeof level === "number"
+      ? `${t("status.connected")} · ${level}%`
+      : `${t("status.notConnected")} · —`;
 
   const copy = async (name: string, text: string) => {
     const copied = await copyText(text);

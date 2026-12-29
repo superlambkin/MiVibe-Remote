@@ -567,27 +567,29 @@ class WebApp:
                     name = ""
             if not name:
                 name = active
-        parts = ["MyMiVibeRemote"]
+        lines = ["MyMiVibeRemote"]
         if name:
-            parts.append(name)
-        parts.extend(self._tray_devices())
-        return " - ".join(parts)
+            lines[0] = f"MyMiVibeRemote - {name}"
+        lines.extend(self._tray_devices())
+        # The tip of the icon is shown in several lines, so the devices
+        # have a line of their own.
+        return "\n".join(lines)
 
     def _tray_devices(self) -> list[str]:
-        """The devices that are connected, with the battery they have left."""
+        """The devices, with the state and the battery they have left."""
 
-        parts: list[str] = []
+        lines: list[str] = []
         remote = self.control.battery
         if remote is not None:
-            parts.append(f"RC {remote}%")
+            lines.append(f"RC: connected, {remote}%")
         else:
-            parts.append("RC —")
+            lines.append("RC: not connected")
         glasses = self.glasses_battery
         if glasses is not None:
-            parts.append(f"GL {glasses}%")
+            lines.append(f"GL: connected, {glasses}%")
         else:
-            parts.append("GL —")
-        return parts
+            lines.append("GL: not connected")
+        return lines
 
     def _refresh_tray_title(self) -> None:
         """Show the profile that is in use in the tip of the icon."""

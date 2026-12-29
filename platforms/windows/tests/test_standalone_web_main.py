@@ -145,9 +145,16 @@ class TrayTitleTests(unittest.TestCase):
         self.assertIn("85%", title)
         self.assertIn("40%", title)
 
-    def test_a_device_without_a_battery_is_shown_as_unknown(self) -> None:
+    def test_the_devices_have_a_line_of_their_own(self) -> None:
+        title = self._title(85, 40)
+        lines = title.split("\n")
+        self.assertEqual(len(lines), 3)
+        self.assertIn("RC", lines[1])
+        self.assertIn("GL", lines[2])
+
+    def test_a_device_that_is_not_connected_says_so(self) -> None:
         title = self._title(None, None)
-        self.assertIn("—", title)
+        self.assertIn("not connected", title)
 
     def test_the_profile_is_still_in_the_tip(self) -> None:
         self.assertIn("MyMiVibeRemote", self._title(85, 40))
