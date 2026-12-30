@@ -23,11 +23,11 @@ NETSH = """There are 2 interfaces on the system:
     Name                   : WLAN
     Description            : Intel(R) Wi-Fi 6E AX211 160MHz
     GUID                   : c9fc1c9a-d54a-44c5-9064-6232f97035e2
-    Physical address       : 80:13:16:39:aa:3f
+    Physical address       : AA:BB:CC:DD:EE:FF
     Interface type         : Primary
     State                  : connected
     SSID                   : MaayaKentoLab_5G
-    AP BSSID               : f8:b7:97:ee:91:f4
+    AP BSSID               : AA:BB:CC:DD:EE:FF
     Band                   : 5 GHz
     Channel                : 124
     Network type           : Infrastructure
@@ -43,7 +43,7 @@ NETSH = """There are 2 interfaces on the system:
     Name                   : WLAN 2
     Description            : 802.11ac Wireless LAN Card
     GUID                   : 7c544db9-5415-4dda-a2fb-04edadb0cefa
-    Physical address       : 00:90:fe:a4:07:6c
+    Physical address       : AA:BB:CC:DD:EE:FF
     Interface type         : Primary
     State                  : disconnected
 """
