@@ -530,6 +530,22 @@ def delete_capture(name: str) -> bool:
     return True
 
 
+def full_picture(name: str) -> bytes | None:
+    """The picture as it is, without making it small.
+
+    The list shows small pictures, so it is quick.  The picture that is
+    opened has to be the real one, or the details are blurry.
+    """
+
+    path = capture_path(name)
+    if path is None:
+        return None
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
 def thumbnail(name: str) -> bytes | None:
     """A small picture for the gallery."""
 

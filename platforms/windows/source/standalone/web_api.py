@@ -1526,6 +1526,17 @@ def _glass_agent_test() -> dict:
     return answer
 
 
+def _wants_the_full_picture(raw_path: str) -> bool:
+    """Whether the real picture is asked for, and not the small one."""
+
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(raw_path).query)
+    for name in ("full", "original"):
+        for value in query.get(name, []):
+            if value.casefold() in ("1", "true", "yes", "full", "original"):
+                return True
+    return False
+
+
 def _glass_capture_bytes(name: str) -> bytes | None:
     """A small picture of the AI glasses."""
 
@@ -1634,8 +1645,13 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                 "data": _glass_capture_save(context, _read_body(request)),
             }
         elif path.startswith("/api/glass/captures/") and method == "GET":
+            from standalone import glass_bridge
+
             name = path[len("/api/glass/captures/") :]
-            data = _glass_capture_bytes(name)
+            if _wants_the_full_picture(request.path):
+                data = glass_bridge.full_picture(name)
+            else:
+                data = _glass_capture_bytes(name)
             if data is None:
                 raise ApiError(
             404,

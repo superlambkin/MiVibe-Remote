@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   api,
   type GlassCapture,
@@ -203,7 +204,30 @@ export function GlassSection({
   const [kinds, setKinds] = useState<Record<string, number>>({});
   const [selecting, setSelecting] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  // The kind of a picture, said in the language of the screen.
+  const kindLabel = (kind: string): string => {
+    if (kind === "ble") return t("glass.kindBle");
+    if (kind === "fullres") return t("glass.kindFullres");
+    if (kind === "ocr") return t("glass.kindOcr");
+    if (kind === "live") return t("glass.kindLive");
+    if (kind === "photo") return t("glass.kindPhoto");
+    return kind;
+  };
+
   const [opened, setOpened] = useState<GlassCapture | null>(null);
+  // 開いている絵と、その前と後。
+  const [openedAt, setOpenedAt] = useState(-1);
+  const [zoomed, setZoomed] = useState(false);
+
+  // 開いている絵の前後へ移る。
+  const openTheNeighbour = (step: number) => {
+    if (openedAt < 0) return;
+    const next = openedAt + step;
+    if (next < 0 || next >= captures.length) return;
+    setOpened(captures[next]);
+    setOpenedAt(next);
+    setZoomed(false);
+  };
 
   // The state of the Wi-Fi: of the glasses, and of this machine.  The
   // picture of the glasses comes over Wi-Fi, so these tell whether it
@@ -299,6 +323,26 @@ export function GlassSection({
       await query();
     });
   };
+
+  // 開いている絵は、矢印キーで前後へ、Esc で閉じる。
+  useEffect(() => {
+    if (!opened) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpened(null);
+        return;
+      }
+      if (event.key === "ArrowLeft") {
+        openTheNeighbour(-1);
+        return;
+      }
+      if (event.key === "ArrowRight") {
+        openTheNeighbour(1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const savePicture = async (name: string) => {
     await run(async () => {
@@ -825,8 +869,15 @@ export function GlassSection({
                 <button
                   type="button"
                   className="gallery__open"
-                  onClick={() => setOpened(capture)}
+                  onClick={() => {
+                    setOpened(capture);
+                    setOpenedAt(captures.findIndex((item) => item.name === capture.name));
+                    setZoomed(false);
+                  }}
                 >
+                  {capture.kind ? (
+                    <span className="gallery__kind">{kindLabel(capture.kind)}</span>
+                  ) : null}
                   <img
                     className="gallery__image"
                     src={`/api/glass/captures/${encodeURIComponent(capture.name)}`}
@@ -843,6 +894,7 @@ export function GlassSection({
                 </button>
                 <figcaption className="gallery__caption">
                   <span className="gallery__name">{capture.name}</span>
+                  <span className="gallery__when">{capture.taken_at ?? ""}</span>
                   {capture.width && capture.height ? (
                     <span className="gallery__dims">
                       {capture.width}×{capture.height}
@@ -868,14 +920,50 @@ export function GlassSection({
         )}
       </Card>
 
-      {opened ? (
-        <div className="lightbox" role="dialog" aria-modal="true">
+      {opened
+        ? createPortal(
+            <div
+              className="lightbox"
+          role="dialog"
+          aria-modal="true"
+        >
           <div className="lightbox__panel">
-            <img
-              className="lightbox__image"
-              src={`/api/glass/captures/${encodeURIComponent(opened.name)}`}
-              alt={opened.name}
-            />
+            <div className="lightbox__stage">
+              {openedAt > 0 ? (
+                <button
+                  type="button"
+                  className="lightbox__step lightbox__step--before"
+                  onClick={() => openTheNeighbour(-1)}
+                  aria-label={t("glass.previousPicture")}
+                  title={t("glass.previousPicture")}
+                >
+                  ‹
+                </button>
+              ) : null}
+              <img
+                className={
+                  "lightbox__image" + (zoomed ? " lightbox__image--zoomed" : "")
+                }
+                src={`/api/glass/captures/${encodeURIComponent(opened.name)}?full=1`}
+                alt={opened.name}
+                onClick={() => setZoomed((current) => !current)}
+                onWheel={(event) => {
+                  if (event.deltaY < 0) setZoomed(true);
+                  if (event.deltaY > 0) setZoomed(false);
+                }}
+              />
+              {openedAt >= 0 && openedAt < captures.length - 1 ? (
+                <button
+                  type="button"
+                  className="lightbox__step lightbox__step--after"
+                  onClick={() => openTheNeighbour(1)}
+                  aria-label={t("glass.nextPicture")}
+                  title={t("glass.nextPicture")}
+                >
+                  ›
+                </button>
+              ) : null}
+            </div>
             <div className="lightbox__meta">
               <p className="lightbox__name">{opened.name}</p>
               <p className="muted">{opened.taken_at ?? ""}</p>
@@ -883,26 +971,37 @@ export function GlassSection({
                 {Math.round((opened.bytes ?? 0) / 1024)} KB
                 {opened.width ? ` · ${opened.width}×${opened.height}` : ""}
               </p>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => void savePicture(opened.name)}
-                disabled={busy}
-                title={t("glass.savePicture")}
-              >
-                {t("glass.savePicture")}
-              </button>
+              <div className="lightbox__buttons">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void savePicture(opened.name)}
+                  disabled={busy}
+                  title={t("glass.savePicture")}
+                >
+                  {t("glass.savePicture")}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setZoomed((current) => !current)}
+                >
+                  {zoomed ? t("glass.zoomOut") : t("glass.zoomIn")}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setOpened(null)}
+                >
+                  {t("glass.close")}
+                </button>
+              </div>
+              </div>
             </div>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setOpened(null)}
-            >
-              {t("glass.close")}
-            </button>
-          </div>
-        </div>
-      ) : null}
+          </div>,
+          document.body,
+        )
+        : null}
     </>
   );
 }
