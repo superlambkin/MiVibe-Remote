@@ -104,7 +104,7 @@ describe("the state of the Wi-Fi", () => {
     renderGlasses();
 
     await waitFor(() => {
-      expect(screen.getByText("接続していません")).toBeTruthy();
+      expect(screen.getAllByText("接続していません").length).toBeGreaterThan(0);
     });
   });
 });

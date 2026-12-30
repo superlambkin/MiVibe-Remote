@@ -644,18 +644,34 @@ export function GlassSection({
         <div className="wifistate">
           <div className="wifistate__block">
             <span className="field__label">{t("glass.wifiGlasses")}</span>
-            {wifi?.glasses?.connected ? (
-              <span className="wifistate__on">
-                <span className="wifistate__pill">{t("glass.wifiConnected")}</span>
-                <span className="wifistate__net">{wifi.glasses.ssid || "—"}</span>
-                <span className="wifistate__net">{wifi.glasses.ip || "—"}</span>
-                <span className="wifistate__net">
-                  {t("glass.wifiCard")} {wifi.glasses.interface || "—"}
+            {/* グラスは Bluetooth と Wi-Fi の両方でつながる。だから
+                両方を分けて見せないと、どちらが繋がっていないか
+                分からない。*/}
+            <span className="wifistate__card">
+              <span className="wifistate__cardname">Bluetooth</span>
+              {wifi?.glasses?.bluetooth_connected ? (
+                <span className="wifistate__on">
+                  <span className="wifistate__pill">{t("glass.wifiConnected")}</span>
                 </span>
-              </span>
-            ) : (
-              <span className="wifistate__off">{t("glass.wifiNotConnected")}</span>
-            )}
+              ) : (
+                <span className="wifistate__off">{t("glass.wifiNotConnected")}</span>
+              )}
+            </span>
+            <span className="wifistate__card">
+              <span className="wifistate__cardname">Wi-Fi</span>
+              {wifi?.glasses?.connected ? (
+                <span className="wifistate__on">
+                  <span className="wifistate__pill">{t("glass.wifiConnected")}</span>
+                  <span className="wifistate__net">{wifi.glasses.ssid || "—"}</span>
+                  <span className="wifistate__net">{wifi.glasses.ip || "—"}</span>
+                  <span className="wifistate__net">
+                    {t("glass.wifiCard")} {wifi.glasses.interface || "—"}
+                  </span>
+                </span>
+              ) : (
+                <span className="wifistate__off">{t("glass.wifiNotConnected")}</span>
+              )}
+            </span>
           </div>
           <div className="wifistate__block">
             <span className="field__label">{t("glass.wifiPc")}</span>
