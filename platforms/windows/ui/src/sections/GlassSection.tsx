@@ -218,6 +218,34 @@ export function GlassSection({
     }
   }, [notify, t]);
 
+  // The Wi-Fi of the glasses is opened and this machine joins it, or it
+  // is left.  The glasses answer over Bluetooth, so the button is only
+  // there when they do.
+  const joinTheGlassesWifi = () =>
+    run(async () => {
+      const answer = await api.connectGlassesWifi();
+      if (!answer.ok) {
+        notify(`${t("glass.wifiJoinFailed")}: ${answer.error}`, "error");
+        return;
+      }
+      notify(
+        `${t("glass.wifiJoined")}: ${answer.ssid} (${answer.interface})`,
+        "ok"
+      );
+      await loadWifi();
+    });
+
+  const leaveTheGlassesWifi = () =>
+    run(async () => {
+      const answer = await api.disconnectGlassesWifi();
+      if (!answer.ok) {
+        notify(`${t("glass.wifiLeaveFailed")}: ${answer.error}`, "error");
+        return;
+      }
+      notify(t("glass.wifiLeft"), "ok");
+      await loadWifi();
+    });
+
   const query = useCallback(async () => {
     try {
       const answer = await api.queryGlassCaptures({
@@ -585,7 +613,34 @@ export function GlassSection({
         ) : null}
       </Card>
 
-      <Card title={t("glass.wifiStateTitle")} hint={t("glass.wifiStateHint")}>
+      <Card
+        title={t("glass.wifiStateTitle")}
+        hint={t("glass.wifiStateHint")}
+        aside={
+          wifi?.glasses?.bluetooth_connected ? (
+            wifi.glasses.connected ? (
+              <button
+                type="button"
+                className="btn btn--small"
+                onClick={() => void leaveTheGlassesWifi()}
+                disabled={busy}
+              >
+                {t("glass.wifiLeave")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn--small"
+                onClick={() => void joinTheGlassesWifi()}
+                disabled={busy}
+                title={t("glass.wifiJoinHint")}
+              >
+                {t("glass.wifiJoin")}
+              </button>
+            )
+          ) : null
+        }
+      >
         <div className="wifistate">
           <div className="wifistate__block">
             <span className="field__label">{t("glass.wifiGlasses")}</span>

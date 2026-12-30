@@ -245,8 +245,23 @@ export interface GlassesWifiState {
   ap_host: string;
   /** Whether the card is on the glasses' network. */
   connected: boolean;
+  /** Whether the glasses answer over Bluetooth. */
+  bluetooth_connected?: boolean;
   /** Why the state could not be read. */
   error?: string;
+}
+
+export interface GlassWifiResult {
+  /** The Wi-Fi of the glasses was opened. */
+  ok: boolean;
+  /** The network of the glasses. */
+  ssid: string;
+  /** The card that joined the network. */
+  interface: string;
+  /** The address of the glasses' web page. */
+  host: string;
+  /** Why it did not work. */
+  error: string;
 }
 
 export interface WifiStatus {
@@ -648,6 +663,28 @@ export const api = {
       body: JSON.stringify(way === "agent" ? { question } : {}),
     });
   },
+  /** Open the Wi-Fi of the glasses and join it. */
+  connectGlassesWifi: async (): Promise<GlassWifiResult> => {
+    if (MOCK_MODE) {
+      return { ok: true, ssid: "DH-wI-7587", interface: "WLAN", host: "", error: "" };
+    }
+    return request<GlassWifiResult>("/api/glass/wifi/connect", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
+  /** Leave the Wi-Fi of the glasses, and close it there. */
+  disconnectGlassesWifi: async (): Promise<GlassWifiResult> => {
+    if (MOCK_MODE) {
+      return { ok: true, ssid: "", interface: "WLAN", host: "", error: "" };
+    }
+    return request<GlassWifiResult>("/api/glass/wifi/disconnect", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
   /** The state of the Wi-Fi of the glasses and of this machine. */
   wifiStatus: async (): Promise<WifiStatus> => {
     if (MOCK_MODE) {

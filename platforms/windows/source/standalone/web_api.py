@@ -1431,6 +1431,28 @@ def _glass_capture_save(context: ApiContext, payload: dict) -> dict:
     return {"path": path}
 
 
+def _glass_wifi_connect(connect: bool) -> dict:
+    """The Wi-Fi of the glasses is opened and joined, or left.
+
+    The glasses are reached over Bluetooth, and their pictures come over
+    Wi-Fi.  So the screen has a button that opens that Wi-Fi.
+    """
+
+    from standalone import glass_bridge
+
+    if connect:
+        answer = glass_bridge.connect_glasses_wifi()
+    else:
+        answer = glass_bridge.disconnect_glasses_wifi()
+    return {
+        "ok": bool(answer.get("ok")),
+        "ssid": str(answer.get("ssid") or ""),
+        "interface": str(answer.get("interface") or ""),
+        "host": str(answer.get("host") or ""),
+        "error": str(answer.get("error") or ""),
+    }
+
+
 def _wifi_status() -> dict:
     """The state of the Wi-Fi of the glasses and of this machine.
 
@@ -1576,6 +1598,16 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             }
         elif path == "/api/wifi/status" and method == "GET":
             payload = {"ok": True, "data": _wifi_status()}
+        elif path == "/api/glass/wifi/connect" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _glass_wifi_connect(True),
+            }
+        elif path == "/api/glass/wifi/disconnect" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _glass_wifi_connect(False),
+            }
         elif path == "/api/glass/agent/test" and method == "POST":
             payload = {
                 "ok": True,

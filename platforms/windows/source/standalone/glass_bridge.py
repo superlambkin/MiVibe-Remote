@@ -387,6 +387,47 @@ def battery() -> dict:
     }
 
 
+def connect_glasses_wifi() -> dict:
+    """Open the Wi-Fi of the glasses and join it.
+
+    The glasses answer over Bluetooth, and their pictures come over
+    Wi-Fi, so the network is opened and this machine joins it.
+    """
+
+    # The glasses' network is opened, the card that sees it is looked
+    # for and this machine joins it.  That takes a while, so the wait is
+    # long.
+    answer = _ask_json(
+        "/wifi/connect", payload={}, method="POST", timeout=180.0, ignore_the_cache=True
+    )
+    if isinstance(answer, dict) and answer.get("data") is not None:
+        answer = answer.get("data")
+    if not isinstance(answer, dict) or not answer:
+        return {
+            "ok": False,
+            "ssid": "",
+            "interface": "",
+            "error": "AIグラスのブリッジが答えません（起動していますか）",
+        }
+    return answer
+
+
+def disconnect_glasses_wifi() -> dict:
+    """Leave the Wi-Fi of the glasses, and close it there."""
+
+    answer = _ask_json(
+        "/wifi/disconnect", payload={}, method="POST", timeout=60.0, ignore_the_cache=True
+    )
+    if isinstance(answer, dict) and answer.get("data") is not None:
+        answer = answer.get("data")
+    if not isinstance(answer, dict) or not answer:
+        return {
+            "ok": False,
+            "error": "AIグラスのブリッジが答えません（起動していますか）",
+        }
+    return answer
+
+
 def wifi_state() -> dict:
     """The state of the Wi-Fi of the glasses, as the bridge tells it.
 
@@ -394,7 +435,8 @@ def wifi_state() -> dict:
     Wi-Fi tells whether the picture can come.
     """
 
-    answer = _ask_json("/wifi", method="GET", timeout=10.0)
+    # 網が切り替わるときに netsh は時間がかかる。だから少し長く待つ。
+    answer = _ask_json("/wifi", method="GET", timeout=30.0)
     if isinstance(answer, dict) and answer.get("data") is not None:
         answer = answer.get("data")
     if not isinstance(answer, dict):
