@@ -1638,11 +1638,16 @@
   background: var(--ink-900);
 }
 
+/* 絵は切らない。実際の比率のまま、窓からはみ出さない大きさで
+   見せる（拡大もしない）。*/
 .gallery__image {
   display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
+  width: auto;
+  max-width: 100%;
+  max-height: 320px;
+  height: auto;
+  margin: 0 auto;
+  object-fit: contain;
   background: var(--ink-850);
 }
 
@@ -1665,6 +1670,13 @@
 
 .gallery__size {
   flex: none;
+}
+
+/* 実際の大きさ（幅×高さ） */
+.gallery__dims {
+  flex: none;
+  font-family: var(--font-mono);
+  color: var(--text-dim);
 }
 
 .gallery__remove {

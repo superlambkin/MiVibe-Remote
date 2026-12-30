@@ -219,6 +219,19 @@ export interface GlassPictureSaved {
 }
 
 /** What came of trying the program of the LLM of the glasses. */
+export interface GlassTryResult {
+  /** The thing worked. */
+  ok: boolean;
+  /** The name of the picture that was taken. */
+  name: string;
+  /** The answer of the agent. */
+  answer: string;
+  /** How long it took, in seconds. */
+  seconds?: number;
+  /** Why it did not work. */
+  error: string;
+}
+
 export interface GlassAgentTest {
   cli: string;
   found: boolean;
@@ -573,8 +586,30 @@ export const api = {
       body: JSON.stringify({ name }),
     });
   },
-  testGlassAgent: async (): Promise<GlassAgentTest> => {
+  /** Try one thing of the glasses, so the user can see that it works. */
+  tryGlass: async (
+    way: "ble" | "wifi" | "agent",
+    question = ""
+  ): Promise<GlassTryResult> => {
     if (MOCK_MODE) {
+      return {
+        ok: true,
+        name: way === "wifi" ? "fullres_mock.jpg" : "ble_mock.jpg",
+        answer: way === "agent" ? "ミウミウです。" : "",
+        seconds: 1.2,
+        error: "",
+      };
+    }
+    const path =
+      way === "agent"
+        ? "/api/glass/agent/ask"
+        : `/api/glass/capture/${way}`;
+    return request<GlassTryResult>(path, {
+      method: "POST",
+      body: JSON.stringify(way === "agent" ? { question } : {}),
+    });
+  },
+  testGlassAgent: async (): Promise<GlassAgentTest> => {    if (MOCK_MODE) {
       return {
         cli: "",
         found: false,

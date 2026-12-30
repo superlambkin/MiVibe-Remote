@@ -1431,6 +1431,40 @@ def _glass_capture_save(context: ApiContext, payload: dict) -> dict:
     return {"path": path}
 
 
+def _glass_try(way: str, payload: dict) -> dict:
+    """Try one thing of the glasses, and say what happened.
+
+    The bridge of the glasses is what takes the picture and what asks
+    the agent.  The screen only asks the bridge, so the program does not
+    need to know how the glasses work.
+    """
+
+    from standalone import glass_bridge
+
+    if way == "ble":
+        path = "/capture/ble"
+    elif way == "wifi":
+        path = "/capture/wifi"
+    else:
+        path = "/agent/ask"
+
+    answer = glass_bridge.try_glass(path, payload=payload)
+    if not isinstance(answer, dict) or not answer:
+        return {
+            "ok": False,
+            "name": "",
+            "answer": "",
+            "error": "AIグラスのブリッジが答えません（起動していますか）",
+        }
+    return {
+        "ok": bool(answer.get("ok", True)),
+        "name": str(answer.get("name") or ""),
+        "answer": str(answer.get("answer") or ""),
+        "seconds": answer.get("seconds"),
+        "error": str(answer.get("error") or ""),
+    }
+
+
 def _glass_agent_test() -> dict:
     """Try the program of the LLM of the glasses once."""
 
@@ -1525,6 +1559,21 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {
                 "ok": True,
                 "data": _glass_agent_test(),
+            }
+        elif path == "/api/glass/capture/ble" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _glass_try("ble", _read_body(request)),
+            }
+        elif path == "/api/glass/capture/wifi" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _glass_try("wifi", _read_body(request)),
+            }
+        elif path == "/api/glass/agent/ask" and method == "POST":
+            payload = {
+                "ok": True,
+                "data": _glass_try("agent", _read_body(request)),
             }
         elif path == "/api/glass/captures/save" and method == "POST":
             payload = {

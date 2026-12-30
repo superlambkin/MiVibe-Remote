@@ -107,9 +107,9 @@
     "label_zh": "家庭 SSID",
     "label_en": "Home SSID",
     "kind": "text",
-    "help_ja": "今のコードは読まない",
-    "help_zh": "当前实现未使用",
-    "help_en": "The current code does not read it",
+    "help_ja": "撮ったあとに戻る SSID",
+    "help_zh": "拍完后要回到的 SSID",
+    "help_en": "The SSID to go back to after the picture",
     "choices": [],
     "choices_from": "",
     "minimum": null,
@@ -117,7 +117,7 @@
     "step": null,
     "unit": "",
     "secret": false,
-    "readonly": true
+    "readonly": false
    },
    {
     "key": "ap_host",
@@ -125,9 +125,9 @@
     "label_zh": "AP 地址",
     "label_en": "AP address",
     "kind": "text",
-    "help_ja": "コード側で固定されています",
-    "help_zh": "代码中已固定",
-    "help_en": "Held in the code, not read from here",
+    "help_ja": "グラスの AP の番地（読まれます）",
+    "help_zh": "眼镜 AP 的地址（会被读取）",
+    "help_en": "The address of the glasses' AP (it is read)",
     "choices": [],
     "choices_from": "",
     "minimum": null,
@@ -135,7 +135,7 @@
     "step": null,
     "unit": "",
     "secret": false,
-    "readonly": true
+    "readonly": false
    },
    {
     "key": "ap_password",
@@ -143,9 +143,9 @@
     "label_zh": "AP 密码",
     "label_en": "AP password",
     "kind": "password",
-    "help_ja": "コード側で固定されています",
-    "help_zh": "代码中已固定",
-    "help_en": "Held in the code, not read from here",
+    "help_ja": "グラスの AP のパスワード（読まれます）",
+    "help_zh": "眼镜 AP 的密码（会被读取）",
+    "help_en": "The password of the glasses' AP (it is read)",
     "choices": [],
     "choices_from": "",
     "minimum": null,
@@ -153,7 +153,7 @@
     "step": null,
     "unit": "",
     "secret": true,
-    "readonly": true
+    "readonly": false
    },
    {
     "key": "keep_media_on_glasses",

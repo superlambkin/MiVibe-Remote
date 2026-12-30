@@ -387,6 +387,26 @@ def battery() -> dict:
     }
 
 
+def try_glass(path: str, payload: dict | None = None, timeout: float = 90.0) -> dict:
+    """Ask the bridge to try one thing of the glasses.
+
+    The bridge takes the picture and asks the agent, so the program only
+    asks the bridge.  A button the user pressed always asks, even when
+    the bridge was away a moment ago.
+    """
+
+    answer = _ask_json(
+        path,
+        payload=payload if payload is not None else {},
+        method="POST",
+        timeout=timeout,
+        ignore_the_cache=True,
+    )
+    if isinstance(answer, dict) and answer.get("data") is not None:
+        answer = answer.get("data")
+    return answer if isinstance(answer, dict) else {}
+
+
 def test_agent() -> dict:
     """Try the program of the LLM of the glasses.
 

@@ -268,6 +268,28 @@ export function GlassSection({
     });
   };
 
+  // The three things of the glasses are tried from here, so the user
+  // can see that they work without leaving the screen.
+  const tryGlass = (way: "ble" | "wifi" | "agent") =>
+    run(async () => {
+      const question = way === "agent" ? t("glass.tryQuestion") : "";
+      const answer = await api.tryGlass(way, question);
+      if (answer.error || !answer.ok) {
+        notify(
+          `${t("glass.tryFailed")}: ${answer.error || t("glass.tryNothing")}`,
+          "error"
+        );
+        return;
+      }
+      if (way === "agent") {
+        notify(`${t("glass.tryAgentOk")}: ${answer.answer}`, "ok");
+        return;
+      }
+      notify(`${t("glass.tryPhotoOk")}: ${answer.name}`, "ok");
+      // The picture that was just taken is shown right away.
+      await load();
+    });
+
   const testAgent = async () => {
     notify(t("glass.agentTesting"), "ok");
     await run(async () => {
@@ -545,7 +567,50 @@ export function GlassSection({
         ) : null}
       </Card>
 
-      <Card title={t("glass.capturesTitle")} hint={capturesDir}>
+      <Card title={t("glass.tryTitle")} hint={t("glass.tryHint")}>
+        <div className="glasstabs">
+          <button
+            type="button"
+            className="btn btn--small"
+            onClick={() => void tryGlass("ble")}
+            disabled={busy}
+          >
+            {t("glass.tryBle")}
+          </button>
+          <button
+            type="button"
+            className="btn btn--small"
+            onClick={() => void tryGlass("wifi")}
+            disabled={busy}
+          >
+            {t("glass.tryWifi")}
+          </button>
+          <button
+            type="button"
+            className="btn btn--small"
+            onClick={() => void tryGlass("agent")}
+            disabled={busy}
+          >
+            {t("glass.tryAgent")}
+          </button>
+        </div>
+      </Card>
+
+      <Card
+        title={t("glass.capturesTitle")}
+        hint={capturesDir}
+        aside={
+          <button
+            type="button"
+            className="btn btn--small"
+            onClick={() => void query()}
+            disabled={busy}
+            title={t("glass.refreshHint")}
+          >
+            {t("glass.refresh")}
+          </button>
+        }
+      >
         <div className="gallerybar">
           <span className="field__label">{t("glass.filterKind")}</span>
           <div className="gallerybar__chips">
@@ -640,10 +705,22 @@ export function GlassSection({
                     src={`/api/glass/captures/${encodeURIComponent(capture.name)}`}
                     alt={capture.name}
                     loading="lazy"
+                    // 絵は切らない。実際の比率のまま、窓から
+                    // はみ出さない大きさで書く。
+                    style={
+                      capture.width && capture.height
+                        ? { aspectRatio: `${capture.width} / ${capture.height}` }
+                        : undefined
+                    }
                   />
                 </button>
                 <figcaption className="gallery__caption">
                   <span className="gallery__name">{capture.name}</span>
+                  {capture.width && capture.height ? (
+                    <span className="gallery__dims">
+                      {capture.width}×{capture.height}
+                    </span>
+                  ) : null}
                   <span className="gallery__size">
                     {Math.round((capture.bytes ?? 0) / 1024)} KB
                   </span>
