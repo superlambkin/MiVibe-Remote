@@ -5,6 +5,7 @@ import {
   type GlassConfig,
   type GlassFieldSpec,
   type GlassSchema,
+  type WifiStatus,
 } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, Pill, Toggle } from "../components/Primitives";
@@ -204,6 +205,19 @@ export function GlassSection({
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [opened, setOpened] = useState<GlassCapture | null>(null);
 
+  // The state of the Wi-Fi: of the glasses, and of this machine.  The
+  // picture of the glasses comes over Wi-Fi, so these tell whether it
+  // can come.
+  const [wifi, setWifi] = useState<WifiStatus | null>(null);
+
+  const loadWifi = useCallback(async () => {
+    try {
+      setWifi(await api.wifiStatus());
+    } catch (error) {
+      notify(errorWords(t, error), "error");
+    }
+  }, [notify, t]);
+
   const query = useCallback(async () => {
     try {
       const answer = await api.queryGlassCaptures({
@@ -226,6 +240,10 @@ export function GlassSection({
   useEffect(() => {
     void query();
   }, [query]);
+
+  useEffect(() => {
+    void loadWifi();
+  }, [loadWifi]);
 
   const toggleChosen = (name: string) => {
     setChosen((current) => {
@@ -565,6 +583,44 @@ export function GlassSection({
             </button>
           </div>
         ) : null}
+      </Card>
+
+      <Card title={t("glass.wifiStateTitle")} hint={t("glass.wifiStateHint")}>
+        <div className="wifistate">
+          <div className="wifistate__block">
+            <span className="field__label">{t("glass.wifiGlasses")}</span>
+            {wifi?.glasses?.connected ? (
+              <span className="wifistate__on">
+                <span className="wifistate__pill">{t("glass.wifiConnected")}</span>
+                <span className="wifistate__net">{wifi.glasses.ssid || "—"}</span>
+                <span className="wifistate__net">{wifi.glasses.ip || "—"}</span>
+                <span className="wifistate__net">
+                  {t("glass.wifiCard")} {wifi.glasses.interface || "—"}
+                </span>
+              </span>
+            ) : (
+              <span className="wifistate__off">{t("glass.wifiNotConnected")}</span>
+            )}
+          </div>
+          <div className="wifistate__block">
+            <span className="field__label">{t("glass.wifiPc")}</span>
+            {(wifi?.cards ?? []).map((card) => (
+              <span key={card.name} className="wifistate__card">
+                <span className="wifistate__cardname">{card.name}</span>
+                {card.connected ? (
+                  <span className="wifistate__on">
+                    <span className="wifistate__net">{card.ssid || "—"}</span>
+                    <span className="wifistate__net">{card.band || "—"}</span>
+                    <span className="wifistate__net">ch{card.channel}</span>
+                    <span className="wifistate__net">{card.signal}%</span>
+                  </span>
+                ) : (
+                  <span className="wifistate__off">{t("glass.wifiNotConnected")}</span>
+                )}
+              </span>
+            ))}
+          </div>
+        </div>
       </Card>
 
       <Card title={t("glass.tryTitle")} hint={t("glass.tryHint")}>

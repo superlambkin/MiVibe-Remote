@@ -387,6 +387,28 @@ def battery() -> dict:
     }
 
 
+def wifi_state() -> dict:
+    """The state of the Wi-Fi of the glasses, as the bridge tells it.
+
+    The picture of the glasses comes over Wi-Fi, so the state of that
+    Wi-Fi tells whether the picture can come.
+    """
+
+    answer = _ask_json("/wifi", method="GET", timeout=10.0)
+    if isinstance(answer, dict) and answer.get("data") is not None:
+        answer = answer.get("data")
+    if not isinstance(answer, dict):
+        return {
+            "interface": "",
+            "ssid": "",
+            "ip": "",
+            "ap_host": "",
+            "connected": False,
+            "error": "AIグラスのブリッジが答えません（起動していますか）",
+        }
+    return answer
+
+
 def try_glass(path: str, payload: dict | None = None, timeout: float = 90.0) -> dict:
     """Ask the bridge to try one thing of the glasses.
 

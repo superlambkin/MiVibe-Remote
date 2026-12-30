@@ -1867,3 +1867,56 @@
   font-size: 11px;
   color: var(--accent);
 }
+
+/* Wi-Fi の接続状態 */
+.wifistate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 26px;
+  margin-top: 4px;
+}
+
+.wifistate__block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 210px;
+}
+
+.wifistate__card {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.wifistate__cardname {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-dim);
+  min-width: 78px;
+}
+
+.wifistate__on {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--teal);
+}
+
+.wifistate__off {
+  font-size: 12px;
+  color: var(--amber);
+}
+
+.wifistate__pill {
+  color: var(--teal);
+  font-weight: 600;
+}
+
+.wifistate__net {
+  font-family: var(--font-mono);
+  color: var(--text-dim);
+}

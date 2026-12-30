@@ -1431,6 +1431,25 @@ def _glass_capture_save(context: ApiContext, payload: dict) -> dict:
     return {"path": path}
 
 
+def _wifi_status() -> dict:
+    """The state of the Wi-Fi of the glasses and of this machine.
+
+    The picture of the glasses comes over Wi-Fi, so the state of both
+    Wi-Fis tells whether it can come.
+    """
+
+    from standalone import glass_bridge
+    from standalone import wifi_status
+
+    cards = wifi_status.wifi_interfaces()
+    glasses = glass_bridge.wifi_state()
+    return {
+        "cards": cards,
+        "glasses": glasses,
+        "glasses_connected": bool(glasses.get("connected")),
+    }
+
+
 def _glass_try(way: str, payload: dict) -> dict:
     """Try one thing of the glasses, and say what happened.
 
@@ -1555,6 +1574,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                 "ok": True,
                 "data": _glass_captures_delete(_read_body(request)),
             }
+        elif path == "/api/wifi/status" and method == "GET":
+            payload = {"ok": True, "data": _wifi_status()}
         elif path == "/api/glass/agent/test" and method == "POST":
             payload = {
                 "ok": True,

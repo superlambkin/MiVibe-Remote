@@ -219,6 +219,45 @@ export interface GlassPictureSaved {
 }
 
 /** What came of trying the program of the LLM of the glasses. */
+export interface WifiCard {
+  /** The name of the card. */
+  name: string;
+  /** Whether the card is on a network. */
+  connected: boolean;
+  /** The network the card is on. */
+  ssid: string;
+  /** The band of the network. */
+  band: string;
+  /** The channel of the network. */
+  channel: number;
+  /** The strength of the signal, in percent. */
+  signal: number;
+}
+
+export interface GlassesWifiState {
+  /** The card that the glasses are on. */
+  interface: string;
+  /** The network the card is on. */
+  ssid: string;
+  /** The address of the card. */
+  ip: string;
+  /** The address of the glasses' AP. */
+  ap_host: string;
+  /** Whether the card is on the glasses' network. */
+  connected: boolean;
+  /** Why the state could not be read. */
+  error?: string;
+}
+
+export interface WifiStatus {
+  /** The cards of this machine. */
+  cards: WifiCard[];
+  /** The state of the Wi-Fi of the glasses. */
+  glasses: GlassesWifiState;
+  /** Whether the glasses are connected. */
+  glasses_connected: boolean;
+}
+
 export interface GlassTryResult {
   /** The thing worked. */
   ok: boolean;
@@ -608,6 +647,23 @@ export const api = {
       method: "POST",
       body: JSON.stringify(way === "agent" ? { question } : {}),
     });
+  },
+  /** The state of the Wi-Fi of the glasses and of this machine. */
+  wifiStatus: async (): Promise<WifiStatus> => {
+    if (MOCK_MODE) {
+      return {
+        cards: [],
+        glasses: {
+          interface: "WLAN",
+          ssid: "",
+          ip: "",
+          ap_host: "",
+          connected: false,
+        },
+        glasses_connected: false,
+      };
+    }
+    return request<WifiStatus>("/api/wifi/status");
   },
   testGlassAgent: async (): Promise<GlassAgentTest> => {    if (MOCK_MODE) {
       return {
