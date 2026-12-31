@@ -20,6 +20,19 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.5.8",
+    date: "2026-12-31",
+    added: [
+      "AI グラスのチャット画面（メッセージ・グラスの写真・声の返信）",
+    ],
+    improved: [
+      "鍵が効かないときは、CLI で話し続ける",
+    ],
+    fixed: [
+      "AI グラスの Bluetooth の橋で、鍵が効かないときに会話が答えなくなること",
+    ],
+  },
+  {
     version: "0.5.7",
     date: "2026-12-31",
     added: [
