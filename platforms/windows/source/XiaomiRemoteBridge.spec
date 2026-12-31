@@ -7,6 +7,14 @@ from PyInstaller.utils.hooks import collect_all
 
 source = Path(SPECPATH).resolve()
 assets = source / "bridges" / "xiaomi" / "assets"
+
+# The bridge of the glasses comes with the program, so the glasses work
+# without the other project on the machine.  The path of that project
+# is given by the build script.
+aiglasses_root = Path(os.environ.get("MIVIBE_AIGLASSES_ROOT", "")).resolve()
+if aiglasses_root.is_dir():
+    sys.path.insert(0, str(aiglasses_root))
+    sys.path.insert(0, str(aiglasses_root / "src"))
 frida_gadget = assets / "frida-gadget-17.15.3-windows-x86_64.dll.xz"
 app_icon = assets / "MiVibeRemote.ico"
 icon_candidates = assets / "icons"
@@ -81,6 +89,17 @@ a = Analysis(
         "standalone.foreground",
         "standalone.autostart",
         "remote_bridge_hub",
+        # The bridge of the glasses, so the glasses work without the
+        # other project on the machine.
+        "bridge_server",
+        "aiglasses.protocol.client",
+        "aiglasses.protocol.framing",
+        "aiglasses.protocol.session",
+        "aiglasses.camera.ble_photo",
+        "aiglasses.camera.resize",
+        "aiglasses.cli",
+        "aiglasses.config",
+        "aiglasses.schema",
         "webview",
         "bridges.xiaomi.hid_tap_injector",
         "bridges.raw_input_bridge",

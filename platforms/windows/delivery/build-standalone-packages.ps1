@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-  [string] $Version = "0.5.4",
+  [string] $Version = "0.5.5",
   [string[]] $Product = @("xiaomi"),
   [switch] $AllowUnsignedCandidate,
   [string] $PythonExecutable = "",
@@ -169,6 +169,17 @@ $UpdateConfig = [ordered]@{
 } | ConvertTo-Json
 [IO.File]::WriteAllText($UpdateConfigPath, $UpdateConfig, [Text.UTF8Encoding]::new($false))
 $env:MIVIBE_UPDATE_CONFIG_PATH = $UpdateConfigPath
+
+# The bridge of the glasses comes with the program, so the glasses work
+# without the other project on the machine.  Its path is given here.
+$AiglassesRoot = [string] $env:MIVIBE_AIGLASSES_ROOT
+if ([string]::IsNullOrWhiteSpace($AiglassesRoot)) {
+  $AiglassesRoot = "D:\AI-Agent\AIGlasses"
+}
+if (-not (Test-Path -LiteralPath (Join-Path $AiglassesRoot "bridge_server.py"))) {
+  throw "The project of the glasses is not there: $AiglassesRoot"
+}
+$env:MIVIBE_AIGLASSES_ROOT = $AiglassesRoot
 if ([string]::IsNullOrWhiteSpace($UpdateAppcastUrl)) {
   Write-Warning "Building with online updates disabled: update feed and public key were not provided"
 }

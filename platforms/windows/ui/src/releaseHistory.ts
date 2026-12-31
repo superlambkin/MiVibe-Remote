@@ -20,6 +20,19 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.5.5",
+    date: "2026-12-31",
+    added: [
+      "AI グラスのブリッジがプログラム同梱（別のプロジェクトが無くても AI グラスが動く）",
+    ],
+    improved: [
+      "残っていた派生コードの出典とライセンスの通知を戻した（公開の安全のため）",
+    ],
+    fixed: [
+      "パッケージ版で AI グラスの Bluetooth が起動しなかった（名前の解決が IndexError）",
+    ],
+  },
+  {
     version: "0.5.4",
     date: "2026-12-31",
     added: [

@@ -51,6 +51,7 @@ INTERNAL_ROLES = frozenset(
         "xiaomi-worker",
         "xiaomi-hid-injector",
         "xiaomi-settings",
+        "aiglasses-bridge",
     }
 )
 
@@ -930,6 +931,12 @@ def run_internal_role(role: str, argv: list[str]) -> int:
         from bridges.xiaomi import hid_tap_injector
 
         return hid_tap_injector.main(argv)
+    if role == "aiglasses-bridge":
+        # The bridge of the glasses is inside this program, so the
+        # glasses work without the other project on the machine.
+        import bridge_server
+
+        return bridge_server.main(argv)
     if role == "xiaomi-settings":
         from bridges.xiaomi import xiaomi_settings
 

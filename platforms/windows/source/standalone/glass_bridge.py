@@ -292,6 +292,16 @@ def _with_kind_and_time(entry: dict) -> dict:
     return item
 
 
+def _is_packaged() -> bool:
+    """Whether the program is the packaged one.
+
+    In the packaged program there is no other project on the machine,
+    so the bridge of the glasses is inside the program itself.
+    """
+
+    return bool(getattr(sys, "frozen", False))
+
+
 def bridge_python() -> Path:
     """The program that runs the bridge of the glasses.
 
@@ -300,6 +310,29 @@ def bridge_python() -> Path:
     """
 
     return bridge_program().parent / ".venv" / "Scripts" / "python.exe"
+
+
+def bridge_command() -> list[str]:
+    """The command that starts the bridge of the glasses.
+
+    In the packaged program the bridge is one of the roles of the
+    program itself, so the same program is started with that role.
+    """
+
+    if _is_packaged():
+        return [
+            sys.executable,
+            "--role",
+            "aiglasses-bridge",
+            "--port",
+            str(GLASS_API_PORT),
+        ]
+    return [
+        str(bridge_python()),
+        str(bridge_program()),
+        "--port",
+        str(GLASS_API_PORT),
+    ]
 
 
 def _may_start_the_bridge() -> bool:
@@ -334,23 +367,26 @@ def _start_the_bridge() -> None:
     away when the bridge is down.
     """
 
-    program = bridge_program()
-    if not program.is_file():
+    command = bridge_command()
+    if not _is_packaged() and not Path(command[1]).is_file():
         return
     try:
         subprocess.Popen(
-            [
-                str(bridge_python()),
-                str(program),
-                "--port",
-                str(GLASS_API_PORT),
-            ],
-            cwd=str(program.parent),
+            command,
+            cwd=str(Path(command[0]).parent),
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except Exception:  # noqa: BLE001 - the glasses are a bonus
         return
-    # The bridge needs a moment to answer, so it is waited for.
+    _wait_for_the_bridge()
+
+
+def _wait_for_the_bridge() -> None:
+    """Wait until the bridge of the glasses answers.
+
+    The bridge needs a moment to start, so it is waited for.
+    """
+
     for _ in range(20):
         time.sleep(0.25)
         try:
