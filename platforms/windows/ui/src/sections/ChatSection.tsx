@@ -44,6 +44,37 @@ export function ChatSection({
     }
   }, [notify, t]);
 
+  // Take the voice of the glasses over BLE, and talk about it.
+  const hearTheGlasses = useCallback(async () => {
+    setBusy(true);
+    try {
+      const answer = await api.glassVoice(6, true, speak);
+      const heard = String(answer.text ?? "");
+      if (!heard) {
+        notify(
+          String(answer.error ?? t("chat.noGlassesVoice")),
+          "error",
+        );
+        return;
+      }
+      setMessages((current) => [
+        ...current,
+        { role: "user", text: heard },
+      ]);
+      const said = String(answer.answer ?? "");
+      if (said) {
+        setMessages((current) => [
+          ...current,
+          { role: "assistant", text: said },
+        ]);
+      }
+    } catch (error) {
+      notify(errorWords(t, error), "error");
+    } finally {
+      setBusy(false);
+    }
+  }, [notify, speak, t]);
+
   // Send the message, with the picture if there is one.
   const send = useCallback(async () => {
     const message = text.trim();
@@ -107,6 +138,13 @@ export function ChatSection({
               disabled={busy}
             >
               {t("chat.takePicture")}
+            </button>
+            <button
+              className="actions__button"
+              onClick={() => void hearTheGlasses()}
+              disabled={busy}
+            >
+              {t("chat.glassesVoice")}
             </button>
             <span className="talk__voice">{t("chat.voiceHint")}</span>
             <button

@@ -1537,6 +1537,38 @@ def _glass_chat(payload: dict) -> dict:
     )
 
 
+def _glass_voice(payload: dict) -> dict:
+    """The voice of the glasses becomes words.
+
+    The glasses send their microphone as Opus packets over BLE.  The
+    bridge of the glasses takes that voice and makes words of it, so
+    the program only asks the bridge.
+    """
+
+    from standalone import glass_bridge
+
+    try:
+        seconds = float(payload.get("seconds") or 6.0)
+    except (TypeError, ValueError):
+        seconds = 6.0
+    seconds = max(1.0, min(60.0, seconds))
+    chat = bool(payload.get("chat"))
+    speak = bool(payload.get("speak"))
+
+    answer = glass_bridge.try_glass(
+        "/voice",
+        {"seconds": seconds, "chat": chat, "speak": speak},
+        timeout=180.0,
+    )
+    if not isinstance(answer, dict) or not answer:
+        return {
+            "ok": False,
+            "error": "the bridge of the glasses did not answer",
+            "text": "",
+        }
+    return answer
+
+
 def _glass_try(way: str, payload: dict) -> dict:
     """Try one thing of the glasses, and say what happened.
 
@@ -1686,6 +1718,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             }
         elif path == "/api/glass/chat" and method == "POST":
             payload = {"ok": True, "data": _glass_chat(_read_body(request))}
+        elif path == "/api/glass/voice" and method == "POST":
+            payload = {"ok": True, "data": _glass_voice(_read_body(request))}
         elif path == "/api/glass/refresh" and method == "POST":
             payload = {"ok": True, "data": context.refresh_glasses()}
         elif path == "/api/glass/agent/test" and method == "POST":

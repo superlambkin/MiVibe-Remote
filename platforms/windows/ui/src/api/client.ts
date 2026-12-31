@@ -307,6 +307,23 @@ export interface GlassChatResult {
   elapsed_s?: number;
 }
 
+export interface GlassVoiceResult {
+  /** Whether the voice of the glasses was taken. */
+  ok: boolean;
+  /** What was heard. */
+  text: string;
+  /** What the agent answered, when it was asked. */
+  answer?: string;
+  /** The reason, when there was no voice. */
+  error?: string;
+  /** How many Opus packets came from the glasses. */
+  packet_count?: number;
+  /** How long the voice was. */
+  duration_s?: number;
+  /** The file of the voice that was taken. */
+  wav_path?: string;
+}
+
 export interface GlassTryResult {
   /** The thing worked. */
   ok: boolean;
@@ -735,6 +752,28 @@ export const api = {
     return request<GlassChatResult>("/api/glass/chat", {
       method: "POST",
       body: JSON.stringify({ message, image, speak }),
+    });
+  },
+  /** Take the voice of the glasses over BLE, and talk about it. */
+  glassVoice: async (
+    seconds = 6,
+    chat = true,
+    speak = false
+  ): Promise<GlassVoiceResult> => {
+    // The glasses send their microphone as Opus packets over BLE.  The
+    // bridge of the glasses takes that voice and makes words of it.
+    if (MOCK_MODE) {
+      return {
+        ok: true,
+        text: "ミウミウです。",
+        answer: "ミウミウです。",
+        packet_count: 42,
+        duration_s: 3.2,
+      };
+    }
+    return request<GlassVoiceResult>("/api/glass/voice", {
+      method: "POST",
+      body: JSON.stringify({ seconds, chat, speak }),
     });
   },
   tryGlass: async (

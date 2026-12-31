@@ -20,6 +20,20 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.6.2",
+    date: "2027-01-01",
+    added: [
+      "AI グラスのチャット画面が「グラスの声で聞く」で、グラスのマイクの声を直接聞ける",
+      "グラスのマイクの音を Bluetooth の音声ではなく BLE（Opus）で取る道筋",
+    ],
+    improved: [
+      "AI グラスのチャット画面が、返答を声で返すという形を保ったまま、グラスの声でも話せる",
+    ],
+    fixed: [
+      "AI グラスの声の評価が PC のマイクに落ちて、グラスの声を測れなかった",
+    ],
+  },
+  {
     version: "0.6.1",
     date: "2027-01-01",
     added: [
