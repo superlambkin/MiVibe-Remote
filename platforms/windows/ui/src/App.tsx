@@ -243,11 +243,17 @@ function Shell() {
     },
     {
       label: t("status.batteryGlasses"),
-      alive: typeof glassesBattery === "number",
+      // The battery is one thing and the connection is another: the
+      // glasses can answer over Bluetooth and still have no battery to
+      // tell.
+      alive:
+        state?.glasses_bluetooth === true || typeof glassesBattery === "number",
       text:
         typeof glassesBattery === "number"
           ? `${t("status.connected")} · ${glassesBattery}%`
-          : t("status.notConnected"),
+          : state?.glasses_bluetooth === true
+            ? t("status.connected")
+            : t("status.notConnected"),
     },
     {
       label: t("preset.active"),
