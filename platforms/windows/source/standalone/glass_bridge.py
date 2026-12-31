@@ -380,10 +380,12 @@ def battery() -> dict:
     if isinstance(answer, dict) and answer.get("data") is not None:
         answer = answer.get("data")
     if not isinstance(answer, dict):
-        return {"battery": None, "error": "the glasses did not answer"}
+        return {"battery": None, "error": "the glasses did not answer", "bluetooth": False}
     return {
         "battery": answer.get("battery"),
         "error": str(answer.get("error") or ""),
+        # 電池と接続は別物。電池が読めなくても、グラスはそこにいる。
+        "bluetooth": bool(answer.get("bluetooth")),
     }
 
 

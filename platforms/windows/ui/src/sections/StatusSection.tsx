@@ -29,10 +29,19 @@ export function StatusSection({
 
   // The battery of the remote and of the glasses, when they are read.
   const battery = state?.battery ?? {};
-  const batteryOf = (level: number | null | undefined) =>
+  // The remote answers with its battery, so the two go together.
+  const remoteOf = (level: number | null | undefined) =>
     typeof level === "number"
       ? `${t("status.connected")} · ${level}%`
       : `${t("status.notConnected")} · —`;
+  // The battery of the glasses, on its own.  Whether they answer over
+  // Bluetooth is another thing, and it is told apart.
+  const batteryOf = (level: number | null | undefined) =>
+    typeof level === "number" ? `${level}%` : "—";
+
+  // Whether the glasses answer over Bluetooth.  None means they have
+  // not been asked yet.
+  const glassesBluetooth = state?.glasses_bluetooth;
 
   const copy = async (name: string, text: string) => {
     const copied = await copyText(text);
@@ -79,13 +88,25 @@ export function StatusSection({
           <div className="stat">
             <div className="stat__label">{t("status.batteryRemote")}</div>
             <div className="stat__value mono" style={{ fontSize: 14 }}>
-              {batteryOf(battery.remote)}
+              {remoteOf(battery.remote)}
             </div>
           </div>
           <div className="stat">
             <div className="stat__label">{t("status.batteryGlasses")}</div>
             <div className="stat__value mono" style={{ fontSize: 14 }}>
               {batteryOf(battery.glasses)}
+            </div>
+          </div>
+          <div className="stat">
+            <div className="stat__label">{t("status.bluetoothGlasses")}</div>
+            <div className="stat__value">
+              <Pill tone={glassesBluetooth ? "ok" : "idle"}>
+                {glassesBluetooth === null || glassesBluetooth === undefined
+                  ? t("status.unknown")
+                  : glassesBluetooth
+                    ? t("status.connected")
+                    : t("status.notConnected")}
+              </Pill>
             </div>
           </div>
           <div className="stat">

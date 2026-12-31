@@ -295,6 +295,10 @@ export function GlassSection({
 
   useEffect(() => {
     void loadWifi();
+    // グラスは後から答えることがある（電源が入った、電池が戻った）。
+    // だから状態を聞き直す。10 秒마다。
+    const timer = window.setInterval(() => void loadWifi(), 10000);
+    return () => window.clearInterval(timer);
   }, [loadWifi]);
 
   const toggleChosen = (name: string) => {

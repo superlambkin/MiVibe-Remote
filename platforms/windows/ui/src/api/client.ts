@@ -72,6 +72,12 @@ export interface AppState {
   status: WorkerStatus;
   /** The battery of the remote and of the glasses, in percent. */
   battery?: { remote?: number | null; glasses?: number | null };
+  /**
+   * Whether the glasses answer over Bluetooth.  It is null when they
+   * have not been asked yet.  The battery is another thing, and it can
+   * be missing while the glasses are there.
+   */
+  glasses_bluetooth?: boolean | null;
   autostart: AutostartState;
   logs: LogEntry[];
   /** The profile that a key with the cycle action switches to now. */

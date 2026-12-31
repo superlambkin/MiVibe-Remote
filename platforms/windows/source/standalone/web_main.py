@@ -343,6 +343,8 @@ class BatteryWatcher:
         answer = glass_bridge.battery()
         level = answer.get("battery")
         self.app.glasses_battery = int(level) if isinstance(level, int) else None
+        # 電池と接続は別物。電池が読めなくても、グラスはそこにいる。
+        self.app.glasses_bluetooth = bool(answer.get("bluetooth"))
         self.app._refresh_tray_title()
 
 
@@ -360,6 +362,9 @@ class WebApp:
         self.tray_icon = None
         # The battery of the glasses, in percent.
         self.glasses_battery: int | None = None
+        # Whether the glasses answer over Bluetooth.  It is None when
+        # they have not been asked yet.
+        self.glasses_bluetooth: bool | None = None
         self.battery = BatteryWatcher(self)
         # The countdown of the capture of the screen.  The layer of the
         # HTTP makes an overlay through this seam, so it does not have
@@ -419,6 +424,11 @@ class WebApp:
             "glasses": self.glasses_battery,
         }
 
+    def _glasses_bluetooth(self) -> bool | None:
+        """Whether the glasses answer over Bluetooth."""
+
+        return self.glasses_bluetooth
+
     def _context(self) -> ApiContext:
         # The context is made once, so the report of the checks is kept
         # and the screen of the checks opens at once.
@@ -439,6 +449,7 @@ class WebApp:
             run_power_action=self._run_power_action,
             recent_keys=self.control.recent,
             battery=self._battery,
+            glasses_bluetooth=self._glasses_bluetooth,
             events=self.events,
             set_window_visible=self.set_window_visible,
             capture_overlay=self.capture_overlay,
@@ -611,8 +622,21 @@ class WebApp:
         else:
             lines.append("RC: not connected")
         glasses = self.glasses_battery
-        if glasses is not None:
-            lines.append(f"GL: connected, {glasses}%")
+        bluetooth = self.glasses_bluetooth
+        if bluetooth is None:
+            # まだ聞いていない。電池で分かる範囲で言う。
+            if glasses is not None:
+                lines.append(f"GL: connected, {glasses}%")
+            else:
+                lines.append("GL: not connected")
+        elif bluetooth:
+            # グラスはいる。電池は読めていないだけ。
+            if glasses is not None:
+                lines.append(f"GL: connected, {glasses}%")
+            else:
+                lines.append("GL: connected")
+        elif glasses is not None:
+            lines.append(f"GL: not connected, {glasses}%")
         else:
             lines.append("GL: not connected")
         return lines

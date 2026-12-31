@@ -114,6 +114,9 @@ class ApiContext:
     recent_keys: Callable[[], list[dict]] | None = None
     # The battery of the remote and of the glasses, in percent.
     battery: Callable[[], dict] = lambda: {}
+    # Whether the glasses answer over Bluetooth.  It is None when they
+    # have not been asked yet.
+    glasses_bluetooth: Callable[[], bool | None] = lambda: None
     foreground_app: Callable[[], Any] | None = None
     events: "EventHub | None" = None
     run_power_action: Callable[[], str] | None = None
@@ -218,6 +221,9 @@ def build_state(context: ApiContext) -> dict:
         # The profile that a key with the cycle action switches to now.
         "cycle_target": cycle_target,
         "battery": context.battery(),
+        # Whether the glasses answer over Bluetooth.  The battery is
+        # another thing, and it can be missing while they are there.
+        "glasses_bluetooth": context.glasses_bluetooth(),
         # The name of every profile of the user, so the window can show it.
         "preset_names": preset_names,
         # The applications that have a profile of their own.
