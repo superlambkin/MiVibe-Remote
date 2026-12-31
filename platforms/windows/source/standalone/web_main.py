@@ -304,13 +304,17 @@ class ForegroundWatcher:
 
 
 class BatteryWatcher:
-    """Ask the glasses now and then, so the window can show their battery.
+    """Ask the glasses now and then, so the window can show their state.
 
     The glasses are asked over Bluetooth, which takes a moment, so it
-    happens in a thread of its own.
+    happens in a thread of its own.  The answer says the battery, the
+    Bluetooth and the network of the glasses.
+
+    The interval is in minutes, so the glasses are left alone long
+    enough to sleep.  The user can ask for a new answer with a click.
     """
 
-    def __init__(self, app: "WebApp", interval: float = 30.0) -> None:
+    def __init__(self, app: "WebApp", interval: float = 60.0) -> None:
         self.app = app
         self.interval = max(5.0, float(interval))
         self.stop_event = threading.Event()
@@ -335,17 +339,29 @@ class BatteryWatcher:
                 _log(f"the battery of the glasses failed {type(exc).__name__}: {exc}")
             self.stop_event.wait(self.interval)
 
-    def refresh(self) -> None:
-        """Ask the glasses for their battery and keep the answer."""
+    def refresh(self, force: bool = False) -> dict:
+        """Ask the glasses for their state and keep the answer.
+
+        The glasses are asked over Bluetooth for the battery, and over
+        the network for the Wi-Fi.  A forced refresh asks them even when
+        the answer is fresh, so the user can ask for a new one.
+        """
 
         from standalone import glass_bridge
 
-        answer = glass_bridge.battery()
+        answer = glass_bridge.battery(fresh=force)
         level = answer.get("battery")
         self.app.glasses_battery = int(level) if isinstance(level, int) else None
         # 電池と接続は別物。電池が読めなくても、グラスはそこにいる。
         self.app.glasses_bluetooth = bool(answer.get("bluetooth"))
+        wifi = glass_bridge.wifi_state(force=force)
+        self.app.glasses_wifi = wifi if isinstance(wifi, dict) else {}
         self.app._refresh_tray_title()
+        return {
+            "battery": self.app.glasses_battery,
+            "bluetooth": self.app.glasses_bluetooth,
+            "wifi": self.app.glasses_wifi,
+        }
 
 
 class WebApp:
@@ -365,7 +381,9 @@ class WebApp:
         # Whether the glasses answer over Bluetooth.  It is None when
         # they have not been asked yet.
         self.glasses_bluetooth: bool | None = None
-        self.battery = BatteryWatcher(self)
+        # The network of the glasses, as the screen shows it.
+        self.glasses_wifi: dict = {}
+        self.battery = BatteryWatcher(self, self._glasses_refresh_seconds())
         # The countdown of the capture of the screen.  The layer of the
         # HTTP makes an overlay through this seam, so it does not have
         # to import the module of the windows itself.
@@ -424,6 +442,33 @@ class WebApp:
             "glasses": self.glasses_battery,
         }
 
+    def _glasses_refresh_seconds(self) -> float:
+        """How often the state of the glasses is asked, in seconds.
+
+        The setting is in minutes, so the glasses are left alone long
+        enough to sleep.
+        """
+
+        try:
+            config = load_config(CONFIG_PATH)
+        except Exception:  # noqa: BLE001 - the setting is a help
+            return 60.0
+        try:
+            minutes = float(config.get("glasses_refresh_minutes", 1) or 1)
+        except (TypeError, ValueError):
+            minutes = 1.0
+        return max(1.0, minutes) * 60.0
+
+    def _glasses_wifi(self) -> dict:
+        """The network of the glasses, as the screen shows it."""
+
+        return self.glasses_wifi
+
+    def refresh_glasses(self) -> dict:
+        """Ask the glasses for a fresh answer, and give it back."""
+
+        return self.battery.refresh(force=True)
+
     def _glasses_bluetooth(self) -> bool | None:
         """Whether the glasses answer over Bluetooth."""
 
@@ -450,6 +495,8 @@ class WebApp:
             recent_keys=self.control.recent,
             battery=self._battery,
             glasses_bluetooth=self._glasses_bluetooth,
+            glasses_wifi=self._glasses_wifi,
+            refresh_glasses=self.refresh_glasses,
             events=self.events,
             set_window_visible=self.set_window_visible,
             capture_overlay=self.capture_overlay,

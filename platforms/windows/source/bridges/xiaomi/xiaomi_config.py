@@ -863,6 +863,10 @@ def default_config() -> dict:
         "preset_follow_foreground": False,
         "preset_process_map": {},
         "raw_mapping_enabled": True,
+        # How often the state of the glasses is asked, in minutes.  The
+        # glasses are left alone long enough to sleep, and the user can
+        # ask for a new answer with a click.
+        "glasses_refresh_minutes": 1,
         "tv_action_ready_delay": 2.0,
         "special_key_hook_enabled": True,
         "hid_report_tap_enabled": True,

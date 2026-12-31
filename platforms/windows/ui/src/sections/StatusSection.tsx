@@ -42,6 +42,19 @@ export function StatusSection({
   // Whether the glasses answer over Bluetooth.  None means they have
   // not been asked yet.
   const glassesBluetooth = state?.glasses_bluetooth;
+  // The network of the glasses, as the bridge told it.
+  const glassesWifi = state?.glasses_wifi;
+
+  // Ask the glasses for a new answer, and show it.
+  const refreshTheGlasses = async () => {
+    try {
+      await api.refreshGlasses();
+      notify(t("status.refreshGlassesDone"), "ok");
+      onChanged?.();
+    } catch (error) {
+      notify(errorWords(t, error), "error");
+    }
+  };
 
   const copy = async (name: string, text: string) => {
     const copied = await copyText(text);
@@ -97,7 +110,11 @@ export function StatusSection({
               {batteryOf(battery.glasses)}
             </div>
           </div>
-          <div className="stat">
+          <div
+            className="stat stat--clickable"
+            onClick={() => void refreshTheGlasses()}
+            title={t("status.refreshGlassesHint")}
+          >
             <div className="stat__label">{t("status.bluetoothGlasses")}</div>
             <div className="stat__value">
               <Pill tone={glassesBluetooth ? "ok" : "idle"}>
@@ -107,6 +124,18 @@ export function StatusSection({
                     ? t("status.connected")
                     : t("status.notConnected")}
               </Pill>
+            </div>
+          </div>
+          <div
+            className="stat stat--clickable"
+            onClick={() => void refreshTheGlasses()}
+            title={t("status.refreshGlassesHint")}
+          >
+            <div className="stat__label">{t("status.wifiGlasses")}</div>
+            <div className="stat__value mono" style={{ fontSize: 14 }}>
+              {glassesWifi?.connected
+                ? `${glassesWifi.ssid || "—"} · ${glassesWifi.interface || "—"}`
+                : t("status.notConnected")}
             </div>
           </div>
           <div className="stat">
