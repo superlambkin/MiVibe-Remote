@@ -36,7 +36,7 @@ APPDATA = Path(os.environ.get("APPDATA", str(Path.home()))) / os.environ.get(
 CONFIG_PATH = APPDATA / "xiaomi.json"
 KEYS_CONFIG_PATH = APPDATA / "xiaomi_keys.json"
 
-APP_VERSION = "0.5.3"
+APP_VERSION = "0.5.4"
 APP_VERSION = os.environ.get("REMOTE_BRIDGE_XIAOMI_VERSION", APP_VERSION)
 MAPPING_SCHEMA_VERSION = 3
 
@@ -863,6 +863,10 @@ def default_config() -> dict:
         "preset_follow_foreground": False,
         "preset_process_map": {},
         "raw_mapping_enabled": True,
+        # How often the state of the glasses is asked, in minutes.  The
+        # glasses are left alone long enough to sleep, and the user can
+        # ask for a new answer with a click.
+        "glasses_refresh_minutes": 1,
         "tv_action_ready_delay": 2.0,
         "special_key_hook_enabled": True,
         "hid_report_tap_enabled": True,

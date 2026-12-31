@@ -78,6 +78,17 @@ export interface AppState {
    * be missing while the glasses are there.
    */
   glasses_bluetooth?: boolean | null;
+  /** The network of the glasses, as the bridge told it. */
+  glasses_wifi?: {
+    /** Whether this machine is on the network of the glasses. */
+    connected?: boolean;
+    /** The name of the network. */
+    ssid?: string;
+    /** The card that is on it. */
+    interface?: string;
+    /** Whether the glasses answer over Bluetooth. */
+    bluetooth_connected?: boolean;
+  };
   autostart: AutostartState;
   logs: LogEntry[];
   /** The profile that a key with the cycle action switches to now. */
@@ -458,6 +469,27 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ timeout, instruction }),
     });
+  },
+  refreshGlasses: async () => {
+    // Ask the glasses for a fresh answer: the battery, the Bluetooth
+    // and the network they are on.
+    if (MOCK_MODE) {
+      return {
+        battery: 42,
+        bluetooth: true,
+        wifi: { connected: false, ssid: "", interface: "" },
+      };
+    }
+    return request<{
+      battery: number | null;
+      bluetooth: boolean;
+      wifi: {
+        connected?: boolean;
+        ssid?: string;
+        interface?: string;
+        bluetooth_connected?: boolean;
+      };
+    }>("/api/glass/refresh", { method: "POST", body: "{}" });
   },
   showMarker: async (x: number, y: number) => {
     if (MOCK_MODE) {

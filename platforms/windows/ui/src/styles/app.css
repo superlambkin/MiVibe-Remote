@@ -743,6 +743,20 @@
   padding: 15px 17px;
 }
 
+/* The glasses can be asked again, so their state is pressed. */
+.stat--clickable {
+  cursor: pointer;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+
+.stat--clickable:hover {
+  border-color: var(--line);
+}
+
+.stat--clickable:active {
+  transform: translateY(1px);
+}
+
 .stat__label {
   font-family: var(--font-mono);
   font-size: 10.5px;

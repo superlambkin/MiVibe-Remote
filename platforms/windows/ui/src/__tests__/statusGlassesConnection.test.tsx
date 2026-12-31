@@ -36,7 +36,7 @@ describe("the connection of the glasses in the state", () => {
     renderStatus(theState(false, null));
 
     expect(screen.getByText("AI グラスの Bluetooth")).toBeTruthy();
-    expect(screen.getByText("未接続")).toBeTruthy();
+    expect(screen.getAllByText("未接続").length).toBeGreaterThan(0);
   });
 
   it("shows the battery of the glasses on its own", () => {

@@ -44,7 +44,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.5.3";
+const FALLBACK_VERSION = "0.5.4";
 
 function readStoredTheme(): Theme {
   try {
@@ -280,7 +280,7 @@ function Shell() {
 
         <div className="rail__foot">
           <div>MyVibeRemote {version}</div>
-          <div>GPL-3.0 · fork of wyuzhi/MiVibe-Remote</div>
+          <div>Xiaomi Bluetooth Remote 2 Pro · AI グラス</div>
         </div>
       </aside>
 

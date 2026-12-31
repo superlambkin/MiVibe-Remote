@@ -117,6 +117,10 @@ class ApiContext:
     # Whether the glasses answer over Bluetooth.  It is None when they
     # have not been asked yet.
     glasses_bluetooth: Callable[[], bool | None] = lambda: None
+    # The network of the glasses, as the screen shows it.
+    glasses_wifi: Callable[[], dict] = lambda: {}
+    # Ask the glasses for a fresh answer, and give it back.
+    refresh_glasses: Callable[[], dict] = lambda: {}
     foreground_app: Callable[[], Any] | None = None
     events: "EventHub | None" = None
     run_power_action: Callable[[], str] | None = None
@@ -224,6 +228,8 @@ def build_state(context: ApiContext) -> dict:
         # Whether the glasses answer over Bluetooth.  The battery is
         # another thing, and it can be missing while they are there.
         "glasses_bluetooth": context.glasses_bluetooth(),
+        # The network of the glasses, so the screen can show it.
+        "glasses_wifi": context.glasses_wifi(),
         # The name of every profile of the user, so the window can show it.
         "preset_names": preset_names,
         # The applications that have a profile of their own.
@@ -1653,6 +1659,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                 "ok": True,
                 "data": _glass_wifi_connect(False),
             }
+        elif path == "/api/glass/refresh" and method == "POST":
+            payload = {"ok": True, "data": context.refresh_glasses()}
         elif path == "/api/glass/agent/test" and method == "POST":
             payload = {
                 "ok": True,

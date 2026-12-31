@@ -363,20 +363,24 @@ def _start_the_bridge() -> None:
             continue
 
 
-def battery() -> dict:
+def battery(fresh: bool = False) -> dict:
     """The battery of the glasses, in percent.
 
     The glasses are asked over Bluetooth through their bridge, so it
     takes a moment.  When they do not answer, the reason is returned.
+
+    A fresh reading asks the glasses even when the bridge has the
+    answer already, so the user can ask for a new one with a click.
     """
 
-    answer = _ask_json("/battery", timeout=20.0)
+    path = "/battery?fresh=1" if fresh else "/battery"
+    answer = _ask_json(path, timeout=20.0)
     if answer is None and _may_start_the_bridge():
         # The bridge of the glasses was not there, so it is started and
         # the answer is asked again.  The user does not have to start it
         # by hand.
         _start_the_bridge()
-        answer = _ask_json("/battery", timeout=20.0, ignore_the_cache=True)
+        answer = _ask_json(path, timeout=20.0, ignore_the_cache=True)
     if isinstance(answer, dict) and answer.get("data") is not None:
         answer = answer.get("data")
     if not isinstance(answer, dict):
@@ -430,15 +434,19 @@ def disconnect_glasses_wifi() -> dict:
     return answer
 
 
-def wifi_state() -> dict:
+def wifi_state(force: bool = False) -> dict:
     """The state of the Wi-Fi of the glasses, as the bridge tells it.
 
     The picture of the glasses comes over Wi-Fi, so the state of that
     Wi-Fi tells whether the picture can come.
+
+    A forced state asks the glasses over Bluetooth as well, so the
+    answer is fresh.
     """
 
     # 網が切り替わるときに netsh は時間がかかる。だから少し長く待つ。
-    answer = _ask_json("/wifi", method="GET", timeout=30.0)
+    path = "/wifi?force=1" if force else "/wifi"
+    answer = _ask_json(path, method="GET", timeout=30.0)
     if isinstance(answer, dict) and answer.get("data") is not None:
         answer = answer.get("data")
     if not isinstance(answer, dict):

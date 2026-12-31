@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-  [string] $Version = "0.5.3",
+  [string] $Version = "0.5.4",
   [string[]] $Product = @("xiaomi"),
   [switch] $AllowUnsignedCandidate,
   [string] $PythonExecutable = "",
@@ -83,28 +83,10 @@ $productCatalog = @{
     Entry = "source\standalone\web_main.py"
     OutputPrefix = "MiVibeRemoteSetup"
   }
-  t1 = [pscustomobject]@{
-    Id = "t1"
-    Spec = "T1RemoteBridge.spec"
-    Folder = "T1RemoteBridge"
-    Exe = "T1RemoteBridge.exe"
-    Setup = "T1RemoteBridgeSetup.iss"
-    Entry = "source\standalone\t1_main.py"
-    OutputPrefix = "T1RemoteBridgeSetup"
-  }
-  v60 = [pscustomobject]@{
-    Id = "v60"
-    Spec = "V60PenBridge.spec"
-    Folder = "V60PenBridge"
-    Exe = "V60PenBridge.exe"
-    Setup = "V60PenBridgeSetup.iss"
-    Entry = "source\standalone\v60_main.py"
-    OutputPrefix = "V60PenBridgeSetup"
-  }
 }
 $unknownProducts = @($Product | Where-Object { -not $productCatalog.ContainsKey($_) })
 if ($unknownProducts.Count -gt 0) {
-  throw "Unsupported product: $($unknownProducts -join ', '). Expected xiaomi, t1, or v60."
+  throw "Unsupported product: $($unknownProducts -join ', '). Expected xiaomi."
 }
 $selectedProducts = @($Product | Select-Object -Unique | ForEach-Object {
   $productCatalog[$_]
@@ -271,9 +253,6 @@ foreach ($productDefinition in $selectedProducts) {
   if ($archiveListing -match '(?i)customer_(entry|license)|\blicensing(?:[.\\/]|$)|hardened|nuitka') {
     throw "$($productDefinition.Id) package contains licensing or anti-reversing code"
   }
-  if ($productDefinition.Id -eq 'xiaomi' -and $archiveListing -match 'bridges\.(t1|hanvon)') {
-    throw "Xiaomi package contains another hardware bridge"
-  }
   if ($productDefinition.Id -eq 'xiaomi') {
     foreach ($requiredWinRtModule in @(
       'winrt.windows.foundation',
@@ -300,20 +279,6 @@ foreach ($productDefinition in $selectedProducts) {
     if ($packagedUpdateConfig.appcast_url -ne $UpdateAppcastUrl.Trim() -or
         $packagedUpdateConfig.ed25519_public_key -ne $UpdatePublicKey.Trim()) {
       throw "Xiaomi package update configuration does not match this build"
-    }
-  }
-  if ($productDefinition.Id -eq 't1' -and $archiveListing -match 'bridges\.(xiaomi|hanvon|audio\.audio_router)') {
-    throw "T1 package contains another bridge or virtual audio router"
-  }
-  if ($productDefinition.Id -eq 'v60' -and $archiveListing -match 'bridges\.(xiaomi|t1|audio\.audio_router)') {
-    throw "V60 package contains another bridge or virtual audio router"
-  }
-  if ($productDefinition.Id -in @('t1','v60')) {
-    $forbiddenFiles = @(Get-ChildItem -LiteralPath $folder -Recurse -File | Where-Object {
-      $_.Name -match '(?i)vbcable|portaudio|sounddevice|numpy|frida|winrt'
-    })
-    if ($forbiddenFiles.Count -gt 0) {
-      throw "$($productDefinition.Id) package contains virtual-audio or Xiaomi-only files: $($forbiddenFiles.FullName -join ', ')"
     }
   }
   $signature = Get-AuthenticodeSignature -LiteralPath $exe
