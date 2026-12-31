@@ -281,10 +281,6 @@ foreach ($productDefinition in $selectedProducts) {
       throw "Xiaomi package update configuration does not match this build"
     }
   }
-    if ($forbiddenFiles.Count -gt 0) {
-      throw "$($productDefinition.Id) package contains virtual-audio or Xiaomi-only files: $($forbiddenFiles.FullName -join ', ')"
-    }
-  }
   $signature = Get-AuthenticodeSignature -LiteralPath $exe
   if (-not $AllowUnsignedCandidate -and $signature.Status -ne 'Valid') {
     throw "$($productDefinition.Id) executable is unsigned; use -AllowUnsignedCandidate only for local candidates"
