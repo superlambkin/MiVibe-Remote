@@ -20,6 +20,19 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.6.1",
+    date: "2027-01-01",
+    added: [
+      "AI グラスの Bluetooth の橋が、グラスが広告していなくても Windows の機器表から届く",
+    ],
+    improved: [
+      "AI グラスの Bluetooth の橋が、グラスが広告していなくても Windows の機器表から到達する",
+    ],
+    fixed: [
+      "グラスが眠っていると、AI グラスの Bluetooth の橋が「見つからない」と言っていた",
+    ],
+  },
+  {
     version: "0.6.0",
     date: "2027-01-01",
     added: [
