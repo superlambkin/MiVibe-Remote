@@ -20,6 +20,19 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.5.9",
+    date: "2026-12-31",
+    added: [
+      "AI グラスの橋が起こすプログラムは、コンソールの窓を出さない",
+    ],
+    improved: [
+      "状態の取得や CLI の実行で、黒い窓が点滅しなくなった",
+    ],
+    fixed: [
+      "AI グラスの Bluetooth の橋が netsh や CLI を起こすたび、コンソールの窓が点滅していた",
+    ],
+  },
+  {
     version: "0.5.8",
     date: "2026-12-31",
     added: [
