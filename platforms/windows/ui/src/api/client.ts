@@ -290,6 +290,23 @@ export interface WifiStatus {
   glasses_connected: boolean;
 }
 
+export interface GlassChatResult {
+  /** What the agent said. */
+  answer: string;
+  /** The same words, under the other name. */
+  text?: string;
+  /** The picture that was put into the talk. */
+  image?: string;
+  /** The model that answered. */
+  model?: string;
+  /** Who answered. */
+  source?: string;
+  /** Whether the answer was spoken. */
+  spoken?: boolean;
+  /** How long it took. */
+  elapsed_s?: number;
+}
+
 export interface GlassTryResult {
   /** The thing worked. */
   ok: boolean;
@@ -698,6 +715,28 @@ export const api = {
     });
   },
   /** Try one thing of the glasses, so the user can see that it works. */
+  glassChat: async (
+    message: string,
+    image = "",
+    speak = false
+  ): Promise<GlassChatResult> => {
+    // The talk with the agent.  The picture of the glasses can be put
+    // into it, and the answer can be spoken.
+    if (MOCK_MODE) {
+      return {
+        answer: "ミウミウです。",
+        text: "ミウミウです。",
+        image,
+        model: "mock",
+        source: "mock",
+        spoken: speak,
+      };
+    }
+    return request<GlassChatResult>("/api/glass/chat", {
+      method: "POST",
+      body: JSON.stringify({ message, image, speak }),
+    });
+  },
   tryGlass: async (
     way: "ble" | "wifi" | "agent",
     question = ""

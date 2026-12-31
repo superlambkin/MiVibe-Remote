@@ -1512,6 +1512,31 @@ def _wifi_status() -> dict:
     }
 
 
+def _glass_chat(payload: dict) -> dict:
+    """The talk with the agent, with the picture of the glasses if there is one.
+
+    The bridge asks the agent and can speak the answer, so the program
+    only asks the bridge.
+    """
+
+    from standalone import glass_bridge
+
+    message = str(payload.get("message") or "").strip()
+    image = str(payload.get("image") or "").strip()
+    speak = bool(payload.get("speak"))
+    if not message and not image:
+        raise ApiError(
+            400,
+            "メッセージか画像がありません",
+            key="api.error.noChatMessage",
+        )
+    return glass_bridge.try_glass(
+        "/chat",
+        {"message": message, "image": image, "speak": speak},
+        timeout=180.0,
+    )
+
+
 def _glass_try(way: str, payload: dict) -> dict:
     """Try one thing of the glasses, and say what happened.
 
@@ -1659,6 +1684,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                 "ok": True,
                 "data": _glass_wifi_connect(False),
             }
+        elif path == "/api/glass/chat" and method == "POST":
+            payload = {"ok": True, "data": _glass_chat(_read_body(request))}
         elif path == "/api/glass/refresh" and method == "POST":
             payload = {"ok": True, "data": context.refresh_glasses()}
         elif path == "/api/glass/agent/test" and method == "POST":

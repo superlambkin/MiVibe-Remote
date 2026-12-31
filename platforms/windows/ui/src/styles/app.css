@@ -736,6 +736,98 @@
   gap: 14px;
 }
 
+/* The talk with the agent about the pictures of the glasses. */
+.talk {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.talk__log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.talk__empty {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.talk__message {
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+  padding: 11px 13px;
+  max-width: 78%;
+}
+
+.talk__message--user {
+  align-self: flex-end;
+  background: var(--ink-800);
+}
+
+.talk__message--assistant {
+  align-self: flex-start;
+  background: var(--ink-850);
+}
+
+.talk__who {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-bottom: 6px;
+}
+
+.talk__text {
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.talk__image {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.talk__tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.talk__attached {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.talk__input {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.talk__box {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: var(--ink-850);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius);
+  color: var(--text);
+  padding: 10px 12px;
+  font-size: 13.5px;
+}
+
 .stat {
   background: linear-gradient(180deg, var(--ink-800), var(--ink-850));
   border: 1px solid var(--line-faint);

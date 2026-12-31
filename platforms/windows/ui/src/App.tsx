@@ -11,6 +11,7 @@ import { HelpSection } from "./sections/HelpSection";
 import { ProfilePanel } from "./sections/ProfilePanel";
 import { PresetSection } from "./sections/PresetSection";
 import { GlassSection } from "./sections/GlassSection";
+import { ChatSection } from "./sections/ChatSection";
 import { IconSection } from "./sections/IconSection";
 import { KeyMonitor } from "./sections/KeyMonitor";
 import { useAppEvents } from "./components/useAppEvents";
@@ -19,6 +20,7 @@ type SectionId =
   | "buttons"
   | "presets"
   | "glass"
+  | "chat"
   | "settings"
   | "doctor"
   | "monitor"
@@ -30,6 +32,7 @@ const SECTION_IDS: SectionId[] = [
   "buttons",
   "presets",
   "glass",
+  "chat",
   "settings",
   "doctor",
   "monitor",
@@ -69,12 +72,13 @@ const SECTION_GLYPHS: Record<SectionId, string> = {
   buttons: "01",
   presets: "02",
   glass: "03",
-  settings: "04",
-  doctor: "05",
-  monitor: "06",
-  status: "07",
-  icons: "08",
-  help: "09",
+  chat: "04",
+  settings: "05",
+  doctor: "06",
+  monitor: "07",
+  status: "08",
+  icons: "09",
+  help: "10",
 };
 
 interface ToastState {
@@ -163,6 +167,7 @@ function Shell() {
           ["buttons", t("nav.buttons")],
           ["presets", t("nav.presets")],
           ["glass", t("nav.glass")],
+          ["chat", t("nav.chat")],
           ["settings", t("nav.settings")],
           ["doctor", t("nav.doctor")],
           ["monitor", t("nav.monitor")],
@@ -178,6 +183,7 @@ function Shell() {
     buttons: t("nav.buttons"),
     presets: t("nav.presets"),
     glass: t("nav.glass"),
+    chat: t("nav.chat"),
     settings: t("nav.settings"),
     doctor: t("nav.doctor"),
     monitor: t("nav.monitor"),
@@ -190,6 +196,7 @@ function Shell() {
     buttons: t("buttons.hint"),
     presets: t("preset.detailHint"),
     glass: t("glass.hint"),
+    chat: t("chat.hint"),
     settings: t("app.subtitle"),
     doctor: t("doctor.hint"),
     monitor: t("monitor.hint"),
@@ -391,6 +398,7 @@ function Shell() {
               />
             ) : null}
             {section === "glass" ? <GlassSection notify={notify} /> : null}
+            {section === "chat" ? <ChatSection notify={notify} /> : null}
             {section === "settings" ? (
               <SettingsSection
                 config={state?.config ?? {}}
