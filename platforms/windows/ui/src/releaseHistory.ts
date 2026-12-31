@@ -20,6 +20,19 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.5.6",
+    date: "2026-12-31",
+    added: [
+      "AI グラスのブリッジが引数を受け取るようにする（他のプログラムから起こせる）",
+    ],
+    improved: [
+      "AI グラスのブリッジは、他のプログラムからも起こせるようになった",
+    ],
+    fixed: [
+      "同梱した AI グラスの Bluetooth ブリッジが引数を取らず、起きなかった",
+    ],
+  },
+  {
     version: "0.5.5",
     date: "2026-12-31",
     added: [
