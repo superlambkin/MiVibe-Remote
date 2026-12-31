@@ -20,6 +20,19 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.5.7",
+    date: "2026-12-31",
+    added: [
+      "AI グラスの状態を読み直すとき、グラスは 1 回だけ 찾는",
+    ],
+    improved: [
+      "AI グラスの状態の読み直しが速くなった（BLE の接触が 1 回になる）",
+    ],
+    fixed: [
+      "AI グラスの Bluetooth の状態を読み直すときの待ち時間が短くなった",
+    ],
+  },
+  {
     version: "0.5.6",
     date: "2026-12-31",
     added: [

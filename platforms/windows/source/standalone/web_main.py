@@ -41,7 +41,7 @@ from bridges.xiaomi.xiaomi_config import (
 
 LOG_DIR = APPDATA / "logs"
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.5.6"
+APP_VERSION = "0.5.7"
 
 
 def _log(message: str) -> None:
@@ -349,13 +349,15 @@ class BatteryWatcher:
 
         from standalone import glass_bridge
 
-        answer = glass_bridge.battery(fresh=force)
+        # The glasses are asked once: the network answer comes with the
+        # contact, and the battery is in the memory of the bridge.
+        wifi = glass_bridge.wifi_state(force=force)
+        self.app.glasses_wifi = wifi if isinstance(wifi, dict) else {}
+        answer = glass_bridge.battery(fresh=False)
         level = answer.get("battery")
         self.app.glasses_battery = int(level) if isinstance(level, int) else None
         # 電池と接続は別物。電池が読めなくても、グラスはそこにいる。
         self.app.glasses_bluetooth = bool(answer.get("bluetooth"))
-        wifi = glass_bridge.wifi_state(force=force)
-        self.app.glasses_wifi = wifi if isinstance(wifi, dict) else {}
         self.app._refresh_tray_title()
         return {
             "battery": self.app.glasses_battery,
