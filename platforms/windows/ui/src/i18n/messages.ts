@@ -332,8 +332,6 @@ export const ja = {
 
   "about.title": "MyVibeRemote について",
   "about.version": "バージョン",
-  "about.upstream": "元プロジェクト",
-  "about.license": "ライセンス",
   "about.note": "React の画面は、ローカルの Python プロセスが提供する API で動作しています。",
 
   "help.history": "変更履歴",
@@ -748,8 +746,6 @@ export const zh: Record<keyof typeof ja, string> = {
   "icon.name.brown": "棕色",
   "icon.name.yellow": "黄色",
   "about.version": "版本",
-  "about.upstream": "上游项目",
-  "about.license": "许可证",
   "about.note": "React 前端由本地 Python 进程提供的 API 驱动。",
 
   "help.history": "变更历史",
@@ -1162,8 +1158,6 @@ export const en: Record<keyof typeof ja, string> = {
   "icon.name.brown": "Brown",
   "icon.name.yellow": "Yellow",
   "about.version": "Version",
-  "about.upstream": "Upstream project",
-  "about.license": "License",
   "about.note": "The React front end is driven by the API of the local Python process.",
 
   "help.history": "History",

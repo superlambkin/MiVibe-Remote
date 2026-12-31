@@ -1,4 +1,9 @@
-"""Author and social-profile assets used by the Windows About window."""
+"""The information of the program that the About window shows.
+
+The window shows the name of the program and its version.  There are
+no social profiles: the pictures of an author are not part of this
+program.
+"""
 
 from __future__ import annotations
 
@@ -8,9 +13,10 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-AUTHOR_NAME = "起司"
-WECHAT_ID = "wydyid"
-AUTHOR_LINE = f"起司制作 · 微信 {WECHAT_ID}"
+PROGRAM_NAME = "MyVibeRemote"
+AUTHOR_NAME = "MyVibeRemote"
+WECHAT_ID = ""
+AUTHOR_LINE = "MyVibeRemote"
 
 
 @dataclass(frozen=True)
@@ -25,13 +31,8 @@ class SocialProfile:
         return f"{self.platform} {self.handle}，账号 {self.account_id}"
 
 
-SOCIAL_PROFILES = (
-    SocialProfile("抖音", "@起司", "56257686125", "AuthorDouyin.jpg"),
-    SocialProfile("小红书", "起司", "5668049267", "AuthorXiaohongshu.jpg"),
-)
-ABOUT_IMAGE_FILENAMES = frozenset(
-    profile.image_filename for profile in SOCIAL_PROFILES
-)
+SOCIAL_PROFILES: tuple[SocialProfile, ...] = ()
+ABOUT_IMAGE_FILENAMES = frozenset()
 
 
 def about_resource_root() -> Path:

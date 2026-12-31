@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""One-tray supervisor for the Xiaomi, T1 and Hanvon remote bridges."""
+"""One-tray supervisor for the Xiaomi remote bridge."""
 
 from __future__ import annotations
 
@@ -35,8 +35,6 @@ APP_VERSION = "0.6.29"
 DEFAULT_COMMUNITY_URL = "https://ai.2655ai.com/voice#community"
 VB_CABLE_URL = "https://vb-audio.com/Cable/"
 SHOW_PORT = 28690
-T1_CONTROL_PORT = 30682
-HANVON_CONTROL_PORT = 30683
 CREATE_NO_WINDOW = 0x08000000
 
 APPDATA = Path(os.environ.get("APPDATA", str(Path.home()))) / APP_ID
@@ -44,8 +42,6 @@ LOG_DIR = APPDATA / "logs"
 CONFIG_PATH = APPDATA / "config.json"
 HUB_LOG = LOG_DIR / "hub.log"
 XIAOMI_CONFIG_PATH = APPDATA / "xiaomi.json"
-T1_APPDATA = Path(os.environ.get("APPDATA", str(Path.home()))) / "iPazzPortRemoteBridge"
-T1_LOG_PATH = T1_APPDATA / "logs" / "bridge.log"
 
 _LOG_LOCK = threading.Lock()
 _APP_MUTEX = None
@@ -54,11 +50,7 @@ INTERNAL_ROLES = frozenset(
         "audio",
         "xiaomi-worker",
         "xiaomi-hid-injector",
-        "t1-worker",
-        "hanvon-worker",
         "xiaomi-settings",
-        "t1-settings",
-        "hanvon-settings",
     }
 )
 
@@ -88,7 +80,7 @@ def default_config() -> dict:
         "auto_restart": True,
         "start_minimized": True,
         "community_url": DEFAULT_COMMUNITY_URL,
-        "enabled": {"xiaomi": True, "t1": True, "hanvon": True},
+        "enabled": {"xiaomi": True},
     }
 
 
@@ -131,36 +123,6 @@ def save_config(config: dict) -> None:
             temp_path.unlink(missing_ok=True)
         except OSError:
             pass
-
-
-def t1_control_request(op: str, timeout: float = 0.5) -> dict:
-    request_id = uuid.uuid4().hex
-    payload = json.dumps({"op": op, "request_id": request_id}).encode("utf-8")
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
-        client.settimeout(timeout)
-        client.sendto(payload, ("127.0.0.1", T1_CONTROL_PORT))
-        response, _ = client.recvfrom(4096)
-    result = json.loads(response.decode("utf-8"))
-    if result.get("request_id") != request_id:
-        raise RuntimeError("T1 status response did not match the request")
-    if not result.get("ok"):
-        raise RuntimeError(str(result.get("error") or "T1 control failed"))
-    return result
-
-
-def hanvon_control_request(op: str, timeout: float = 0.5) -> dict:
-    request_id = uuid.uuid4().hex
-    payload = json.dumps({"op": op, "request_id": request_id}).encode("utf-8")
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
-        client.settimeout(timeout)
-        client.sendto(payload, ("127.0.0.1", HANVON_CONTROL_PORT))
-        response, _ = client.recvfrom(4096)
-    result = json.loads(response.decode("utf-8"))
-    if result.get("request_id") != request_id:
-        raise RuntimeError("Hanvon status response did not match the request")
-    if not result.get("ok"):
-        raise RuntimeError(str(result.get("error") or "Hanvon control failed"))
-    return result
 
 
 def open_folder(path: Path) -> None:
@@ -224,19 +186,14 @@ def cleanup_legacy_processes() -> None:
             )
             if (
                 name not in {"python.exe", "pythonw.exe"}
-                and not name.startswith("hanvonpenbridge")
                 and not dispatched_role
             ):
                 continue
             legacy = (
                 dispatched_role
-                or name.startswith("hanvonpenbridge")
                 or "atvv_live_bridge.py" in command
                 or "vb_cable_sink.py" in command
                 or "audio_router.py" in command
-                or "ipazzport" in command
-                or "voice_typing_hid.py" in command
-                or "hanvon_headless.py" in command
             )
             if legacy:
                 matches.append(process)
@@ -316,26 +273,7 @@ class ManagedBridge:
         process = self.process
         self.process = None
         if process is not None and process.poll() is None:
-            if self.spec.bridge_id == "t1":
-                try:
-                    status = t1_control_request("status", timeout=0.35)
-                    if int(status.get("pid") or 0) == process.pid:
-                        t1_control_request("shutdown", timeout=2.0)
-                        process.wait(timeout=3.0)
-                        app_log(f"graceful stop t1 pid={process.pid}")
-                except Exception as exc:
-                    app_log(f"graceful stop fallback t1 pid={process.pid}: {exc}")
-            elif self.spec.bridge_id == "hanvon":
-                try:
-                    status = hanvon_control_request("status", timeout=0.35)
-                    if int(status.get("pid") or 0) == process.pid:
-                        hanvon_control_request("shutdown", timeout=2.0)
-                        process.wait(timeout=4.0)
-                        app_log(f"graceful stop hanvon pid={process.pid}")
-                except Exception as exc:
-                    app_log(
-                        f"graceful stop fallback hanvon pid={process.pid}: {exc}"
-                    )
+
             try:
                 if process.poll() is None:
                     process.terminate()
@@ -389,35 +327,12 @@ class ManagedBridge:
 class BridgeManager:
     def __init__(self, config: dict):
         self.config = config
-        t1_config = (
-            Path(os.environ.get("APPDATA", str(Path.home())))
-            / "iPazzPortRemoteBridge"
-            / "config.json"
-        )
         specs = (
             BridgeSpec(
                 "xiaomi",
-                "小米蓝牙遥控器 2",
+                "Xiaomi Bluetooth Remote 2 Pro",
                 "xiaomi-worker",
                 ("--config", str(XIAOMI_CONFIG_PATH)),
-            ),
-            BridgeSpec(
-                "t1",
-                "谷歌 T1",
-                "t1-worker",
-                (
-                    "--config",
-                    str(t1_config),
-                    "--control-port",
-                    str(T1_CONTROL_PORT),
-                ),
-                log_path=T1_LOG_PATH,
-            ),
-            BridgeSpec(
-                "hanvon",
-                "汉王 V60",
-                "hanvon-worker",
-                ("--control-port", str(HANVON_CONTROL_PORT)),
             ),
         )
         self.bridges = {
@@ -526,19 +441,6 @@ class BridgeManager:
 
     def running_count(self) -> int:
         return sum(1 for bridge in self.bridges.values() if bridge.alive)
-
-    def t1_runtime_status(self) -> dict:
-        bridge = self.bridges["t1"]
-        if not bridge.alive:
-            return {"voice_active": False}
-        try:
-            status = t1_control_request("status", timeout=0.2)
-            if int(status.get("pid") or 0) == bridge.process.pid:
-                return status
-        except Exception:
-            pass
-        return {"voice_active": False, "unavailable": True}
-
 
 def bridge_toggle_label(enabled: bool) -> str:
     """Return an unambiguous label for a bridge enable toggle."""
@@ -874,16 +776,8 @@ class HubApplication:
             messagebox.showerror(APP_NAME, str(exc))
 
     def _open_settings(self, bridge_id: str) -> None:
-        roles = {
-            "xiaomi": "xiaomi-settings",
-            "t1": "t1-settings",
-            "hanvon": "hanvon-settings",
-        }
-        arguments = {
-            "xiaomi": ("--hub-port", str(SHOW_PORT)),
-            "t1": ("--hub-port", str(SHOW_PORT)),
-            "hanvon": ("--hub-port", str(SHOW_PORT)),
-        }
+        roles = {"xiaomi": "xiaomi-settings"}
+        arguments = {"xiaomi": ("--hub-port", str(SHOW_PORT))}
         try:
             self.settings_processes = [
                 process
@@ -991,21 +885,9 @@ class HubApplication:
                 self.manager.audio_router.last_exit_code,
             )
         )
-        t1_runtime = self.manager.t1_runtime_status()
         for bridge_id, bridge in self.manager.bridges.items():
             if bridge.alive:
-                if bridge_id == "t1" and t1_runtime.get("voice_active"):
-                    opened_ms = t1_runtime.get("voice_started_at_ms")
-                    elapsed = (
-                        max(0, int((time.time() * 1000 - opened_ms) / 1000))
-                        if opened_ms
-                        else 0
-                    )
-                    text = f"语音占用中 · {elapsed} 秒 · PID {bridge.process.pid}"
-                elif bridge_id == "t1" and t1_runtime.get("unavailable"):
-                    text = f"运行中 · 状态未响应 · PID {bridge.process.pid}"
-                else:
-                    text = f"运行中 · PID {bridge.process.pid}"
+                text = f"运行中 · PID {bridge.process.pid}"
             elif self.manager.enabled(bridge_id):
                 text = f"正在重连 · 最近退出码 {bridge.last_exit_code}"
             else:
@@ -1048,26 +930,10 @@ def run_internal_role(role: str, argv: list[str]) -> int:
         from bridges.xiaomi import hid_tap_injector
 
         return hid_tap_injector.main(argv)
-    if role == "t1-worker":
-        from bridges.t1 import app as t1_app
-
-        return t1_app.main(["--bridge", *argv])
-    if role == "hanvon-worker":
-        from bridges.hanvon import hanvon_headless
-
-        return hanvon_headless.main(argv)
     if role == "xiaomi-settings":
         from bridges.xiaomi import xiaomi_settings
 
         return xiaomi_settings.main(argv)
-    if role == "t1-settings":
-        from bridges.t1 import app as t1_app
-
-        return t1_app.main(["--managed-settings", *argv])
-    if role == "hanvon-settings":
-        from bridges.hanvon import hanvon_pen_app
-
-        return hanvon_pen_app.main(["--managed-settings", *argv])
     raise ValueError(f"未知内部角色: {role}")
 
 

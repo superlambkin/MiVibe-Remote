@@ -48,16 +48,6 @@ export function HelpSection({
             </div>
           </div>
           <div className="stat">
-            <div className="stat__label">{t("about.license")}</div>
-            <div className="stat__value mono">GPL-3.0</div>
-          </div>
-          <div className="stat">
-            <div className="stat__label">{t("about.upstream")}</div>
-            <div className="stat__value mono" style={{ fontSize: 13 }}>
-              wyuzhi/MiVibe-Remote
-            </div>
-          </div>
-          <div className="stat">
             <div className="stat__label">{t("settings.address")}</div>
             <div className="stat__value mono" style={{ fontSize: 13 }}>
               {current.address ?? "—"}

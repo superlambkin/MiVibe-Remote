@@ -280,7 +280,7 @@ function Shell() {
 
         <div className="rail__foot">
           <div>MyVibeRemote {version}</div>
-          <div>GPL-3.0 · fork of wyuzhi/MiVibe-Remote</div>
+          <div>Xiaomi Bluetooth Remote 2 Pro · AI グラス</div>
         </div>
       </aside>
 

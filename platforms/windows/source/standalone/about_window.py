@@ -11,7 +11,6 @@ from PIL import ImageTk
 from standalone.about_info import (
     AUTHOR_NAME,
     SOCIAL_PROFILES,
-    WECHAT_ID,
     SocialProfile,
     load_about_image,
 )
@@ -116,7 +115,6 @@ class AboutWindow:
         window.protocol("WM_DELETE_WINDOW", self.close)
         window.bind("<Escape>", lambda _event: self.close())
         window.bind("<Control-w>", lambda _event: self.close())
-        window.bind("<Control-c>", lambda _event: self.copy_wechat())
         window.bind("<Destroy>", self._on_destroy, add="+")
 
         screen_width = window.winfo_screenwidth()
@@ -194,28 +192,11 @@ class AboutWindow:
         ).grid(row=0, column=0, sticky="w")
         tk.Label(
             card,
-            text="联系作者、反馈问题或获取会员版本",
+            text="小米蓝牙遥控器 2 Pro を Windows の操作に変えるプログラム",
             background=WHITE,
             foreground=MUTED,
             font=("Microsoft YaHei UI", 10),
         ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 15))
-        tk.Label(
-            card,
-            text="微信",
-            background=WHITE,
-            foreground=MUTED,
-            font=("Microsoft YaHei UI", 10),
-        ).grid(row=2, column=0, sticky="w")
-        tk.Label(
-            card,
-            text=WECHAT_ID,
-            background=WHITE,
-            foreground=TEXT,
-            font=("Microsoft YaHei UI", 12, "bold"),
-        ).grid(row=2, column=1, sticky="w", padx=(12, 16))
-        copy_button = ttk.Button(card, text="复制微信号", command=self.copy_wechat)
-        copy_button.grid(row=2, column=2, sticky="e")
-        copy_button.bind("<Return>", lambda _event: copy_button.invoke())
         card.grid_columnconfigure(1, weight=1)
         tk.Label(
             card,
@@ -491,21 +472,6 @@ class AboutWindow:
         if event.delta:
             canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
         return "break"
-
-    def copy_wechat(self) -> None:
-        try:
-            self.owner.clipboard_clear()
-            self.owner.clipboard_append(WECHAT_ID)
-        except tk.TclError as exc:
-            self.logger(f"Could not copy WeChat ID: {type(exc).__name__}: {exc}")
-            if self.feedback is not None:
-                self.feedback.set("复制失败，请手动记录微信号 wydyid")
-            return
-        if self.feedback is not None:
-            self.feedback.set(f"已复制微信号 {WECHAT_ID}")
-        self._clear_feedback_timer()
-        if self.window is not None:
-            self._feedback_timer = self.window.after(2500, self._clear_feedback)
 
     def _clear_feedback(self) -> None:
         self._feedback_timer = None
