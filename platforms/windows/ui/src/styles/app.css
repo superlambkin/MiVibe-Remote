@@ -805,6 +805,11 @@
   flex-wrap: wrap;
 }
 
+.talk__voice {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
 .talk__attached {
   font-family: var(--font-mono);
   font-size: 11px;

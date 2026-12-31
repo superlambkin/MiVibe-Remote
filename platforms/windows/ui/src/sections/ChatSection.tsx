@@ -108,6 +108,7 @@ export function ChatSection({
             >
               {t("chat.takePicture")}
             </button>
+            <span className="talk__voice">{t("chat.voiceHint")}</span>
             <button
               className={`actions__button${speak ? " actions__button--active" : ""}`}
               onClick={() => setSpeak((value) => !value)}
@@ -128,6 +129,10 @@ export function ChatSection({
               type="text"
               value={text}
               placeholder={t("chat.placeholder")}
+              // The microphone of the remote types its words into the
+              // window that has the focus, so the box of the message has
+              // to have it.
+              autoFocus
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
