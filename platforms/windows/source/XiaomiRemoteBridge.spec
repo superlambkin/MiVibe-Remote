@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import sys
 from PyInstaller.utils.hooks import collect_all
 
 
