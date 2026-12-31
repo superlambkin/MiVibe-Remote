@@ -15,15 +15,12 @@ import subprocess
 import sys
 import threading
 import time
-import tkinter as tk
-from tkinter import messagebox, ttk
 from urllib.parse import urlparse
 import uuid
 import webbrowser
 
 from PIL import Image, ImageDraw
 import psutil
-import pystray
 
 from runtime_launcher import application_root, role_command
 from bridges.audio_client import AudioRouterClient, AudioRouterError
@@ -459,461 +456,69 @@ def audio_status_text(alive: bool, exit_code: int | None) -> str:
     return f"语音驱动异常（代码 {exit_code}）· 普通按键仍可使用"
 
 
-class HubApplication:
-    def __init__(self, root: tk.Tk, manager: BridgeManager):
-        self.root = root
-        self.manager = manager
-        self.closing = False
-        self.status_labels: dict[str, tk.StringVar] = {}
-        self.audio_status_var = tk.StringVar(value=audio_status_text(False, None))
-        self.enabled_vars: dict[str, tk.BooleanVar] = {}
-        self.toggle_labels: dict[str, tk.StringVar] = {}
-        self.toggle_buttons: dict[str, ttk.Button] = {}
-        self.tray: pystray.Icon | None = None
-        self.command_queue: queue.Queue[tuple[str, object | None]] = queue.Queue()
-        self.settings_processes: list[subprocess.Popen] = []
-        self._build_window()
-        self._start_tray()
-        self._start_control_listener()
-        self.root.after(500, self._poll)
+def _start_control_listener(manager: BridgeManager) -> None:
+    """Listen for the request of the program.
 
-    def _build_window(self) -> None:
-        self.root.title(f"{APP_NAME} v{APP_VERSION}")
-        self.root.geometry("700x545")
-        self.root.minsize(640, 510)
-        self.root.protocol("WM_DELETE_WINDOW", self.hide)
-        self.root.configure(bg="#0f172a")
+    The program asks for a bridge to be restarted, and it waits for the
+    answer, so the request carries a number that comes back with it.
+    """
 
-        style = ttk.Style(self.root)
+    def listen() -> None:
+        server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
-            style.theme_use("clam")
-        except tk.TclError:
-            pass
-        style.configure("Hub.TFrame", background="#0f172a")
-        style.configure(
-            "Title.TLabel",
-            background="#0f172a",
-            foreground="#f8fafc",
-            font=("Microsoft YaHei UI", 18, "bold"),
-        )
-        style.configure(
-            "Body.TLabel",
-            background="#0f172a",
-            foreground="#cbd5e1",
-            font=("Microsoft YaHei UI", 10),
-        )
-        style.configure(
-            "Card.TFrame", background="#1e293b", relief="flat"
-        )
-        style.configure(
-            "Card.TLabel",
-            background="#1e293b",
-            foreground="#f8fafc",
-            font=("Microsoft YaHei UI", 11, "bold"),
-        )
-        style.configure(
-            "Status.TLabel",
-            background="#1e293b",
-            foreground="#94a3b8",
-            font=("Microsoft YaHei UI", 9),
-        )
-        style.configure(
-            "ToggleOn.TButton",
-            background="#16a34a",
-            foreground="#ffffff",
-            font=("Microsoft YaHei UI", 9, "bold"),
-            padding=(10, 5),
-        )
-        style.map(
-            "ToggleOn.TButton",
-            background=[("active", "#22c55e"), ("pressed", "#15803d")],
-            foreground=[("disabled", "#d1fae5")],
-        )
-        style.configure(
-            "ToggleOff.TButton",
-            background="#475569",
-            foreground="#f8fafc",
-            font=("Microsoft YaHei UI", 9),
-            padding=(10, 5),
-        )
-        style.map(
-            "ToggleOff.TButton",
-            background=[("active", "#64748b"), ("pressed", "#334155")],
-            foreground=[("disabled", "#cbd5e1")],
-        )
-
-        outer = ttk.Frame(self.root, style="Hub.TFrame", padding=20)
-        outer.pack(fill="both", expand=True)
-        ttk.Label(outer, text=APP_NAME, style="Title.TLabel").pack(anchor="w")
-        ttk.Label(
-            outer,
-            text="一个托盘统一管理三套成熟桥接 · 全部后台无窗口运行",
-            style="Body.TLabel",
-        ).pack(anchor="w", pady=(3, 10))
-
-        audio_bar = ttk.Frame(outer, style="Card.TFrame", padding=(12, 8))
-        audio_bar.pack(fill="x", pady=(0, 8))
-        ttk.Label(
-            audio_bar,
-            textvariable=self.audio_status_var,
-            style="Status.TLabel",
-        ).pack(side="left", fill="x", expand=True)
-        ttk.Button(
-            audio_bar,
-            text="语音驱动帮助",
-            command=lambda: webbrowser.open(VB_CABLE_URL, new=2),
-        ).pack(side="right", padx=(8, 0))
-
-        for bridge_id, bridge in self.manager.bridges.items():
-            card = ttk.Frame(outer, style="Card.TFrame", padding=12)
-            card.pack(fill="x", pady=4)
-            name = ttk.Label(card, text=bridge.spec.name, style="Card.TLabel")
-            name.grid(row=0, column=0, sticky="w")
-            enabled = tk.BooleanVar(value=self.manager.enabled(bridge_id))
-            self.enabled_vars[bridge_id] = enabled
-            toggle_label = tk.StringVar(value=bridge_toggle_label(enabled.get()))
-            self.toggle_labels[bridge_id] = toggle_label
-            toggle = ttk.Button(
-                card,
-                textvariable=toggle_label,
-                style="ToggleOn.TButton" if enabled.get() else "ToggleOff.TButton",
-                command=lambda bid=bridge_id: self._toggle(bid),
-            )
-            self.toggle_buttons[bridge_id] = toggle
-            toggle.grid(row=0, column=1, padx=8)
-            ttk.Button(
-                card,
-                text="具体设置",
-                command=lambda bid=bridge_id: self._open_settings(bid),
-            ).grid(row=0, column=2, padx=(4, 0))
-            ttk.Button(
-                card,
-                text="重启",
-                command=lambda bid=bridge_id: self._restart_one(bid),
-            ).grid(row=0, column=3, padx=(6, 0))
-            status = tk.StringVar(value="正在启动")
-            self.status_labels[bridge_id] = status
-            ttk.Label(card, textvariable=status, style="Status.TLabel").grid(
-                row=1, column=0, columnspan=4, sticky="w", pady=(5, 0)
-            )
-            card.columnconfigure(0, weight=1)
-
-        actions = ttk.Frame(outer, style="Hub.TFrame")
-        actions.pack(fill="x", pady=(14, 0))
-        ttk.Button(actions, text="重启全部", command=self._restart_all).pack(
-            side="left"
-        )
-        ttk.Button(actions, text="打开日志", command=lambda: open_folder(LOG_DIR)).pack(
-            side="left", padx=8
-        )
-        ttk.Button(actions, text="隐藏到托盘", command=self.hide).pack(side="left")
-        ttk.Button(actions, text="退出中心", command=self.exit).pack(side="right")
-
-        community = ttk.Frame(outer, style="Card.TFrame", padding=12)
-        community.pack(fill="x", pady=(14, 0))
-        ttk.Label(community, text="用户社群", style="Card.TLabel").grid(
-            row=0, column=0, sticky="w"
-        )
-        ttk.Label(
-            community,
-            text="安装协助、设备适配和版本更新",
-            style="Status.TLabel",
-        ).grid(row=1, column=0, sticky="w", pady=(4, 0))
-        ttk.Button(
-            community,
-            text="查看微信二维码",
-            command=self._open_community,
-        ).grid(row=0, column=1, rowspan=2, padx=(16, 0))
-        community.columnconfigure(0, weight=1)
-
-        ttk.Label(
-            outer,
-            text="三套设备独立保存；语音快捷键可分别录入，不绑定任何输入法。",
-            style="Body.TLabel",
-        ).pack(anchor="w", pady=(16, 0))
-
-    @staticmethod
-    def _make_icon(running: int = 0) -> Image.Image:
-        image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(image)
-        draw.rounded_rectangle((5, 5, 59, 59), radius=15, fill="#111827")
-        colors = ["#22c55e" if i < running else "#475569" for i in range(3)]
-        for index, x in enumerate((19, 32, 45)):
-            draw.ellipse((x - 6, 17, x + 6, 29), fill=colors[index])
-            draw.rounded_rectangle((x - 3, 29, x + 3, 46), radius=3, fill=colors[index])
-        return image
-
-    def _start_tray(self) -> None:
-        menu = pystray.Menu(
-            pystray.MenuItem("打开遥控器中心", self.show, default=True),
-            pystray.MenuItem("重启全部桥接", self._tray_restart),
-            pystray.MenuItem("打开日志目录", self._tray_logs),
-            pystray.MenuItem("加入用户社群", self._tray_community),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem("退出", self._tray_exit),
-        )
-        self.tray = pystray.Icon(
-            APP_ID,
-            self._make_icon(0),
-            f"{APP_NAME} v{APP_VERSION}",
-            menu,
-        )
-        threading.Thread(
-            target=self.tray.run,
-            name="remote-bridge-hub-tray",
-            daemon=True,
-        ).start()
-
-    def _start_control_listener(self) -> None:
-        def listen() -> None:
-            server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            try:
-                if os.name == "nt" and hasattr(socket, "SIO_UDP_CONNRESET"):
-                    try:
-                        server.ioctl(socket.SIO_UDP_CONNRESET, False)
-                    except OSError:
-                        pass
-                server.bind(("127.0.0.1", SHOW_PORT))
-                server.settimeout(0.5)
-                while not self.closing:
-                    try:
-                        payload, peer = server.recvfrom(4096)
-                    except socket.timeout:
-                        continue
-                    except ConnectionResetError:
-                        continue
-                    command = payload.decode("utf-8", errors="ignore").strip()
-                    request = None
-                    try:
-                        parsed = json.loads(command)
-                        if isinstance(parsed, dict):
-                            request = parsed
-                    except json.JSONDecodeError:
-                        pass
-                    if (
-                        request is not None
-                        and request.get("op") == "restart"
-                        and request.get("bridge") in self.manager.bridges
-                        and request.get("request_id")
-                    ):
-                        request_id = str(request["request_id"])
-                        done = threading.Event()
-                        outcome: dict[str, object] = {}
-                        self.command_queue.put(
-                            (
-                                "restart_sync",
-                                (
-                                    str(request["bridge"]),
-                                    request_id,
-                                    done,
-                                    outcome,
-                                ),
-                            )
-                        )
-                        if not done.wait(8.0):
-                            outcome.update(
-                                ok=False,
-                                request_id=request_id,
-                                error="hub timed out while restarting bridge",
-                            )
-                        server.sendto(json.dumps(outcome).encode("utf-8"), peer)
-                    elif command == "SHOW":
-                        self.command_queue.put(("show", None))
-                    elif command.startswith("RESTART:"):
-                        bridge_id = command.partition(":")[2].strip().lower()
-                        if bridge_id in self.manager.bridges:
-                            self.command_queue.put(("restart", bridge_id))
-                            server.sendto(b"OK:QUEUED", peer)
-                    elif command.startswith("SETTINGS:"):
-                        bridge_id = command.partition(":")[2].strip().lower()
-                        if bridge_id in self.manager.bridges:
-                            self.command_queue.put(("settings", bridge_id))
-                            server.sendto(b"OK:QUEUED", peer)
-                    elif command == "EXIT":
-                        self.command_queue.put(("exit", None))
-            except OSError as exc:
-                app_log(f"show listener warning: {exc}")
-            finally:
-                server.close()
-
-        threading.Thread(target=listen, name="hub-control-listener", daemon=True).start()
-
-    def show(self, _icon=None, _item=None) -> None:
-        self.command_queue.put(("show", None))
-
-    def _show_now(self) -> None:
-        self.root.state("normal")
-        self.root.deiconify()
-        self.root.update_idletasks()
-        self.root.lift()
-        self.root.focus_force()
-        try:
-            self.root.attributes("-topmost", True)
-            self.root.after(250, lambda: self.root.attributes("-topmost", False))
-        except tk.TclError:
-            pass
-
-    def hide(self) -> None:
-        self.root.withdraw()
-
-    def _refresh_toggle(self, bridge_id: str) -> None:
-        enabled = bool(self.enabled_vars[bridge_id].get())
-        self.toggle_labels[bridge_id].set(bridge_toggle_label(enabled))
-        self.toggle_buttons[bridge_id].configure(
-            style="ToggleOn.TButton" if enabled else "ToggleOff.TButton"
-        )
-
-    def _toggle(self, bridge_id: str) -> None:
-        previous = bool(self.enabled_vars[bridge_id].get())
-        self.enabled_vars[bridge_id].set(not previous)
-        self._refresh_toggle(bridge_id)
-        try:
-            self.manager.set_enabled(
-                bridge_id, self.enabled_vars[bridge_id].get()
-            )
-        except Exception as exc:
-            self.enabled_vars[bridge_id].set(previous)
-            self._refresh_toggle(bridge_id)
-            messagebox.showerror(APP_NAME, str(exc))
-
-    def _open_settings(self, bridge_id: str) -> None:
-        roles = {"xiaomi": "xiaomi-settings"}
-        arguments = {"xiaomi": ("--hub-port", str(SHOW_PORT))}
-        try:
-            self.settings_processes = [
-                process
-                for process in self.settings_processes
-                if process.poll() is None
-            ]
-            process = subprocess.Popen(
-                role_command(roles[bridge_id], arguments[bridge_id]),
-                cwd=str(application_root()),
-                creationflags=CREATE_NO_WINDOW,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            self.settings_processes.append(process)
-            app_log(f"opened settings {bridge_id} pid={process.pid}")
-        except Exception as exc:
-            messagebox.showerror(APP_NAME, f"无法打开{self.manager.bridges[bridge_id].spec.name}设置: {exc}")
-
-    def _restart_one(self, bridge_id: str) -> None:
-        try:
-            self.manager.restart(bridge_id)
-            self.enabled_vars[bridge_id].set(True)
-            self._refresh_toggle(bridge_id)
-        except Exception as exc:
-            messagebox.showerror(APP_NAME, str(exc))
-
-    def _restart_all(self) -> None:
-        try:
-            self.manager.restart_all()
-        except Exception as exc:
-            messagebox.showerror(APP_NAME, str(exc))
-
-    def _open_community(self) -> None:
-        url = self.manager.config.get("community_url", DEFAULT_COMMUNITY_URL)
-        if not open_community_page(url):
-            messagebox.showinfo(
-                APP_NAME,
-                f"浏览器没有自动打开，请手动访问：\n{url}",
-            )
-
-    def _tray_restart(self, _icon=None, _item=None) -> None:
-        self.root.after(0, self._restart_all)
-
-    def _tray_community(self, _icon=None, _item=None) -> None:
-        self.root.after(0, self._open_community)
-
-    @staticmethod
-    def _tray_logs(_icon=None, _item=None) -> None:
-        open_folder(LOG_DIR)
-
-    def _tray_exit(self, _icon=None, _item=None) -> None:
-        self.root.after(0, self.exit)
-
-    def _poll(self) -> None:
-        if self.closing:
-            return
-        while True:
-            try:
-                command, payload = self.command_queue.get_nowait()
-            except queue.Empty:
-                break
-            if command == "show":
-                self._show_now()
-            elif command == "restart" and isinstance(payload, str):
+            if os.name == "nt" and hasattr(socket, "SIO_UDP_CONNRESET"):
                 try:
-                    self.manager.restart(payload)
-                    self.enabled_vars[payload].set(True)
-                    self._refresh_toggle(payload)
-                except Exception as exc:
-                    app_log(f"remote restart error {payload}: {exc}")
-            elif command == "restart_sync" and isinstance(payload, tuple):
-                bridge_id, request_id, done, outcome = payload
+                    server.ioctl(socket.SIO_UDP_CONNRESET, False)
+                except OSError:
+                    pass
+            server.bind(("127.0.0.1", SHOW_PORT))
+            server.settimeout(0.5)
+            while True:
                 try:
-                    bridge_pid = self.manager.restart(str(bridge_id))
-                    outcome.update(
-                        ok=True,
-                        request_id=str(request_id),
-                        pid=bridge_pid,
-                    )
-                    self.enabled_vars[str(bridge_id)].set(True)
-                    self._refresh_toggle(str(bridge_id))
-                    app_log(
-                        f"settings restart confirmed request={request_id} "
-                        f"bridge={bridge_pid}"
-                    )
-                except Exception as exc:
-                    outcome.update(
-                        ok=False,
-                        request_id=str(request_id),
-                        error=str(exc),
-                    )
-                    app_log(f"remote restart error {bridge_id}: {exc}")
-                finally:
-                    done.set()
-            elif command == "settings" and isinstance(payload, str):
-                self._open_settings(payload)
-            elif command == "exit":
-                self.exit()
-                return
-        self.manager.ensure_running()
-        running = self.manager.running_count()
-        self.audio_status_var.set(
-            audio_status_text(
-                self.manager.audio_router.alive,
-                self.manager.audio_router.last_exit_code,
-            )
-        )
-        for bridge_id, bridge in self.manager.bridges.items():
-            if bridge.alive:
-                text = f"运行中 · PID {bridge.process.pid}"
-            elif self.manager.enabled(bridge_id):
-                text = f"正在重连 · 最近退出码 {bridge.last_exit_code}"
-            else:
-                text = "已停用"
-            self.status_labels[bridge_id].set(text)
-        if self.tray:
-            self.tray.icon = self._make_icon(running)
-            audio_text = "音频正常" if self.manager.audio_router.alive else "音频异常"
-            self.tray.title = f"{APP_NAME} · {running}/3 路运行 · {audio_text}"
-        self.root.after(1000, self._poll)
+                    payload, peer = server.recvfrom(4096)
+                except socket.timeout:
+                    continue
+                except ConnectionResetError:
+                    continue
+                answer = _answer_the_restart(manager, payload)
+                if answer is not None:
+                    server.sendto(json.dumps(answer).encode("utf-8"), peer)
+        except OSError as exc:
+            app_log(f"control listener warning: {exc}")
+        finally:
+            server.close()
 
-    def exit(self) -> None:
-        if self.closing:
-            return
-        self.closing = True
-        for process in self.settings_processes:
-            try:
-                if process.poll() is None:
-                    process.terminate()
-            except OSError:
-                pass
-        self.manager.stop_all()
-        if self.tray:
-            self.tray.stop()
-        self.root.after(100, self.root.destroy)
+    threading.Thread(target=listen, name="hub-control-listener", daemon=True).start()
+
+
+def _answer_the_restart(
+    manager: BridgeManager, payload: bytes
+) -> dict[str, object] | None:
+    """Restart a bridge when the program asks for it."""
+
+    try:
+        request = json.loads(payload.decode("utf-8", errors="ignore").strip())
+    except (UnicodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(request, dict):
+        return None
+    if request.get("op") != "restart":
+        return None
+    bridge_id = str(request.get("bridge") or "")
+    request_id = str(request.get("request_id") or "")
+    if not bridge_id or not request_id:
+        return None
+    if bridge_id not in manager.bridges:
+        return {"ok": False, "request_id": request_id, "error": "unknown bridge"}
+    try:
+        pid = manager.restart(bridge_id)
+    except Exception as exc:  # noqa: BLE001 - the answer carries the reason
+        return {
+            "ok": False,
+            "request_id": request_id,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+    return {"ok": True, "request_id": request_id, "pid": pid}
 
 
 def run_internal_role(role: str, argv: list[str]) -> int:
@@ -980,18 +585,16 @@ def main(argv: list[str] | None = None) -> int:
     config = load_config()
     manager = BridgeManager(config)
     manager.start_enabled()
-
-    root = tk.Tk()
-    application = HubApplication(root, manager)
-    if config.get("start_minimized", True):
-        root.withdraw()
-    else:
-        application.show()
+    _start_control_listener(manager)
+    # The window of the program is the React one, so the supervisor only
+    # keeps the workers alive until the program ends.
     try:
-        root.mainloop()
+        while True:
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        pass
     finally:
-        if not application.closing:
-            application.exit()
+        manager.stop_all()
         app_log("hub stopped")
     return 0
 

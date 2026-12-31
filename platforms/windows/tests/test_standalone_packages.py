@@ -140,8 +140,10 @@ class StandalonePackageTests(unittest.TestCase):
         self.assertIn('"request_id": request_id', settings)
         self.assertIn("client.recvfrom(4096)", settings)
         self.assertIn("settings restart confirmed", standalone)
-        self.assertIn('"restart_sync"', legacy_hub)
-        self.assertIn("done.wait(8.0)", legacy_hub)
+        # The hub answers the request of the program that restarts a
+        # bridge, and it waits for the answer.
+        self.assertIn("_answer_the_restart", legacy_hub)
+        self.assertIn('_start_control_listener(manager)', legacy_hub)
 
     def test_xiaomi_settings_window_is_single_instance(self) -> None:
         text = (
@@ -387,12 +389,14 @@ class StandalonePackageTests(unittest.TestCase):
         self.assertIn("Check: not IsOnlineUpdate", common)
         self.assertIn("ShouldLaunchApplication", common)
 
-    def test_v60_fix_filters_injected_keyboard_edges(self) -> None:
-        text = (SOURCE / "bridges" / "physical_hotkey_monitor.py").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("LLKHF_INJECTED", text)
-        self.assertIn("This monitor never suppresses", text)
+    def test_the_code_of_the_other_remotes_is_gone(self) -> None:
+        # The other remotes of the older project are not used, so their
+        # code is not here any more.
+        for name in ("physical_hotkey_monitor.py", "shortcut_capture.py"):
+            self.assertFalse(
+                (SOURCE / "bridges" / name).exists(),
+                name,
+            )
 
 
 if __name__ == "__main__":
