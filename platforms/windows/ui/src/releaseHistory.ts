@@ -20,6 +20,19 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.6.3",
+    date: "2027-01-01",
+    added: [
+      "AI グラスのチャット画面が、待っている間に「グラスの声を聞いています」と伝える",
+    ],
+    improved: [
+      "グラスが眠っているとき、固いエラーではなく「グラスが眠っています」と普通の言葉で伝える",
+    ],
+    fixed: [
+      "AI グラスの声のボタンが、グラスが眠っているときに TimeoutError という技術用語を画面に出していた",
+    ],
+  },
+  {
     version: "0.6.2",
     date: "2027-01-01",
     added: [

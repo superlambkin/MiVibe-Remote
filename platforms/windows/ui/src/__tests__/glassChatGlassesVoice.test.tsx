@@ -70,4 +70,60 @@ describe("the voice of the glasses", () => {
     });
     expect(notices[0]).toMatch(/声|glasses/i);
   });
+
+  it("says in plain words that the glasses are asleep", async () => {
+    // The raw error is a timeout of the Bluetooth.  The user needs to
+    // know that the glasses are asleep, not that a timeout happened.
+    glassVoice.mockResolvedValueOnce({
+      ok: false,
+      text: "",
+      answer: "",
+      packet_count: 0,
+      duration_s: 0,
+      error:
+        "TimeoutError: BLE connect timed out for C3:01:05:00:0A:9F (glasses may be OFF or charging)",
+    });
+    const notices: string[] = [];
+    render(
+      <I18nProvider>
+        <ChatSection notify={(message: string) => notices.push(message)} />
+      </I18nProvider>,
+    );
+
+    fireEvent.click(screen.getByText("グラスの声で聞く"));
+
+    await waitFor(() => {
+      expect(notices.length).toBeGreaterThan(0);
+    });
+    expect(notices[0]).toContain("眠");
+    expect(notices[0]).not.toContain("TimeoutError");
+  });
+
+  it("says that it is listening while it waits", async () => {
+    // Taking the voice takes more than twenty seconds, so the screen
+    // has to say that it is waiting.
+    const holder: { release?: () => void } = {};
+    glassVoice.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          holder.release = () =>
+            resolve({
+              ok: true,
+              text: "こんにちは",
+              answer: "",
+              packet_count: 1,
+              duration_s: 1,
+              error: "",
+            });
+        }),
+    );
+    renderChat();
+
+    fireEvent.click(screen.getByText("グラスの声で聞く"));
+
+    await waitFor(() => {
+      expect(screen.getByText(/聞いています|待っています/)).toBeTruthy();
+    });
+    holder.release?.();
+  });
 });

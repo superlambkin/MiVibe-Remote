@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { useI18n } from "../i18n";
+import type { MessageKey } from "../i18n/messages";
 import { Card } from "../components/Primitives";
 import { api } from "../api/client";
 import { errorWords } from "../components/errorWords";
@@ -13,6 +14,24 @@ interface TalkMessage {
   image?: string;
 }
 
+/**
+ * Why the voice of the glasses did not come.
+ *
+ * The glasses sleep, and a sleeping pair of glasses does not answer.
+ * The raw error of the Bluetooth is a timeout, which tells the user
+ * nothing, so it is put into plain words.
+ */
+function theReason(
+  t: (key: MessageKey) => string,
+  error: string | undefined
+): string {
+  const raw = String(error ?? "");
+  if (/timed out|may be off|not found|no device|unreachable/i.test(raw)) {
+    return t("chat.glassesAsleep");
+  }
+  return raw || t("chat.noGlassesVoice");
+}
+
 export function ChatSection({
   notify,
 }: {
@@ -24,6 +43,7 @@ export function ChatSection({
   const [image, setImage] = useState("");
   const [speak, setSpeak] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
 
   // Take a picture of the glasses, so it can be put into the talk.
   const takeThePicture = useCallback(async () => {
@@ -47,14 +67,12 @@ export function ChatSection({
   // Take the voice of the glasses over BLE, and talk about it.
   const hearTheGlasses = useCallback(async () => {
     setBusy(true);
+    setListening(true);
     try {
       const answer = await api.glassVoice(6, true, speak);
       const heard = String(answer.text ?? "");
       if (!heard) {
-        notify(
-          String(answer.error ?? t("chat.noGlassesVoice")),
-          "error",
-        );
+        notify(theReason(t, answer.error), "error");
         return;
       }
       setMessages((current) => [
@@ -72,6 +90,7 @@ export function ChatSection({
       notify(errorWords(t, error), "error");
     } finally {
       setBusy(false);
+      setListening(false);
     }
   }, [notify, speak, t]);
 
@@ -146,6 +165,9 @@ export function ChatSection({
             >
               {t("chat.glassesVoice")}
             </button>
+            {listening ? (
+              <span className="talk__voice">{t("chat.listening")}</span>
+            ) : null}
             <span className="talk__voice">{t("chat.voiceHint")}</span>
             <button
               className={`actions__button${speak ? " actions__button--active" : ""}`}
