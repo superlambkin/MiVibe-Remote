@@ -129,6 +129,13 @@ fn run_actions(control: &str, actions: &[Action]) {
     }
 }
 
+/// Whether the place itself is clicked when the window is not known.
+///
+/// A click is the place itself, so it must not be done twice.
+fn the_place_is_clicked(action: &Action) -> bool {
+    !matches!(action, Action::Click(..))
+}
+
 /// Run one action.
 fn run_one_action(control: &str, action: &Action) -> Result<(), String> {
     match action {
@@ -151,12 +158,16 @@ fn run_one_action(control: &str, action: &Action) -> Result<(), String> {
             y,
             window_class,
             window_title,
+            window_process,
         } => {
             // The window of the place is brought to the front, so the keys
             // arrive there and not at the window that has the focus.
-            if !input::activate_window(window_class, window_title) {
+            if !input::activate_window(window_class, window_title, window_process) {
                 // The window is not known, so the place itself is clicked.
-                input::send_click(*x as i32, *y as i32, "left")?;
+                // A click is the place itself, so it is not done twice.
+                if the_place_is_clicked(action) {
+                    input::send_click(*x as i32, *y as i32, "left")?;
+                }
             }
             std::thread::sleep(std::time::Duration::from_millis(250));
             run_one_action(control, action)
@@ -501,6 +512,22 @@ fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A click is the place itself, so it is not clicked twice.
+    #[test]
+    fn a_click_is_not_clicked_twice() {
+        let click = Action::Click(2835, 700, "right".to_string());
+
+        assert!(!the_place_is_clicked(&click));
+    }
+
+    /// The other actions need the place, so it is clicked for them.
+    #[test]
+    fn the_other_actions_need_the_place() {
+        let hotkey = Action::Hotkey(vec!["space".to_string()]);
+
+        assert!(the_place_is_clicked(&hotkey));
+    }
 
     #[test]
     fn the_report_of_the_remote_is_decoded() {

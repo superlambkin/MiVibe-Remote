@@ -106,14 +106,22 @@ extern "system" {
 ///
 /// The keys go out to the window that has the focus, so the window the
 /// user wants has to be in front before they are sent.
-pub fn activate_window(window_class: &str, window_title: &str) -> bool {
-    if window_class.is_empty() && window_title.is_empty() {
+///
+/// The title of a window changes (the note of Obsidian, the version of
+/// the program), so the program of the window is the way back when the
+/// title is not found any more.
+pub fn activate_window(
+    window_class: &str,
+    window_title: &str,
+    window_process: &str,
+) -> bool {
+    if window_class.is_empty() && window_title.is_empty() && window_process.is_empty() {
         return false;
     }
     let class_name: Vec<u16> = window_class.encode_utf16().chain(Some(0)).collect();
     let title: Vec<u16> = window_title.encode_utf16().chain(Some(0)).collect();
-    unsafe {
-        let handle = FindWindowW(
+    let handle = unsafe {
+        FindWindowW(
             if class_name.is_empty() {
                 std::ptr::null()
             } else {
@@ -124,29 +132,26 @@ pub fn activate_window(window_class: &str, window_title: &str) -> bool {
             } else {
                 title.as_ptr()
             },
-        );
-        if handle == 0 {
-            return false;
-        }
-        // Windows does not let a program in the background take the
-        // foreground.  Borrowing the thread of the window that is in
-        // front makes it possible.
-        let foreground = GetForegroundWindow();
-        let foreground_thread = GetWindowThreadProcessId(foreground, std::ptr::null_mut());
-        let own_thread = GetCurrentThreadId();
-        let borrowed = foreground_thread != 0 && foreground_thread != own_thread;
-        if borrowed {
-            AttachThreadInput(own_thread, foreground_thread, 1);
-        }
-        ShowWindow(handle, 9); // SW_RESTORE
-        SetForegroundWindow(handle);
-        BringWindowToTop(handle);
-        if borrowed {
-            AttachThreadInput(own_thread, foreground_thread, 0);
-        }
+        )
+    };
+    if handle != 0 {
+        bring_to_front(handle);
+        return true;
     }
-    true
+    if window_process.is_empty() {
+        return false;
+    }
+    // The title has changed, but the program has not.
+    match window_of_the_program(window_process) {
+        Some(found) => {
+            bring_to_front(found);
+            true
+        }
+        None => false,
+    }
 }
+
+
 
 /// Tell the system that this program knows the scale of the screen.
 ///
@@ -641,7 +646,7 @@ mod tests {
                 String::from_utf16_lossy(&class_name[..class_name.iter().position(|c| *c == 0).unwrap_or(256)]);
             let title_text: String =
                 String::from_utf16_lossy(&title[..title.iter().position(|c| *c == 0).unwrap_or(256)]);
-            assert!(activate_window(&class_text, &title_text));
+            assert!(activate_window(&class_text, &title_text, ""));
         }
     }
 

@@ -240,22 +240,45 @@ class _Hook:
         self._callback = None
 
 
+def process_of_the_window(handle: int) -> str:
+    """The name of the program that owns a window.
+
+    The title of a window changes (the note of Obsidian, the version of
+    the program), but the program does not.  So the program is what
+    tells the window apart for good.
+    """
+
+    if not handle or not hasattr(ctypes, "windll"):
+        return ""
+    user32 = ctypes.windll.user32
+    pid = wintypes.DWORD()
+    try:
+        if not user32.GetWindowThreadProcessId(int(handle), ctypes.byref(pid)):
+            return ""
+    except Exception:  # noqa: BLE001 - the window may be gone
+        return ""
+    from bridges.raw_input_bridge import name_of_the_process
+
+    return name_of_the_process(int(pid.value))
+
+
 def window_at(x: int, y: int) -> dict:
     """The window that is at that point of the screen.
 
     The class and the title of the window tell which program it is, so
     the keys can be sent to it even when another window is in front.
+    The program of the window is told too, because the title changes.
     """
 
     if not hasattr(ctypes, "windll"):
-        return {"window_class": "", "window_title": ""}
+        return {"window_class": "", "window_title": "", "window_process": ""}
     user32 = ctypes.windll.user32
     try:
         handle = user32.WindowFromPoint(ctypes.wintypes.POINT(int(x), int(y)))
     except Exception:  # noqa: BLE001 - the point may be outside the screen
-        return {"window_class": "", "window_title": ""}
+        return {"window_class": "", "window_title": "", "window_process": ""}
     if not handle:
-        return {"window_class": "", "window_title": ""}
+        return {"window_class": "", "window_title": "", "window_process": ""}
     # The point is often on a part of a window, so the window that owns
     # it is the one that is looked for.
     try:
@@ -267,6 +290,7 @@ def window_at(x: int, y: int) -> dict:
     return {
         "window_class": _window_text(user32, handle, class_name=True),
         "window_title": _window_text(user32, handle, class_name=False),
+        "window_process": process_of_the_window(handle),
     }
 
 

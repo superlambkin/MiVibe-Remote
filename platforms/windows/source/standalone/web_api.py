@@ -894,6 +894,34 @@ def _choose_icon(context: ApiContext, payload: dict) -> dict:
     return {"current": name, "candidates": list(app_icon.candidate_names())}
 
 
+def _window_of_a_place(payload: dict) -> dict:
+    """Tell the window that is at a place of the screen.
+
+    The click goes to the window that is in front, so the window of the
+    place is looked up and remembered with the click.
+    """
+
+    from standalone.screen_capture import window_at
+
+    try:
+        x = int(payload.get("x"))
+        y = int(payload.get("y"))
+    except (TypeError, ValueError):
+        raise ApiError(
+            400,
+            "座標が正しくありません",
+            key="api.error.badPoint",
+        ) from None
+    try:
+        return window_at(x, y)
+    except Exception as exc:  # noqa: BLE001 - the answer is a name
+        return {
+            "window_class": "",
+            "window_title": "",
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
+
 def _show_marker(context: ApiContext, payload: dict) -> dict:
     """Show the point of a click on the screen."""
 
@@ -1680,6 +1708,8 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             payload = {"ok": True, "data": _show_marker(context, _read_body(request))}
         elif path == "/api/screen/capture" and method == "POST":
             payload = {"ok": True, "data": _capture_screen_point(context, _read_body(request))}
+        elif path == "/api/screen/window" and method == "POST":
+            payload = {"ok": True, "data": _window_of_a_place(_read_body(request))}
         elif path == "/api/voice/devices" and method == "GET":
             payload = {"ok": True, "data": _voice_devices(context)}
         elif path == "/api/icon/candidates" and method == "GET":

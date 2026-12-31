@@ -111,9 +111,12 @@ def run_action(actions, sender: SenderMap | None = None) -> str:
         if not activate_window(
             str(action.get("target_class") or ""),
             str(action.get("target_title") or ""),
+            str(action.get("target_process") or ""),
         ):
-            # The window is not known, so the place itself is clicked.
-            senders["click"](int(target_x), int(target_y), "left")
+            # クリックは、その座標そのものなので、二重にはしない。
+            if kind != "click":
+                # The window is not known, so the place itself is clicked.
+                senders["click"](int(target_x), int(target_y), "left")
         time.sleep(0.25)
 
     if kind == "hotkey":

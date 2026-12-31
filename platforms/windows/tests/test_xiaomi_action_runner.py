@@ -120,7 +120,7 @@ class RunActionTests(unittest.TestCase):
                 sender=sender,
             )
 
-        activate.assert_called_once_with("Chrome_WidgetWin_1", "Soda")
+        activate.assert_called_once_with("Chrome_WidgetWin_1", "Soda", "")
         self.assertEqual([call[0] for call in calls], ["hotkey"])
 
     def test_an_action_with_an_unknown_window_clicks_the_place(self) -> None:
@@ -149,6 +149,58 @@ class RunActionTests(unittest.TestCase):
         run_action([{"type": "hotkey", "keys": ["space"]}], sender=sender)
 
         self.assertEqual([call[0] for call in calls], ["hotkey"])
+
+    def test_a_click_with_an_unknown_window_is_clicked_once(self) -> None:
+        # The click is the place itself, so it must not be done twice.
+        sender, calls = self._sender([])
+
+        with mock.patch(
+            "bridges.raw_input_bridge.activate_window", return_value=False
+        ):
+            run_action(
+                [
+                    {
+                        "type": "click",
+                        "x": 2835,
+                        "y": 700,
+                        "button": "right",
+                        "target_x": 2835,
+                        "target_y": 700,
+                    }
+                ],
+                sender=sender,
+            )
+
+        self.assertEqual([call[0] for call in calls], ["click"])
+        self.assertEqual(calls[0][1], (2835, 700, "right"))
+
+    def test_a_click_with_a_known_window_brings_it_to_the_front(self) -> None:
+        # The click goes to the window that is in front, so the window of
+        # the place is brought to the front first.
+        sender, calls = self._sender([])
+
+        with mock.patch(
+            "bridges.raw_input_bridge.activate_window", return_value=True
+        ) as activate:
+            run_action(
+                [
+                    {
+                        "type": "click",
+                        "x": 2835,
+                        "y": 700,
+                        "button": "right",
+                        "target_x": 2835,
+                        "target_y": 700,
+                        "target_class": "Chrome_WidgetWin_1",
+                        "target_title": "Obsidian",
+                    }
+                ],
+                sender=sender,
+            )
+
+        activate.assert_called_once_with("Chrome_WidgetWin_1", "Obsidian", "")
+        self.assertEqual([call[0] for call in calls], ["click"])
+        self.assertEqual(calls[0][1], (2835, 700, "right"))
 
     def test_command_action_starts_the_program(self) -> None:
         sender, calls = self._sender([])

@@ -41,6 +41,11 @@ pub enum Action {
         window_class: String,
         /// The title of the window of the place.
         window_title: String,
+        /// The program of the window of the place.
+        ///
+        /// The title of a window changes, so the program is the way back
+        /// when the title is not found any more.
+        window_process: String,
     },
 }
 
@@ -79,6 +84,11 @@ fn action_from_value(value: &Value) -> Option<Action> {
                 .to_string(),
             window_title: value
                 .get("target_title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            window_process: value
+                .get("target_process")
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string(),
@@ -302,7 +312,7 @@ mod tests {
         let (folder, path) = write_config(
             r#"{"button_bindings": {"ok": [{"type": "hotkey", "keys": ["space"],
                 "target_x": 1546, "target_y": 1279, "target_class": "Cls",
-                "target_title": "Soda"}]}}"#,
+                "target_title": "Soda", "target_process": "Soda.exe"}]}}"#,
         );
 
         let mapping = Mapping::load(&path);
@@ -314,12 +324,14 @@ mod tests {
                 y,
                 window_class,
                 window_title,
+                window_process,
             } => {
                 assert!(matches!(**action, Action::Hotkey(_)));
                 assert_eq!(*x, 1546);
                 assert_eq!(*y, 1279);
                 assert_eq!(window_class, "Cls");
                 assert_eq!(window_title, "Soda");
+                assert_eq!(window_process, "Soda.exe");
             }
             other => panic!("unexpected action: {other:?}"),
         }

@@ -528,22 +528,66 @@ def key_input(vk: int, key_up: bool = False) -> INPUT:
     return INPUT(INPUT_KEYBOARD, INPUT_UNION(ki=ki))
 
 
-def activate_window(window_class: str = "", window_title: str = "") -> bool:
-    """Bring the window of that class and title to the front.
+def _find_window(window_class: str, window_title: str) -> int:
+    """The window of that class and title, when there is one."""
 
-    The keys go out to the window that has the focus, so the window the
-    user wants has to be in front before they are sent.
-    """
-
-    if not hasattr(ctypes, "windll"):
-        return False
-    if not (window_class or window_title):
-        return False
     user32 = ctypes.windll.user32
     try:
         handle = user32.FindWindowW(window_class or None, window_title or None)
     except Exception:  # noqa: BLE001 - the window may be gone
+        return 0
+    return int(handle or 0)
+
+
+def name_of_the_process(pid: int) -> str:
+    """The name of the program of a process.
+
+    The title of a window changes, but the program does not.  So the
+    program is what tells the window apart for good.
+    """
+
+    if not pid:
+        return ""
+    for number, name in _snapshot_of_the_processes():
+        if number == int(pid):
+            return name
+    return ""
+
+
+def window_of_the_program(program: str) -> int:
+    """The window of a program that the user can see."""
+
+    wanted = str(program or "").strip().lower()
+    if not wanted:
+        return 0
+    for pid in pids_of_the_program(wanted):
+        handle = window_of_process(pid)
+        if handle:
+            return handle
+    return 0
+
+
+def activate_window(
+    window_class: str = "", window_title: str = "", window_process: str = ""
+) -> bool:
+    """Bring the window of that class and title to the front.
+
+    The keys go out to the window that has the focus, so the window the
+    user wants has to be in front before they are sent.
+
+    The title of a window changes (the note of Obsidian, the version of
+    the program), so the program of the window is the way back when the
+    title is not found any more.
+    """
+
+    if not hasattr(ctypes, "windll"):
         return False
+    if not (window_class or window_title or window_process):
+        return False
+    handle = _find_window(window_class, window_title)
+    if not handle and window_process:
+        # The title has changed, but the program has not.
+        handle = window_of_the_program(window_process)
     if not handle:
         return False
     return bring_to_front(int(handle))

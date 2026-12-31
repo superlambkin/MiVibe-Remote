@@ -126,11 +126,24 @@ export function ButtonsSection({
     const actions = assignments[row.id] ?? [];
     const action = actions[0];
     if (!action || action.type !== "click") return;
+    // The place moved, so the window of the old place is not the
+    // window of the new one.
+    let window = { window_class: "", window_title: "", window_process: "" };
+    try {
+      window = await api.screenWindow(Math.round(x), Math.round(y));
+    } catch {
+      // The window is a help, so the place is written without it.
+    }
     const next = {
       ...action,
       x: Math.round(x),
       y: Math.round(y),
       label: `(${Math.round(x)}, ${Math.round(y)})`,
+      target_x: Math.round(x),
+      target_y: Math.round(y),
+      target_class: window.window_class ?? "",
+      target_title: window.window_title ?? "",
+      target_process: window.window_process ?? "",
     };
     // The place belongs to the key of the row, not to the key that is
     // picked in the drawing, so the row itself is written.
@@ -142,6 +155,57 @@ export function ButtonsSection({
     } catch (error) {
       notify(errorWords(t, error), "error");
     }
+  };
+
+  /**
+   * Look up the window of the clicks that have no window yet.
+   *
+   * The click goes to the window that is in front, so the window of the
+   * place has to be known.  The clicks that were saved before this was
+   * thought of are repaired here, so the user does not have to capture
+   * them one by one again.
+   */
+  const repairTheWindows = async () => {
+    await run(async () => {
+      const buttonBindings: Record<string, MappingAction[]> = {
+        ...assignments,
+      };
+      let repaired = 0;
+      for (const [button, actions] of Object.entries(assignments)) {
+        const action = actions[0];
+        if (!action || action.type !== "click") continue;
+        if (action.target_class) continue;
+        if (typeof action.x !== "number" || typeof action.y !== "number") continue;
+        try {
+          const window = await api.screenWindow(action.x, action.y);
+          buttonBindings[button] = [
+            {
+              ...action,
+              target_x: action.x,
+              target_y: action.y,
+              target_class: window.window_class ?? "",
+              target_title: window.window_title ?? "",
+              target_process: window.window_process ?? "",
+            },
+          ];
+          repaired += 1;
+        } catch (error) {
+          notify(errorWords(t, error), "error");
+        }
+      }
+      if (repaired === 0) {
+        notify(t("buttons.clickWindowsNone"), "ok");
+        return;
+      }
+      onBindingsChange({ ...bindings, button_bindings: buttonBindings });
+      try {
+        await api.saveBindings({ ...bindings, button_bindings: buttonBindings });
+        setDirty(false);
+        notify(`${t("buttons.clickWindowsDone")}: ${repaired}`, "ok");
+      } catch (error) {
+        notify(errorWords(t, error), "error");
+      }
+    });
   };
 
   const update = useCallback(
@@ -279,6 +343,14 @@ export function ButtonsSection({
             y: point.y,
             button: point.button === "left" ? "left" : "right",
             label: t("buttons.click"),
+            // The click goes to the window that is in front.  So the
+            // window of the place is remembered, and it is brought to
+            // the front before the click.
+            target_x: point.x,
+            target_y: point.y,
+            target_class: point.window_class ?? "",
+            target_title: point.window_title ?? "",
+            target_process: point.window_process ?? "",
           },
         ]);
         notify(
@@ -394,6 +466,14 @@ export function ButtonsSection({
             disabled={busy}
           >
             {t("buttons.click")}
+          </button>
+          <button
+            className="actions__button"
+            onClick={() => void repairTheWindows()}
+            disabled={busy}
+            title={t("buttons.clickWindowsHint")}
+          >
+            {t("buttons.clickWindows")}
           </button>
           <button
             className={`actions__button${

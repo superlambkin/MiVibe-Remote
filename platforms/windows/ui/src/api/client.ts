@@ -438,6 +438,7 @@ export const api = {
         button: "right",
         window_class: "",
         window_title: "",
+        window_process: "",
       };
     }
     return request<{
@@ -451,6 +452,8 @@ export const api = {
       window_class?: string;
       /** The title of the window that was there. */
       window_title?: string;
+      /** The program of the window that was there. */
+      window_process?: string;
     }>("/api/screen/capture", {
       method: "POST",
       body: JSON.stringify({ timeout, instruction }),
@@ -462,6 +465,22 @@ export const api = {
     }
     return request<{ x: number; y: number; shown: boolean }>(
       "/api/screen/marker",
+      { method: "POST", body: JSON.stringify({ x, y }) }
+    );
+  },
+  screenWindow: async (x: number, y: number) => {
+    // The window that is at that place of the screen.  The click goes
+    // to the window that is in front, so the window of the place is
+    // looked up and remembered with the click.
+    if (MOCK_MODE) {
+      return { window_class: "", window_title: "", window_process: "" };
+    }
+    return request<{
+      window_class: string;
+      window_title: string;
+      window_process: string;
+    }>(
+      "/api/screen/window",
       { method: "POST", body: JSON.stringify({ x, y }) }
     );
   },
