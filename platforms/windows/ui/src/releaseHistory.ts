@@ -20,6 +20,23 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.5.4",
+    date: "2026-12-31",
+    added: [
+      "AI グラスの Wi-Fi の状態を状態の画面に表示",
+      "AI グラスの状態はクリックで読み直せる（Bluetooth と Wi-Fi）",
+      "AI グラスのスリープ時間（分）を設定できる",
+    ],
+    improved: [
+      "保存した画面のクリックは、その場所の窓を前に出してから押す",
+    ],
+    fixed: [
+      "画面クリックのキーが、リモコンでは効かなかった（Bluetooth の窓を前に出してから押す）",
+      "グラスが寝ている間、画面の更新が 10 秒止まっていた",
+      "Wi-Fi 撮影が古い写真を返していた",
+    ],
+  },
+  {
     version: "0.5.3",
     date: "2026-12-31",
     added: [
