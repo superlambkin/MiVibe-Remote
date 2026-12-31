@@ -20,6 +20,19 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.6.0",
+    date: "2027-01-01",
+    added: [
+      "AI グラスのチャット画面がリモコンの声を受け取る（入力欄が自動で焦点を持つ）",
+    ],
+    improved: [
+      "チャット画面が「マイク長押しで話すと、ここに文字が入ります」と案内する",
+    ],
+    fixed: [
+      "AI グラスの Bluetooth のチャットで、リモコンの声が入力欄に入らなかった",
+    ],
+  },
+  {
     version: "0.5.9",
     date: "2026-12-31",
     added: [
