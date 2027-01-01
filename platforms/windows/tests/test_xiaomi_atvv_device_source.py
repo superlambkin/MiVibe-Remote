@@ -50,7 +50,8 @@ class DeviceSourcePcmTests(unittest.TestCase):
         import numpy as np
 
         # Windows は 48 kHz で録るので、3 個に 1 個になる
-        source = _FakeSource(np.zeros(48000, dtype=np.float32))
+        # （無音ではない音で見る。全部 0 は「まだ音が来ていない」）
+        source = _FakeSource(np.ones(48000, dtype=np.float32))
         samples = device_source_pcm(source, 16000)
         self.assertEqual(len(samples), 16000)
 
@@ -58,7 +59,7 @@ class DeviceSourcePcmTests(unittest.TestCase):
         import numpy as np
 
         # 48 kHz の音を 16 kHz にするので、3 倍は要求する
-        source = _FakeSource(np.zeros(48000, dtype=np.float32))
+        source = _FakeSource(np.ones(48000, dtype=np.float32))
         device_source_pcm(source, 16000)
         self.assertEqual(source.frames, 16000 * 3)
 
@@ -72,3 +73,16 @@ class DeviceSourcePcmTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SilentSourceTests(unittest.TestCase):
+    """Zero padding is not sound."""
+
+    def test_all_zero_chunk_is_not_sound(self) -> None:
+        """pull() は足りない分を 0 で埋めるので、全部 0 なら何も足さない。"""
+
+        import numpy as np
+
+        source = _FakeSource(np.zeros(48000, dtype=np.float32))
+
+        self.assertEqual(device_source_pcm(source, 16000), [])

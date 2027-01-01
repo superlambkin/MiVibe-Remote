@@ -358,11 +358,16 @@ class VoiceDeviceSourceTests(unittest.TestCase):
     def test_the_device_is_closed_when_the_wait_is_over(self) -> None:
         session = VoiceSession(VoiceSessionSettings())
         closed = []
+        started = []
 
         class FakeSource:
             def __init__(self, index: int, label: str) -> None:
                 self.index = index
                 self.label = label
+
+            def start(self) -> None:
+                # 開いたあと start() を呼ばれる（呼ばないと無音）。
+                started.append(True)
 
             def close(self) -> None:
                 closed.append(True)
@@ -375,6 +380,7 @@ class VoiceDeviceSourceTests(unittest.TestCase):
             self.assertTrue(session.start_device_source("CABLE Output"))
             session.stop_device_source()
         self.assertEqual(closed, [True])
+        self.assertEqual(started, [True], "the source was not started")
 
 
     def test_the_cable_is_asked_for_on_purpose(self) -> None:
@@ -397,3 +403,34 @@ class VoiceDeviceSourceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeviceSourceStartTests(unittest.TestCase):
+    """The recording device of the glasses is started."""
+
+    def test_the_device_source_is_started(self) -> None:
+        """開いたあと start() を呼ぶ（呼ばないと無音のまま）。"""
+
+        from bridges.audio import audio_router
+
+        started: list[bool] = []
+
+        class FakeSource:
+            def __init__(self, index, name):
+                self.index = index
+                self.name = name
+
+            def start(self):
+                started.append(True)
+
+        session = VoiceSession(VoiceSessionSettings())
+        with mock.patch.object(
+            audio_router, "MicrophoneSource", FakeSource
+        ), mock.patch.object(
+            audio_router, "find_input_device", lambda *a, **k: 3
+        ):
+            ok = session.start_device_source("マイク")
+
+        self.assertTrue(ok)
+        self.assertEqual(started, [True])
+        session.stop_device_source()

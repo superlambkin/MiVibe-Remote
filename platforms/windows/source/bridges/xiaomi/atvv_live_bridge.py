@@ -1562,6 +1562,11 @@ def device_source_pcm(source, sample_rate: int) -> list[int]:
         if array.dtype.kind == "f":
             array = array * 32767.0
         array = array.astype(np.int16)
+        # pull() は足りない分を 0 で埋めて、いつも同じ長さを返す。
+        # 全部 0 なら「まだ音が来ていない」なので、何も足さない
+        # （足すとポンプが休みなく回り、無音でバッファが膨らむ）。
+        if not np.any(array):
+            return []
         if wanted > 0 and len(array) >= wanted * 2:
             # The device gave 48 kHz, so every third sound is kept.
             array = array[::3][:wanted]

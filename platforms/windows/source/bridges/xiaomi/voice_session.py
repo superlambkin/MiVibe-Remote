@@ -119,6 +119,9 @@ class VoiceSession:
             return False
         try:
             source = MicrophoneSource(int(index), name)
+            # 開いただけでは音は来ない。start() を呼ばないと、
+            # PortAudio のコールバックが一度も働かず無音のまま。
+            source.start()
         except Exception:
             return False
         self._device_source = source
