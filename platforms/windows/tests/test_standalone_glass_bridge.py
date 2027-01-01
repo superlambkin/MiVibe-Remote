@@ -367,3 +367,118 @@ class _GlassBridgeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecretBridgeTest(unittest.TestCase):
+    """The secrets are not lost when the bridge does not answer."""
+
+    def setUp(self) -> None:
+        self._folder = tempfile.TemporaryDirectory()
+        self.root = Path(self._folder.name)
+        self.config_file = self.root / "config.json"
+        self.config_file.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "wifi": {"ap_password": "REAL-AP-PASSWORD"},
+                    "agent": {"llm_api_key": "REAL-API-KEY"},
+                }
+            ),
+            encoding="utf-8",
+        )
+        self._old_config = glass_bridge.config_path
+        self._old_ask = glass_bridge._ask_json
+        self._old_offline = glass_bridge._offline_until
+        glass_bridge.config_path = lambda: self.config_file
+        # The bridge is down: it does not answer.
+        glass_bridge._ask_json = lambda *args, **kwargs: None
+        glass_bridge._offline_until = 0.0
+
+    def tearDown(self) -> None:
+        glass_bridge.config_path = self._old_config
+        glass_bridge._ask_json = self._old_ask
+        glass_bridge._offline_until = self._old_offline
+        self._folder.cleanup()
+
+    def _on_disk(self) -> dict:
+        return json.loads(self.config_file.read_text(encoding="utf-8"))
+
+    def test_the_mask_does_not_overwrite_the_real_secret(self) -> None:
+        """The screen sends the mask back, so the real value is kept.
+
+        The bridge hides the secrets as ``********``.  The screen sends
+        that back when it writes one setting.  If the bridge does not
+        answer, the mask would be written to the file and the real
+        password would be lost for good.
+        """
+
+        glass_bridge.write_config(
+            {
+                "wifi": {"home_ssid": "NewNet", "ap_password": "********"},
+                "agent": {"llm_api_key": "********"},
+            }
+        )
+
+        on_disk = self._on_disk()
+        self.assertEqual(on_disk["wifi"]["ap_password"], "REAL-AP-PASSWORD")
+        self.assertEqual(on_disk["agent"]["llm_api_key"], "REAL-API-KEY")
+        # 他の設定はちゃんと書き込まれる
+        self.assertEqual(on_disk["wifi"]["home_ssid"], "NewNet")
+
+    def test_a_new_secret_is_written(self) -> None:
+        """新しい秘密値が書き込まれるのはibal。"""
+
+        glass_bridge.write_config({"wifi": {"ap_password": "BRAND-NEW"}})
+
+        self.assertEqual(self._on_disk()["wifi"]["ap_password"], "BRAND-NEW")
+
+
+class RefusedAnswerTests(unittest.TestCase):
+    """The bridge's "no" is not the settings."""
+
+    def setUp(self) -> None:
+        self._folder = tempfile.TemporaryDirectory()
+        self.root = Path(self._folder.name)
+        self.config_file = self.root / "config.json"
+        self.config_file.write_text(
+            json.dumps({"version": 1, "glasses": {"name": "HS600"}}), encoding="utf-8"
+        )
+        self._old_config = glass_bridge.config_path
+        self._old_ask = glass_bridge._ask_json
+        self._old_offline = glass_bridge._offline_until
+        glass_bridge.config_path = lambda: self.config_file
+        glass_bridge._offline_until = 0.0
+
+    def tearDown(self) -> None:
+        glass_bridge.config_path = self._old_config
+        glass_bridge._ask_json = self._old_ask
+        glass_bridge._offline_until = self._old_offline
+        self._folder.cleanup()
+
+    def test_a_refused_answer_is_not_the_config(self) -> None:
+        """橋が断った答えを、設定として返してはいけない。
+
+        The answer of a refused request used to be an error dict; taken
+        as the settings, the screen would show an empty form.
+        """
+
+        glass_bridge._ask_json = lambda *a, **k: {
+            "error": "HTTP 400",
+            "status": 400,
+            "__refused__": True,
+        }
+
+        config = glass_bridge.read_config()
+
+        self.assertEqual(config.get("glasses", {}).get("name"), "HS600")
+
+    def test_a_refused_answer_is_not_a_try_result(self) -> None:
+        """断られた答えを、力の結果として返さない。"""
+
+        glass_bridge._ask_json = lambda *a, **k: {
+            "error": "HTTP 400",
+            "status": 400,
+            "__refused__": True,
+        }
+
+        self.assertEqual(glass_bridge.try_glass("/chat", {"message": "hi"}), {})

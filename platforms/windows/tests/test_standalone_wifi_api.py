@@ -121,3 +121,57 @@ class WifiStatusApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BluetoothSettingsTests(unittest.TestCase):
+    """The Bluetooth settings of Windows are opened."""
+
+    def test_a_missing_settings_page_is_not_an_error(self) -> None:
+        """設定画面が開けなくても、500 にはしない。
+
+        The handler used a logger that web_api does not have, so the
+        NameError escaped and the screen got a 500 instead of a plain
+        "it did not open".
+        """
+
+        from unittest import mock
+
+        from standalone.web_api import _open_bluetooth_settings
+
+        with mock.patch("os.startfile", side_effect=OSError("no such file")):
+            answer = _open_bluetooth_settings()
+
+        self.assertIs(answer["opened"], False)
+
+
+class DoctorRefreshTests(unittest.TestCase):
+    """The report of the checks is made again and again."""
+
+    def test_the_background_refresh_starts_again(self) -> None:
+        """裏の更新は、終わったあともまた始まる。
+
+        The flag that said "a report is being made" was never lowered,
+        so after the first background report no further one was ever
+        started and the screen kept showing the old report.
+        """
+
+        import time
+        from unittest import mock
+
+        from standalone import web_api
+
+        made: list[int] = []
+
+        report = web_api.DoctorReport(fresh_after=0.05)
+
+        def fake_make() -> None:
+            made.append(1)
+
+        with mock.patch.object(report, "_make", fake_make):
+            for _ in range(6):
+                report.payload()
+                time.sleep(0.12)
+
+        self.assertGreaterEqual(
+            len(made), 3, f"the report was made only {len(made)} times"
+        )

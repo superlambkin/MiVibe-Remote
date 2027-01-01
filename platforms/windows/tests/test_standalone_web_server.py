@@ -46,3 +46,65 @@ class DisconnectTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeleteVerbTests(unittest.TestCase):
+    """The DELETE verb reaches the API."""
+
+    def test_the_handler_answers_delete(self) -> None:
+        """The delete of a picture has to reach the API.
+
+        The standard library answers any verb it does not know with
+        501, so the "x" of the gallery did nothing at all.
+        """
+
+        self.assertTrue(
+            hasattr(web_server._Handler, "do_DELETE"),
+            "the handler does not answer DELETE, so the pictures cannot be deleted",
+        )
+
+    def test_the_handler_answers_put(self) -> None:
+        """PUT も API に届くようにしておく。"""
+
+        self.assertTrue(
+            hasattr(web_server._Handler, "do_PUT"),
+            "the handler does not answer PUT",
+        )
+
+
+class FolderDialogTests(unittest.TestCase):
+    """The folder picker asks for a folder."""
+
+    def test_the_folder_dialog_is_the_folder_one(self) -> None:
+        """フォルダの窓は FOLDER_DIALOG でなければ。
+
+        ``directory=True`` was passed to the file dialog, where
+        ``directory`` is the place the dialog starts at.  pythonnet
+        refused the bool, so the picker always failed.
+        """
+
+        from unittest import mock
+
+        from standalone import web_main
+
+        try:
+            import webview
+        except ImportError:  # pragma: no cover - the GUI is not here
+            self.skipTest("pywebview is not here")
+
+        seen: dict[str, object] = {}
+
+        class FakeWindow:
+            def create_file_dialog(self, dialog, **options):
+                seen["dialog"] = dialog
+                seen["options"] = options
+                return None
+
+        app = web_main.WebApp()
+        app.window = FakeWindow()
+        with mock.patch.object(webview, "FOLDER_DIALOG", 20, create=True):
+            app.pick_folder()
+
+        self.assertEqual(seen["dialog"], 20)
+        for key, value in (seen["options"] or {}).items():
+            self.assertNotIsInstance(value, bool, f"{key} was a bool")

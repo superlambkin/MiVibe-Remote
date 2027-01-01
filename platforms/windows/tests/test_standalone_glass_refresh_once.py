@@ -26,7 +26,7 @@ class RefreshOnceTests(unittest.TestCase):
     def test_the_wifi_is_asked_first_and_the_battery_after(self) -> None:
         calls: list[str] = []
 
-        def fake_wifi_state(force: bool = False) -> dict:
+        def fake_wifi_state(force: bool = False, watch: bool = False) -> dict:
             calls.append(f"wifi:{force}")
             return {"connected": False, "ssid": "", "interface": ""}
 
@@ -49,6 +49,37 @@ class RefreshOnceTests(unittest.TestCase):
         self.assertEqual(calls, ["wifi:True", "battery:False"])
         self.assertEqual(answer["battery"], 42)
         self.assertIs(answer["bluetooth"], True)
+
+    def test_a_normal_refresh_tells_the_bridge_it_is_watching(self) -> None:
+        """普段の更新は「見ている」と橋に伝える。
+
+        Without it the bridge waits for the sleep time, and the strip
+        would say "not connected" for half an hour while the glasses
+        are in fact there.
+        """
+
+        seen: dict[str, bool] = {}
+
+        def fake_wifi_state(force: bool = False, watch: bool = False) -> dict:
+            seen["force"] = force
+            seen["watch"] = watch
+            return {"connected": False, "ssid": "", "interface": ""}
+
+        def fake_battery(fresh: bool = False) -> dict:
+            return {"battery": None, "error": "", "bluetooth": False}
+
+        app = web_main.WebApp()
+        app.glasses_wifi = {}
+
+        with mock.patch.object(
+            glass_bridge, "wifi_state", fake_wifi_state
+        ), mock.patch.object(
+            glass_bridge, "battery", fake_battery
+        ):
+            app.battery.refresh()
+
+        self.assertIs(seen["watch"], True)
+        self.assertIs(seen["force"], False)
 
 
 if __name__ == "__main__":

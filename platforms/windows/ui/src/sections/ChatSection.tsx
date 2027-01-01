@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/messages";
 import { Card } from "../components/Primitives";
@@ -44,6 +44,43 @@ export function ChatSection({
   const [speak, setSpeak] = useState(false);
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
+
+  // 過去の会話はサーバーに置いてある。画面を開いたら読み込む。
+  useEffect(() => {
+    let alive = true;
+    void api
+      .glassChatHistory()
+      .then((answer) => {
+        if (!alive) return;
+        const kept = answer.messages ?? [];
+        if (kept.length > 0) {
+          setMessages(
+            kept.map((entry) => ({
+              role: entry.role,
+              text: String(entry.text ?? ""),
+              image: entry.image,
+            })),
+          );
+        }
+      })
+      .catch(() => {
+        // 履歴が読めなくても、会話はできる。
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // 履歴を消す。
+  const clearTheHistory = useCallback(async () => {
+    try {
+      await api.clearGlassChatHistory();
+      setMessages([]);
+      notify(t("chat.historyCleared"), "ok");
+    } catch (error) {
+      notify(errorWords(t, error), "error");
+    }
+  }, [notify, t]);
 
   // Take a picture of the glasses, so it can be put into the talk.
   const takeThePicture = useCallback(async () => {
@@ -165,6 +202,15 @@ export function ChatSection({
             >
               {t("chat.glassesVoice")}
             </button>
+            {messages.length > 0 ? (
+              <button
+                className="actions__button"
+                onClick={() => void clearTheHistory()}
+                disabled={busy}
+              >
+                {t("chat.clearHistory")}
+              </button>
+            ) : null}
             {listening ? (
               <span className="talk__voice">{t("chat.listening")}</span>
             ) : null}

@@ -555,21 +555,33 @@ export function GlassSection({
                 );
               }
               if (field.kind === "list") {
+                const saveList = (text: string) => {
+                  clearDraft(name);
+                  void save(
+                    tab,
+                    field,
+                    text
+                      .split(",")
+                      .map((item) => item.trim())
+                      .filter(Boolean)
+                  );
+                };
                 return (
                   <input
                     className="input input--mono"
-                    value={Array.isArray(value) ? value.join(", ") : ""}
+                    value={draftOf(
+                      name,
+                      Array.isArray(value) ? value.join(", ") : ""
+                    )}
                     disabled={field.readonly}
-                    onBlur={(event) =>
-                      void save(
-                        tab,
-                        field,
-                        event.target.value
-                          .split(",")
-                          .map((item) => item.trim())
-                          .filter(Boolean)
-                      )
-                    }
+                    onChange={(event) => setDraft(name, event.target.value)}
+                    onBlur={(event) => saveList(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        saveList((event.target as HTMLInputElement).value);
+                      }
+                    }}
                   />
                 );
               }
@@ -580,9 +592,11 @@ export function GlassSection({
                   <span className="glassfield__record">
                     <input
                       className="input input--mono"
-                      value={value === undefined || value === null ? "" : String(value)}
+                      value={draftOf(name, value)}
                       disabled={field.readonly}
+                      onChange={(event) => setDraft(name, event.target.value)}
                       onBlur={(event) => {
+                        clearDraft(name);
                         // The glasses stop listening when they read a
                         // hotkey they cannot use, so it is refused here.
                         const result = checkGlassHotkey(event.target.value);

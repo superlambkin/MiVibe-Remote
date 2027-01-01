@@ -434,8 +434,10 @@ def _open_bluetooth_settings() -> dict:
     try:
         os.startfile("ms-settings:bluetooth")
     except OSError as exc:  # noqa: BLE001 - the settings may be missing
-        _log(f"the bluetooth settings could not be opened: {exc}")
-        return {"opened": False}
+        # web_api には _log がない。呼ぶと NameError になり、画面には
+        # 500 が返る（Logger に出すのは上Caller の責務）。
+        _log_traceback()
+        return {"opened": False, "error": f"{type(exc).__name__}: {exc}"}
     return {"opened": True}
 
 
@@ -513,8 +515,18 @@ class DoctorReport:
             self._thread = None
 
     def _start_in_the_background(self) -> None:
+        def run() -> None:
+            try:
+                self._make()
+            finally:
+                # 終わったら「いま作っている」を降ろす。降ろさないと、
+                # 終わった thread が残ったままになり、**二度と
+                # バックグラウンドの更新が始まらない**。
+                with self._lock:
+                    self._thread = None
+
         self._thread = threading.Thread(
-            target=self._make,
+            target=run,
             name="mivibe-doctor",
             daemon=True,
         )
@@ -546,17 +558,21 @@ def _save_config(context: ApiContext, payload: dict) -> dict:
             key="api.error.noConfigObject",
         )
 
-    from bridges.xiaomi.xiaomi_config import apply_voice_text_settings
+    from bridges.xiaomi.xiaomi_config import _FileLock, apply_voice_text_settings
 
-    current = _read_json(context.config_path)
-    merged = dict(current)
-    merged.update(config)
-    if "voice" in config:
-        try:
-            apply_voice_text_settings(merged, merged.get("voice") or {})
-        except ValueError as exc:
-            raise ApiError(400, str(exc)) from None
-    _write_json(context.config_path, merged)
+    # 読む・直す・書くを**ひとつの鎖**の中でやる。別のスレッド
+    # （画面の監視など）が同じファイルを書くと、的变化が**消える**。
+    # _FileLock は同じスレッドからの再入を許すので、死locksない。
+    with _FileLock(context.config_path):
+        current = _read_json(context.config_path)
+        merged = dict(current)
+        merged.update(config)
+        if "voice" in config:
+            try:
+                apply_voice_text_settings(merged, merged.get("voice") or {})
+            except ValueError as exc:
+                raise ApiError(400, str(exc)) from None
+        _write_json(context.config_path, merged)
     return {"config": merged}
 
 
@@ -1398,6 +1414,14 @@ def _glass_save_config(payload: dict) -> dict:
             key="api.error.noConfig",
         )
     config = glass_bridge.write_config(changes)
+    if isinstance(config, dict) and config.get("error"):
+        # 橋が断った（検証に合わない値など）。成功にしてはいけない。
+        # 成功にすると、画面は空の設定を描き、保存できたと言ってしまう。
+        raise ApiError(
+            400,
+            str(config.get("error")),
+            key="api.error.glassConfigRefused",
+        )
     return {"config": config, "available": bool(config)}
 
 
@@ -1519,7 +1543,65 @@ def _wifi_status(watch: bool = False, force: bool = False) -> dict:
     }
 
 
-def _glass_chat(payload: dict) -> dict:
+def _chat_history_path(context: "ApiContext") -> Path:
+    """Where the talk with the glasses is kept."""
+
+    return context.config_path.parent / "glass_chat_history.jsonl"
+
+
+def _remember_the_talk(context: "ApiContext", entries: list[dict]) -> None:
+    """Write the talk down, so the screen can show it again.
+
+    A history that cannot be written must not stop the talk, so the
+    failure is only logged.
+    """
+
+    path = _chat_history_path(context)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as stream:
+            for entry in entries:
+                stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError as exc:  # noqa: BLE001 - the talk is what matters
+        _log_traceback()
+        del exc
+
+
+def _read_the_talk(context: "ApiContext", limit: int = 50) -> list[dict]:
+    """The last words of the talk, oldest first."""
+
+    path = _chat_history_path(context)
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    kept: list[dict] = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            # 壊れた行は飛ばす。履歴のために会話を止めない。
+            continue
+        if isinstance(entry, dict) and entry.get("text") is not None:
+            kept.append(entry)
+    if limit > 0:
+        kept = kept[-limit:]
+    return kept
+
+
+def _clear_the_talk(context: "ApiContext") -> None:
+    """Throw the talk away."""
+
+    try:
+        _chat_history_path(context).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _glass_chat(payload: dict, context: "ApiContext | None" = None) -> dict:
     """The talk with the agent, with the picture of the glasses if there is one.
 
     The bridge asks the agent and can speak the answer, so the program
@@ -1537,14 +1619,32 @@ def _glass_chat(payload: dict) -> dict:
             "メッセージか画像がありません",
             key="api.error.noChatMessage",
         )
-    return glass_bridge.try_glass(
+    answer = glass_bridge.try_glass(
         "/chat",
         {"message": message, "image": image, "speak": speak},
         timeout=180.0,
     )
+    if context is not None and isinstance(answer, dict) and answer:
+        at = time.strftime("%Y-%m-%d %H:%M:%S")
+        entries = []
+        if message or image:
+            entries.append({"role": "user", "text": message, "image": image, "at": at})
+        said = str(answer.get("answer") or "")
+        if said:
+            entries.append(
+                {
+                    "role": "assistant",
+                    "text": said,
+                    "spoken": bool(answer.get("spoken")),
+                    "at": at,
+                }
+            )
+        if entries:
+            _remember_the_talk(context, entries)
+    return answer
 
 
-def _glass_voice(payload: dict) -> dict:
+def _glass_voice(payload: dict, context: "ApiContext | None" = None) -> dict:
     """The voice of the glasses becomes words.
 
     The glasses send their microphone as Opus packets over BLE.  The
@@ -1573,6 +1673,24 @@ def _glass_voice(payload: dict) -> dict:
             "error": "the bridge of the glasses did not answer",
             "text": "",
         }
+    if context is not None:
+        at = time.strftime("%Y-%m-%d %H:%M:%S")
+        entries = []
+        heard = str(answer.get("text") or "").strip()
+        if heard:
+            entries.append({"role": "user", "text": heard, "at": at})
+        said = str(answer.get("answer") or "").strip()
+        if said:
+            entries.append(
+                {
+                    "role": "assistant",
+                    "text": said,
+                    "spoken": bool(answer.get("spoken")),
+                    "at": at,
+                }
+            )
+        if entries:
+            _remember_the_talk(context, entries)
     return answer
 
 
@@ -1712,12 +1830,16 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                 "data": _glass_captures_delete(_read_body(request)),
             }
         elif path == "/api/wifi/status" and method == "GET":
-            query = request.path or ""
+            # クエリは「その名前」だけを見る。文字列の途中にある
+            # "watch=1" にも反応してはいけない。
+            query = urllib.parse.parse_qs(
+                urllib.parse.urlparse(request.path or "").query
+            )
             payload = {
                 "ok": True,
                 "data": _wifi_status(
-                    watch="watch=1" in query,
-                    force="force=1" in query,
+                    watch="1" in query.get("watch", []),
+                    force="1" in query.get("force", []),
                 ),
             }
         elif path == "/api/glass/wifi/connect" and method == "POST":
@@ -1731,9 +1853,14 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                 "data": _glass_wifi_connect(False),
             }
         elif path == "/api/glass/chat" and method == "POST":
-            payload = {"ok": True, "data": _glass_chat(_read_body(request))}
+            payload = {"ok": True, "data": _glass_chat(_read_body(request), context)}
         elif path == "/api/glass/voice" and method == "POST":
-            payload = {"ok": True, "data": _glass_voice(_read_body(request))}
+            payload = {"ok": True, "data": _glass_voice(_read_body(request), context)}
+        elif path == "/api/glass/chat/history" and method == "GET":
+            payload = {"ok": True, "data": {"messages": _read_the_talk(context)}}
+        elif path == "/api/glass/chat/clear" and method == "POST":
+            _clear_the_talk(context)
+            payload = {"ok": True, "data": {"cleared": True}}
         elif path == "/api/glass/refresh" and method == "POST":
             payload = {"ok": True, "data": context.refresh_glasses()}
         elif path == "/api/glass/agent/test" and method == "POST":

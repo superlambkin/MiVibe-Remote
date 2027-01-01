@@ -549,10 +549,12 @@ class WebApp:
     def pick_folder(self) -> str:
         """Ask the user for a folder.  The path is empty when there is none."""
 
+        # フォルダの窓は FOLDER_DIALOG。OPEN_DIALOG の directory は
+        # 「最初の場所」という**文字列**で、True を渡すと pythonnet が
+        # TypeError になる（フォルダ選択はいつも失敗していた）。
         return self._ask_for_a_place(
-            webview.OPEN_DIALOG,
+            webview.FOLDER_DIALOG,
             "folder",
-            directory=True,
         )
 
     def save_picture(self, name: str) -> str:

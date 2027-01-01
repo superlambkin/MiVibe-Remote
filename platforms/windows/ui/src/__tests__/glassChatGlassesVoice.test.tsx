@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { ChatSection } from "../sections/ChatSection";
 
-const glassVoice = vi.fn(async () => ({
+const glassVoice = vi.fn(async (..._args: unknown[]) => ({
   ok: true,
   text: "今日は何があるの",
   answer: "映画があります",
@@ -69,6 +69,19 @@ describe("the voice of the glasses", () => {
       expect(notices.length).toBeGreaterThan(0);
     });
     expect(notices[0]).toMatch(/声|glasses/i);
+  });
+
+  it("speaks the answer when the voice toggle is on", async () => {
+    // The voice path must pass the speak flag on, like the text path does.
+    renderChat();
+
+    fireEvent.click(screen.getByText("声で返す"));
+    fireEvent.click(screen.getByText("グラスの声で聞く"));
+
+    await waitFor(() => {
+      expect(glassVoice).toHaveBeenCalled();
+    });
+    expect(glassVoice.mock.calls[0]?.[2]).toBe(true);
   });
 
   it("says in plain words that the glasses are asleep", async () => {

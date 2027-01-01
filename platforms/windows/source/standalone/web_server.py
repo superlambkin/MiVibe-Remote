@@ -129,6 +129,16 @@ class _Handler(SimpleHTTPRequestHandler):
         status, body = handle_request(self, self.context)
         self._send(status, body, "application/json; charset=utf-8")
 
+    def do_DELETE(self) -> None:  # noqa: N802 - stdlib name
+        # 削除の口（/api/glass/captures/〈名前〉）は do_DELETE がないと
+        # 501 になり、絵の削除ボタンが使えなかった。
+        status, body = handle_request(self, self.context)
+        self._send(status, body, "application/json; charset=utf-8")
+
+    def do_PUT(self) -> None:  # noqa: N802 - stdlib name
+        status, body = handle_request(self, self.context)
+        self._send(status, body, "application/json; charset=utf-8")
+
     def _serve_static(self) -> None:
         root = self.static_root
         if not root.is_dir():

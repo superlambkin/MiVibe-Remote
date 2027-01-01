@@ -35,6 +35,9 @@ NAME_PATTERN = re.compile(
 )
 
 
+# 橋が秘密を隠すときの形（橋の HIDDEN と同じ）。
+HIDDEN = "********"
+
 def config_path() -> Path:
     """The file with the settings of the glasses."""
 
@@ -142,7 +145,7 @@ def read_config() -> dict:
     """
 
     remote = _ask_json("/config")
-    if isinstance(remote, dict) and remote:
+    if isinstance(remote, dict) and remote and "__refused__" not in remote:
         return remote
     return read_config_file()
 
@@ -174,7 +177,11 @@ def write_config(changes: dict) -> dict:
     # The file is the master of the settings, so the changes are put into
     # the settings of the file.  The answer of the bridge hides the
     # secrets, and writing that answer back would lose them.
-    merged = _merge(read_config_file(), changes)
+    current = read_config_file()
+    # 画面は「********」を返してくる。桥が答えないときにそれを
+    # 書くと、**本当のパスワードが消える**。だから先に戻す。
+    changes = _restore_the_secrets(current, changes)
+    merged = _merge(current, changes)
     remote = _ask_json("/config", payload=merged, method="POST")
     if isinstance(remote, dict) and remote:
         return remote
@@ -190,6 +197,31 @@ def write_config(changes: dict) -> dict:
     except OSError:
         pass
     return merged
+
+
+def _restore_the_secrets(current: dict, changes: dict) -> dict:
+    """Put the real secrets back where the screen sent the mask.
+
+    The bridge hides the secrets as ``********``.  The screen sends
+    that back when it writes one setting.  If the bridge does not
+    answer, the mask would be written to the file and the real
+    password would be lost for good.
+    """
+
+    restored: dict = {}
+    for key, value in changes.items():
+        if isinstance(value, dict):
+            old = current.get(key)
+            old = old if isinstance(old, dict) else {}
+            restored[key] = _restore_the_secrets(old, value)
+            continue
+        if value == HIDDEN:
+            # 隠されていた値は、ファイルに残っているものを使う。
+            old = current.get(key)
+            restored[key] = old if old is not None else value
+            continue
+        restored[key] = value
+    return restored
 
 
 def _merge(current: dict, changes: dict) -> dict:
@@ -525,6 +557,9 @@ def try_glass(path: str, payload: dict | None = None, timeout: float = 90.0) -> 
     )
     if isinstance(answer, dict) and answer.get("data") is not None:
         answer = answer.get("data")
+    if isinstance(answer, dict) and answer.get("__refused__"):
+        # 断られたのは結果ではない。呼んだ側は「答えが無い」として扱う。
+        return {}
     return answer if isinstance(answer, dict) else {}
 
 
@@ -540,6 +575,9 @@ def test_agent() -> dict:
     )
     if isinstance(answer, dict) and answer.get("data") is not None:
         answer = answer.get("data")
+    if isinstance(answer, dict) and answer.get("__refused__"):
+        # 断られたのは結果ではない。呼んだ側は「答えが無い」として扱う。
+        return {}
     return answer if isinstance(answer, dict) else {}
 
 
@@ -664,6 +702,20 @@ def _ask_json(
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read()
+    except urllib.error.HTTPError as exc:
+        # The bridge **answered**, it just said no.  That is not the same
+        # as the bridge being down, so the back-off must not start (it
+        # would make the next 30 seconds answer nothing at all).
+        try:
+            detail = exc.read().decode("utf-8", errors="replace")
+        except Exception:  # noqa: BLE001 - the body may be gone
+            detail = ""
+        return {
+            "error": detail or f"HTTP {exc.code}",
+            "status": exc.code,
+            # 「橋が断った」の印。設定や結果として扱ってはいけない。
+            "__refused__": True,
+        }
     except (urllib.error.URLError, OSError, ValueError):
         # The bridge is not there, so the file is read instead.  It is not
         # asked again for a while, so the answer comes right away.

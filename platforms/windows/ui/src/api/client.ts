@@ -307,6 +307,19 @@ export interface GlassChatResult {
   elapsed_s?: number;
 }
 
+export interface TalkEntry {
+  /** Who said it. */
+  role: "user" | "assistant";
+  /** The words. */
+  text: string;
+  /** The picture that was put into the talk. */
+  image?: string;
+  /** When it was said. */
+  at?: string;
+  /** Whether the answer was spoken. */
+  spoken?: boolean;
+}
+
 export interface GlassVoiceResult {
   /** Whether the voice of the glasses was taken. */
   ok: boolean;
@@ -752,6 +765,23 @@ export const api = {
     return request<GlassChatResult>("/api/glass/chat", {
       method: "POST",
       body: JSON.stringify({ message, image, speak }),
+    });
+  },
+  /** The talk that was kept, so the screen can show it again. */
+  glassChatHistory: async (): Promise<{ messages: TalkEntry[] }> => {
+    if (MOCK_MODE) {
+      return { messages: [] };
+    }
+    return request<{ messages: TalkEntry[] }>("/api/glass/chat/history");
+  },
+  /** Throw the kept talk away. */
+  clearGlassChatHistory: async (): Promise<{ cleared: boolean }> => {
+    if (MOCK_MODE) {
+      return { cleared: true };
+    }
+    return request<{ cleared: boolean }>("/api/glass/chat/clear", {
+      method: "POST",
+      body: "{}",
     });
   },
   /** Take the voice of the glasses over BLE, and talk about it. */

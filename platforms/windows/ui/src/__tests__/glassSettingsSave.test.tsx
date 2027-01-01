@@ -35,6 +35,7 @@ vi.mock("../api/client", async () => {
             address: "C3:01:05:00:0A:9F",
             scan_timeout_sec: 8,
             sleep_minutes: 10,
+            voice_wake_phrases: ["みゅうみゅう"],
           },
         },
         captures_dir: "",
@@ -44,6 +45,24 @@ vi.mock("../api/client", async () => {
         groups: ["glasses"],
         fields: {
           glasses: [
+            {
+              key: "voice_wake_phrases",
+              label_ja: "ウェイク言葉",
+              label_zh: "唤醒词",
+              label_en: "Wake phrases",
+              kind: "list",
+              help_ja: "",
+              help_zh: "",
+              help_en: "",
+              choices: [],
+              choices_from: "",
+              minimum: null,
+              maximum: null,
+              step: null,
+              unit: "",
+              secret: false,
+              readonly: false,
+            },
             {
               key: "sleep_minutes",
               label_ja: "スリープ時間",
@@ -131,6 +150,24 @@ describe("the settings of the glasses are saved", () => {
       glasses?: { sleep_minutes?: number };
     };
     expect(sent.glasses?.sleep_minutes).toBe(30);
+  });
+
+  it("can type into the list field and save it", async () => {
+    // The list field of the wake phrases had no onChange, so React
+    // made it read-only: the list could not be changed at all.
+    renderGlass();
+
+    const box = (await screen.findAllByRole("textbox"))[0] as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "みゅうみゅう, hello" } });
+    fireEvent.blur(box);
+
+    await waitFor(() => {
+      expect(saveGlassConfig).toHaveBeenCalled();
+    });
+    const sent = (saveGlassConfig.mock.calls[0]?.[0] ?? {}) as {
+      glasses?: { voice_wake_phrases?: string[] };
+    };
+    expect(sent.glasses?.voice_wake_phrases).toEqual(["みゅうみゅう", "hello"]);
   });
 
   it("has a save button next to the number", async () => {
