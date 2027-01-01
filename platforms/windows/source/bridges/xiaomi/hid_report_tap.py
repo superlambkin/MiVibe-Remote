@@ -296,6 +296,10 @@ class XiaomiHidReportTap:
                             print(describe_host_state(None), flush=True)
                         self.stop_event.wait(self.retry_delay)
                         continue
+                    if injection_attempted_pid == pid and time.monotonic() - started >= 2.0:
+                        # 注入してから 2 秒を越えて tap が生きていれば、
+                        # 注入は成功とみなせる。ここで初めて印を書く。
+                        hid_tap_runtime.write_injection_marker(pid)
                     if pid != injection_attempted_pid:
                         injection_attempted_pid = None
                     if injection_attempted_pid is None:
@@ -307,7 +311,9 @@ class XiaomiHidReportTap:
                             if hid_tap_runtime.read_injection_marker() != pid:
                                 if not launch_elevated_injector(pid):
                                     raise PermissionError("UAC injection was declined")
-                                hid_tap_runtime.write_injection_marker(pid)
+                                # 印は**ここでは**書かない。起動した
+                                # だけでは注入の成功は確かめられない
+                                # （UAC を通った後の失敗がある）。
                             injection_attempted_pid = pid
                             print(
                                 f"XIAOMI HID TAP injection ready pid={pid}",
@@ -604,7 +610,8 @@ class XiaomiHidReportTap:
                             if not launch_elevated_injector(pid):
                                 raise PermissionError("UAC injection was declined")
                             injection_attempted_pid = pid
-                            hid_tap_runtime.write_injection_marker(pid)
+                            # 印は Gadget がつながったあとに書く
+                            # （下に書いている）。
                         except Exception as exc:
                             print(
                                 f"XIAOMI HID TAP injection retry {type(exc).__name__}: {exc}",

@@ -152,6 +152,14 @@ export function ButtonsSection({
     try {
       await api.saveBindings({ ...bindings, button_bindings: buttonBindings });
       setDirty(false);
+      // 打った文字の下書きを捨てる。残すと、欄が古い数字を
+      // 見せたままになる（±1 で動かしても 100 のまま）。
+      setPointTexts((current) => {
+        const next = { ...current };
+        delete next[pointKey(row, "x")];
+        delete next[pointKey(row, "y")];
+        return next;
+      });
     } catch (error) {
       notify(errorWords(t, error), "error");
     }

@@ -98,12 +98,21 @@ fn notify(control: &str, message: &str) {
 /// The six bytes of the report, taken from the buffer of the system.
 fn decode_report(data: &[u8]) -> Option<[u8; 6]> {
     // Verified on RC003: three bytes of HidOverGatt, then the report.
-    if data.len() != 9 || data[..3] != [0x01, 0x00, 0x00] {
+    // Some firmware puts the report ID in the read as well.  The Python
+    // path accepts that, so this one does too; otherwise every button
+    // of such a remote is dead.
+    let payload = if data.len() == 9 && data[..3] == [0x01, 0x00, 0x00] {
+        &data[3..9]
+    } else if data.len() == 10 && data[..3] == [0x01, 0x00, 0x00] && data[3] == 0x01 {
+        &data[4..10]
+    } else if data.len() == 7 && data[0] == 0x01 {
+        &data[1..7]
+    } else {
         return None;
-    }
-    let mut payload = [0u8; 6];
-    payload.copy_from_slice(&data[3..9]);
-    Some(payload)
+    };
+    let mut out = [0u8; 6];
+    out.copy_from_slice(payload);
+    Some(out)
 }
 
 /// The usages of the report.
@@ -604,6 +613,19 @@ mod tests {
         drop(mapping);
         let _ = server;
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_report_with_the_id_included_is_also_decoded() {
+        // Some firmware puts the report ID in the read.  The Python path
+        // accepts that, so this one does too.
+        let data = vec![0x01, 0x00, 0x00, 0x01, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00];
+        let payload = decode_report(&data).unwrap();
+        assert_eq!(payload, [0x66, 0x00, 0x00, 0x00, 0x00, 0x00]);
+
+        let short = vec![0x01, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00];
+        let payload = decode_report(&short).unwrap();
+        assert_eq!(payload, [0x66, 0x00, 0x00, 0x00, 0x00, 0x00]);
     }
 
     #[test]
