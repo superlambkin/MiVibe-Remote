@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type AppConfig } from "../api/client";
 import { useI18n } from "../i18n";
 import { useApiCall } from "../components/useApiCall";
@@ -19,12 +19,21 @@ export function HelpSection({
   const { t } = useI18n();
   const { busy, run } = useApiCall(notify);
   const [draft, setDraft] = useState<AppConfig>(config ?? {});
+  // 触っていない間は、あとから来た設定に追従する。最初の 1 回しか
+  // 合わせないと、設定が届く前に保存したときに空の設定を送ってしまう。
+  const edited = useRef(false);
+  useEffect(() => {
+    if (!edited.current) {
+      setDraft(config ?? {});
+    }
+  }, [config]);
 
   const current = config ?? {};
 
   const save = async () => {
     await run(async () => {
       await api.saveConfig(draft);
+      edited.current = false;
       onConfigChange(draft);
       notify(t("buttons.saved"), "ok");
     });
@@ -128,7 +137,11 @@ export function HelpSection({
               step="0.5"
               value={draft.gain_db ?? 10}
               onChange={(event) =>
-                setDraft({ ...draft, gain_db: Number(event.target.value) })
+                {
+                  if (event.target.value === "") return;
+                  edited.current = true;
+                  setDraft({ ...draft, gain_db: Number(event.target.value) });
+                }
               }
             />
           </Field>
@@ -137,7 +150,10 @@ export function HelpSection({
               className="input"
               value={draft.active_preset ?? "codex"}
               onChange={(event) =>
-                setDraft({ ...draft, active_preset: event.target.value })
+                {
+                  edited.current = true;
+                  setDraft({ ...draft, active_preset: event.target.value });
+                }
               }
             />
           </Field>
@@ -146,7 +162,10 @@ export function HelpSection({
               className="input input--mono"
               value={draft.address ?? ""}
               onChange={(event) =>
-                setDraft({ ...draft, address: event.target.value })
+                {
+                  edited.current = true;
+                  setDraft({ ...draft, address: event.target.value });
+                }
               }
             />
           </Field>

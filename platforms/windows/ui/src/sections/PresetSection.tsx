@@ -68,6 +68,13 @@ export function PresetSection({
     } catch (error) {
       // A refused change must be shown, not swallowed.
       notify(errorWords(t, error), "error");
+      // 楽観的に変えた行を、サーバーの値に戻す。戻さないと、
+      // 断られた値がそのまま画面に残る。
+      try {
+        await load();
+      } catch {
+        // 読み直しが失敗しても、知らせるべきことはもう知らせた。
+      }
     } finally {
       setBusy(false);
     }

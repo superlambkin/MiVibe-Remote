@@ -170,6 +170,52 @@ describe("the settings of the glasses are saved", () => {
     expect(sent.glasses?.voice_wake_phrases).toEqual(["みゅうみゅう", "hello"]);
   });
 
+  it("keeps the first change when two are saved quickly", async () => {
+    // The save used a stale snapshot of the config, so a quick second
+    // save sent the first field back to its old value.
+    const holder: { release?: () => void } = {};
+    saveGlassConfig.mockImplementationOnce(
+      (...args: unknown[]) =>
+        new Promise((resolve) => {
+          holder.release = () => resolve({ config: args[0], available: true });
+        }),
+    );
+
+    renderGlass();
+
+    const number = await screen.findByDisplayValue("10");
+    fireEvent.change(number, { target: { value: "30" } });
+    fireEvent.blur(number);
+
+    const list = (await screen.findAllByRole("textbox"))[0] as HTMLInputElement;
+    fireEvent.change(list, { target: { value: "hello" } });
+    fireEvent.blur(list);
+
+    await waitFor(() => {
+      expect(saveGlassConfig.mock.calls.length).toBe(2);
+    });
+    const second = (saveGlassConfig.mock.calls[1]?.[0] ?? {}) as {
+      glasses?: { sleep_minutes?: number; voice_wake_phrases?: string[] };
+    };
+    expect(second.glasses?.sleep_minutes).toBe(30);
+    expect(second.glasses?.voice_wake_phrases).toEqual(["hello"]);
+    holder.release?.();
+  });
+
+  it("shows the saved value again when the number is cleared", async () => {
+    // Clearing the field left the draft empty for good, and the field
+    // no longer showed what is saved.
+    renderGlass();
+
+    const number = await screen.findByDisplayValue("10");
+    fireEvent.change(number, { target: { value: "" } });
+    fireEvent.blur(number);
+
+    await waitFor(() => {
+      expect((screen.getByRole("spinbutton") as HTMLInputElement).value).toBe("10");
+    });
+  });
+
   it("has a save button next to the number", async () => {
     renderGlass();
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   api,
@@ -36,6 +36,11 @@ export function GlassSection({
 }) {
   const { t, language } = useI18n();
   const [config, setConfig] = useState<GlassConfig>({});
+  // 最新の設定。連続で保存しても、前の変更を消さないため。
+  const configRef = useRef<GlassConfig>({});
+  useEffect(() => {
+    configRef.current = config;
+  }, [config]);
   const [captures, setCaptures] = useState<GlassCapture[]>([]);
   const [capturesDir, setCapturesDir] = useState("");
   const [available, setAvailable] = useState(false);
@@ -131,9 +136,17 @@ export function GlassSection({
       const name = `${group}.${field.key}`;
       setPending((current) => ({ ...current, [name]: "saving" }));
       try {
-        const section = { ...((config as Record<string, unknown>)[group] as object) };
+        // 最新の設定から作る。閉じ込められた config は古いことがあり、
+        // 続けて保存すると前の変更を消してしまう。
+        const latest = configRef.current;
+        const section = { ...((latest as Record<string, unknown>)[group] as object) };
         (section as Record<string, unknown>)[field.key] = value;
+        configRef.current = {
+          ...(latest as Record<string, unknown>),
+          [group]: section,
+        } as GlassConfig;
         const result = await api.saveGlassConfig({ [group]: section });
+        configRef.current = result.config ?? configRef.current;
         setConfig(result.config ?? {});
         setErrors((current) => {
           const next = { ...current };
@@ -152,7 +165,7 @@ export function GlassSection({
         notify(errorWords(t, error), "error");
       }
     },
-    [config, notify, t]
+    [notify, t]
   );
 
   // The key that is pressed while a hotkey is recorded.
@@ -517,7 +530,11 @@ export function GlassSection({
               if (field.kind === "number") {
                 const saveNumber = () => {
                   const text = drafts[name] ?? (value === undefined ? "" : String(value));
-                  if (text === "") return;
+                  if (text === "") {
+                    // 空にしてぼかしたら、下書きを捨てて保存の値に戻す。
+                    clearDraft(name);
+                    return;
+                  }
                   clearDraft(name);
                   void save(tab, field, Number(text));
                 };

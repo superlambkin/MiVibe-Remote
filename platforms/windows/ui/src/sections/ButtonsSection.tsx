@@ -555,9 +555,11 @@ export function ButtonsSection({
                     ? ""
                     : String(current.target_x)
                 }
-                onChange={(event) =>
-                  setTarget(Number(event.target.value), current?.target_y)
-                }
+                onChange={(event) => {
+                  // 空欄を 0 にしない（0 が保存されてしまう）。
+                  if (event.target.value === "") return;
+                  setTarget(Number(event.target.value), current?.target_y);
+                }}
               />
               <input
                 className="input input--mono target__input"
@@ -568,9 +570,10 @@ export function ButtonsSection({
                     ? ""
                     : String(current.target_y)
                 }
-                onChange={(event) =>
-                  setTarget(current?.target_x, Number(event.target.value))
-                }
+                onChange={(event) => {
+                  if (event.target.value === "") return;
+                  setTarget(current?.target_x, Number(event.target.value));
+                }}
               />
               <button
                 className="btn btn--small"

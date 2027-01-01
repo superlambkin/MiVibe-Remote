@@ -109,9 +109,11 @@ export function SettingsSection({
               type="number"
               step="0.5"
               value={config.gain_db ?? 10}
-              onChange={(event) =>
-                onConfigChange({ ...config, gain_db: Number(event.target.value) })
-              }
+              onChange={(event) => {
+                // 空欄を 0 にしない。
+                if (event.target.value === "") return;
+                onConfigChange({ ...config, gain_db: Number(event.target.value) });
+              }}
             />
           </Field>
           <Field label={t("settings.preset")}>
@@ -269,7 +271,10 @@ export function SettingsSection({
                   step="0.5"
                   value={voice.asr_timeout ?? 30}
                   onChange={(event) =>
-                    patchVoice({ asr_timeout: Number(event.target.value) })
+                    (() => {
+                      if (event.target.value === "") return;
+                      patchVoice({ asr_timeout: Number(event.target.value) });
+                    })()
                   }
                 />
               </Field>
@@ -280,7 +285,10 @@ export function SettingsSection({
                   step="100"
                   value={voice.min_hold_ms ?? 1000}
                   onChange={(event) =>
-                    patchVoice({ min_hold_ms: Number(event.target.value) })
+                    (() => {
+                      if (event.target.value === "") return;
+                      patchVoice({ min_hold_ms: Number(event.target.value) });
+                    })()
                   }
                 />
               </Field>

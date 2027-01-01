@@ -99,6 +99,8 @@ function Shell() {
   // The same goes for the settings: the save button only shows up when
   // something was changed, so the changes must not be overwritten.
   const configDirty = useRef(false);
+  // 最後に保存された設定（ref）。手で元に戻したかを見るのに使う。
+  const savedConfigRef = useRef<AppConfig>({});
   // The settings as they were written, so the window can tell whether
   // something was changed.
   const [savedConfig, setSavedConfig] = useState<AppConfig | null>(null);
@@ -119,9 +121,18 @@ function Shell() {
     return () => window.removeEventListener("hashchange", sync);
   }, []);
 
+  // 前の表示のタイマーを止めてから新しいのを出す。止めないと、
+  // 前のトーストの 3.2 秒が新しいトーストを早く消してしまう。
+  const toastTimer = useRef<number | null>(null);
   const notify = useCallback((message: string, tone: "ok" | "error") => {
     setToast({ message, tone });
-    window.setTimeout(() => setToast(null), 3200);
+    if (toastTimer.current !== null) {
+      window.clearTimeout(toastTimer.current);
+    }
+    toastTimer.current = window.setTimeout(() => {
+      toastTimer.current = null;
+      setToast(null);
+    }, 3200);
   }, []);
 
   const loadState = useCallback(async () => {
@@ -131,6 +142,12 @@ function Shell() {
       setState((current) => {
         if (!current) return next;
         if (configDirty.current) {
+          // 手で元に戻したなら、もう「触っている」ではない。下ろさないと、
+          // 二度と画面の設定が更新されなくなる。
+          if (sameConfig(current.config ?? {}, savedConfigRef.current)) {
+            configDirty.current = false;
+            return next;
+          }
           // The user is changing the settings, so they are not overwritten.
           return { ...next, config: current.config };
         }
@@ -139,6 +156,7 @@ function Shell() {
       if (!configDirty.current) {
         // The settings of the process are the ones that were written.
         setSavedConfig(next.config ?? {});
+        savedConfigRef.current = next.config ?? {};
       }
       setBindings((current) =>
         bindingsDirty.current ? current : next.bindings ?? {}
@@ -423,6 +441,7 @@ function Shell() {
                 }}
                 onConfigSaved={() => {
                   configDirty.current = false;
+                  savedConfigRef.current = state?.config ?? {};
                   setSavedConfig(state?.config ?? {});
                 }}
                 onConfigDiscard={() => {
