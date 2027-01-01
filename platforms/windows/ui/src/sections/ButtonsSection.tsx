@@ -344,12 +344,19 @@ export function ButtonsSection({
     notify(t("buttons.clickWaiting"), "ok");
     await run(async () => {
         const point = await api.captureScreenPoint(10, t("buttons.clickInstruction"));
+        if (!point.captured) {
+          notify(`${t("buttons.clickTimeout")} (${point.x}, ${point.y})`, "error");
+          return;
+        }
         update([
           {
             type: "click",
             x: point.x,
             y: point.y,
-            button: point.button === "left" ? "left" : "right",
+            // screen_capture.py uses right-click only as the coordinate picker so
+            // it doesn't collide with clicking the UI button; the remote action
+            // itself should default to a normal LEFT click (adjustable via dropdown).
+            button: "left",
             label: t("buttons.click"),
             // The click goes to the window that is in front.  So the
             // window of the place is remembered, and it is brought to
@@ -361,12 +368,7 @@ export function ButtonsSection({
             target_process: point.window_process ?? "",
           },
         ]);
-        notify(
-          point.captured
-            ? `${t("buttons.clickCaptured")} (${point.x}, ${point.y})`
-            : `${t("buttons.clickTimeout")} (${point.x}, ${point.y})`,
-          point.captured ? "ok" : "error"
-        );
+        notify(`${t("buttons.clickCaptured")} (${point.x}, ${point.y})`, "ok");
     });
   };
 
@@ -475,6 +477,25 @@ export function ButtonsSection({
           >
             {t("buttons.click")}
           </button>
+          {current?.type === "click" ? (
+            <select
+              aria-label="click-button"
+              value={String(current.button ?? "left").toLowerCase() === "right" ? "right" : "left"}
+              onChange={(event) =>
+                update([
+                  {
+                    ...current,
+                    button: event.target.value === "right" ? "right" : "left",
+                  },
+                ])
+              }
+              disabled={busy}
+              className="actions__button"
+            >
+              <option value="left">左クリック</option>
+              <option value="right">右クリック</option>
+            </select>
+          ) : null}
           <button
             className="actions__button"
             onClick={() => void repairTheWindows()}

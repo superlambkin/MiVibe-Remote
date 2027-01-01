@@ -39,6 +39,7 @@ interface Action {
   type: string;
   x?: number;
   y?: number;
+  button?: string;
   label?: string;
   /** The place that is clicked before the keys are sent. */
   target_x?: number;
@@ -87,6 +88,7 @@ describe("the window of a saved click", () => {
       expect(changedBindings(changed).power?.[0]?.target_x).toBe(2835);
     });
     const action = changedBindings(changed).power?.[0];
+    expect(action?.button).toBe("left");
     expect(action?.target_y).toBe(700);
     expect(action?.target_class).toBe("Chrome_WidgetWin_1");
     expect(action?.target_title).toBe("Obsidian");
