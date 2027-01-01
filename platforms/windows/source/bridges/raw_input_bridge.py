@@ -616,7 +616,11 @@ def bring_to_front(handle: int) -> bool:
             user32.AttachThreadInput(own_thread, foreground_thread, True)
             borrowed = True
         try:
-            user32.ShowWindow(int(handle), 9)  # SW_RESTORE
+            # 最大化している窓に SW_RESTORE (9) を使うと、元の大きさに
+            # 戻ってしまう（クリックの座標が合わなくなる）。最大化なら
+            # SW_SHOW (5) にする。
+            shown = 5 if user32.IsZoomed(int(handle)) else 9
+            user32.ShowWindow(int(handle), shown)
             user32.SetForegroundWindow(int(handle))
             user32.BringWindowToTop(int(handle))
         finally:
@@ -920,21 +924,40 @@ def send_hotkey_up(keys: list[str]) -> None:
         time.sleep(0.01)
 
 
-def send_text(text: str) -> None:
-    inputs = []
+def unicode_units(text: str) -> list[int]:
+    """The UTF-16 units of the text.
+
+    Windows sends UTF-16, so a character outside the basic plane is two
+    units (a surrogate pair).  Sending only the low 16 bits turns it
+    into another character.
+    """
+
+    units: list[int] = []
     for ch in text:
         code = ord(ch)
+        if code > 0xFFFF:
+            code -= 0x10000
+            units.append(0xD800 + (code >> 10))
+            units.append(0xDC00 + (code & 0x3FF))
+        else:
+            units.append(code)
+    return units
+
+
+def send_text(text: str) -> None:
+    inputs = []
+    for unit in unicode_units(text):
         inputs.append(
             INPUT(
                 INPUT_KEYBOARD,
-                INPUT_UNION(ki=KEYBDINPUT(0, code, KEYEVENTF_UNICODE, 0, 0)),
+                INPUT_UNION(ki=KEYBDINPUT(0, unit, KEYEVENTF_UNICODE, 0, 0)),
             )
         )
         inputs.append(
             INPUT(
                 INPUT_KEYBOARD,
                 INPUT_UNION(
-                    ki=KEYBDINPUT(0, code, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, 0, 0)
+                    ki=KEYBDINPUT(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, 0, 0)
                 ),
             )
         )

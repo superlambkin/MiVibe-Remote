@@ -132,3 +132,15 @@ class BringTheWindowToTheFrontTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SurrogateTests(unittest.TestCase):
+    """A character outside the basic plane is sent as two units."""
+
+    def test_an_emoji_becomes_a_surrogate_pair(self) -> None:
+        from bridges import raw_input_bridge
+
+        self.assertEqual(
+            raw_input_bridge.unicode_units("\U0001F600"), [0xD83D, 0xDE00]
+        )
+        self.assertEqual(raw_input_bridge.unicode_units("あ"), [0x3042])
