@@ -1,6 +1,6 @@
 [package]
 name = "mivibe_tap"
-version = "0.6.6"
+version = "0.6.7"
 edition = "2021"
 description = "The HID tap of MiVibeRemote: the reports of the remote become the actions."
 
