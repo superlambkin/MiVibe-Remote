@@ -41,7 +41,7 @@ from bridges.xiaomi.xiaomi_config import (
 
 LOG_DIR = APPDATA / "logs"
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.7.15"
+APP_VERSION = "0.7.16"
 
 
 def _log(message: str) -> None:
@@ -398,6 +398,47 @@ class BatteryWatcher:
         }
 
 
+class LiveStatusWatcher:
+    """Broadcast Gemini Live status deltas over SSE so UI tabs share one check."""
+
+    def __init__(self, app: "WebApp", interval: float = 2.0) -> None:
+        self.app = app
+        self.interval = max(1.0, float(interval))
+        self.stop_event = threading.Event()
+        self._last_sig: tuple = ()
+
+    def start(self) -> None:
+        threading.Thread(
+            target=self._run,
+            name="mivibe-live-watch",
+            daemon=True,
+        ).start()
+
+    def _run(self) -> None:
+        from standalone import glass_bridge
+
+        while not self.stop_event.is_set():
+            with self.app.events.lock:
+                has_subs = bool(self.app.events.subscribers)
+            if has_subs:
+                try:
+                    st = glass_bridge.live_status()
+                    err = st.get("last_error") if isinstance(st, dict) else None
+                    err_sig = (err.get("code"), err.get("message"), err.get("at")) if isinstance(err, dict) else None
+                    sig = (
+                        bool(st.get("ws_running")),
+                        str(st.get("status") or ""),
+                        bool(st.get("wakeup_enabled")),
+                        err_sig,
+                    )
+                    if sig != self._last_sig:
+                        self._last_sig = sig
+                        self.app.events.publish({"type": "live", "live": st})
+                except Exception:  # noqa: BLE001
+                    pass
+            self.stop_event.wait(self.interval)
+
+
 class WebApp:
     """The tray application with the React window."""
 
@@ -418,6 +459,7 @@ class WebApp:
         # The network of the glasses, as the screen shows it.
         self.glasses_wifi: dict = {}
         self.battery = BatteryWatcher(self, self._glasses_refresh_seconds())
+        self.live_watch = LiveStatusWatcher(self, interval=2.0)
         # The countdown of the capture of the screen.  The layer of the
         # HTTP makes an overlay through this seam, so it does not have
         # to import the module of the windows itself.
@@ -975,6 +1017,7 @@ class WebApp:
         self.control.start()
         self.foreground.start()
         self.battery.start()
+        self.live_watch.start()
         try:
             self.workers.start()
             self._apply_startup_profile()

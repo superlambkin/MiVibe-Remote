@@ -1,12 +1,13 @@
 import { useEffect, useRef } from "react";
 
 export interface AppEvent {
-  type: "key" | "show-picker" | "state" | "glasses" | "battery";
+  type: "key" | "show-picker" | "state" | "glasses" | "battery" | "live";
   name?: string;
   usage?: string;
   at?: string;
   battery?: number | null;
   bluetooth?: boolean;
+  live?: Record<string, unknown>;
 }
 
 /**
@@ -41,6 +42,8 @@ export function useAppEvents(
           keyRef.current(event);
         } else if (event.type === "show-picker") {
           pickerRef.current();
+        } else if (event.type === "live" && event.live) {
+          window.dispatchEvent(new CustomEvent("mivibe:live", { detail: event.live }));
         } else if (
           event.type === "glasses" ||
           event.type === "battery" ||

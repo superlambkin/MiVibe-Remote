@@ -51,7 +51,7 @@ export function ChatSection({
   const [messages, setMessages] = useState<TalkMessage[]>([]);
   const [text, setText] = useState("");
   const [image, setImage] = useState("");
-  const [visionMode, setVisionMode] = useState<"ble" | "wifi">("ble");
+  const [visionMode, setVisionMode] = useState<"auto" | "ble" | "wifi">("auto");
   const [speak, setSpeak] = useState(false);
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
@@ -177,6 +177,8 @@ export function ChatSection({
           setVisionMode("wifi");
         } else if (live?.vision_capture_mode === "ble") {
           setVisionMode("ble");
+        } else if (live?.vision_capture_mode === "auto") {
+          setVisionMode("auto");
         }
       })
       .catch(() => undefined);
@@ -187,27 +189,35 @@ export function ChatSection({
       })
       .catch(() => undefined);
     // Keep Live status synced so hands-free "Hiミュウミュウ" wakeup reflects immediately.
+    // Instant updates from SSE "mivibe:live" event + gentle 15s fallback poll.
+    const applyLiveStatus = (st: GlassLiveStatus | null | undefined) => {
+      if (!alive || !st) return;
+      setLiveStatus(st);
+      const isUp =
+        st.status === "live" ||
+        st.status === "connecting" ||
+        st.status === "reconnecting";
+      setLiveActive(isUp);
+      if (!isUp) {
+        clearCaptureTimer();
+        setActivity("idle");
+        setStreamingText("");
+      }
+    };
+    const onLiveEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<GlassLiveStatus>).detail;
+      applyLiveStatus(detail);
+    };
+    window.addEventListener("mivibe:live", onLiveEvent);
     const statusTimer = window.setInterval(() => {
       void api
         .glassLiveStatus?.()
-        .then((st) => {
-          if (!alive || !st) return;
-          setLiveStatus(st);
-          const isUp =
-            st.status === "live" ||
-            st.status === "connecting" ||
-            st.status === "reconnecting";
-          setLiveActive(isUp);
-          if (!isUp) {
-            clearCaptureTimer();
-            setActivity("idle");
-            setStreamingText("");
-          }
-        })
+        .then(applyLiveStatus)
         .catch(() => undefined);
-    }, 3000);
+    }, 15_000);
     return () => {
       alive = false;
+      window.removeEventListener("mivibe:live", onLiveEvent);
       window.clearInterval(statusTimer);
       clearCaptureTimer();
       wsRef.current?.close();
@@ -227,11 +237,12 @@ export function ChatSection({
     }
   }, [notify, t]);
 
-  // Take a picture of the glasses (BLE fast or Wi-Fi high-res), so it can be put into the talk.
+  // Take a picture of the glasses (auto/BLE fast 2.2s or Wi-Fi high-res), so it can be put into the talk.
   const takeThePicture = useCallback(async () => {
     setBusy(true);
     try {
-      const answer = await api.tryGlass(visionMode);
+      const modeForTry: "ble" | "wifi" = visionMode === "wifi" ? "wifi" : "ble";
+      const answer = await api.tryGlass(modeForTry);
       const name = String(answer.name ?? "");
       if (!answer.ok || !name) {
         const reason = String(answer.error || t("chat.noPicture"));
@@ -592,7 +603,13 @@ export function ChatSection({
       if (patch.wake_rms_threshold !== undefined) setWakeRms(patch.wake_rms_threshold);
       if (patch.system_instruction !== undefined) setSystemInstruction(patch.system_instruction);
       if (patch.vision_capture_mode !== undefined) {
-        setVisionMode(patch.vision_capture_mode === "wifi_hd" ? "wifi" : "ble");
+        setVisionMode(
+          patch.vision_capture_mode === "wifi_hd"
+            ? "wifi"
+            : patch.vision_capture_mode === "auto"
+              ? "auto"
+              : "ble"
+        );
       }
       const run = pendingSaveRef.current.then(async () => {
         try {
@@ -952,14 +969,18 @@ export function ChatSection({
               aria-label="vision-mode"
               value={visionMode}
               onChange={(event) => {
-                const next = event.target.value === "wifi" ? "wifi" : "ble";
+                const raw = event.target.value;
+                const next: "auto" | "ble" | "wifi" =
+                  raw === "wifi" ? "wifi" : raw === "auto" ? "auto" : "ble";
                 setVisionMode(next);
                 void saveLiveOption({
-                  vision_capture_mode: next === "wifi" ? "wifi_hd" : "ble",
+                  vision_capture_mode:
+                    next === "wifi" ? "wifi_hd" : next === "auto" ? "auto" : "ble",
                 });
               }}
               disabled={busy}
             >
+              <option value="auto">自動（BLE高速 / OCR時Wi-Fi）</option>
               <option value="ble">{t("chat.visionBle")}</option>
               <option value="wifi">{t("chat.visionWifi")}</option>
             </select>

@@ -48,7 +48,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.7.15";
+const FALLBACK_VERSION = "0.7.16";
 
 function readStoredTheme(): Theme {
   try {

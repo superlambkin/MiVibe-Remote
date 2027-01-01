@@ -46,10 +46,16 @@ export function StatusSection({
         })
         .catch(() => undefined);
     };
+    const onLiveEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<GlassLiveStatus>).detail;
+      if (alive && detail) setLiveStatus(detail);
+    };
+    window.addEventListener("mivibe:live", onLiveEvent);
     poll();
-    const timer = window.setInterval(poll, 4000);
+    const timer = window.setInterval(poll, 15_000);
     return () => {
       alive = false;
+      window.removeEventListener("mivibe:live", onLiveEvent);
       window.clearInterval(timer);
     };
   }, []);
