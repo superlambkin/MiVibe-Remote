@@ -20,6 +20,19 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.6.9",
+    date: "2027-01-01",
+    added: [
+      "AI グラスの設定の保存が、値を検証して不正なものを弾くようになった",
+    ],
+    improved: [
+      "AI グラスの設定の保存が、回転 0 度があっても通るようになった",
+    ],
+    fixed: [
+      "AI グラスの設定が一つも保存できなかった（回転 0 度が「不正な値」扱いになっていた）",
+    ],
+  },
+  {
     version: "0.6.8",
     date: "2027-01-01",
     added: [
