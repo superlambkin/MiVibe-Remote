@@ -93,6 +93,24 @@ class WifiStatusApiTests(unittest.TestCase):
         self.assertIn('"connected": true', payload)
         self.assertIn("/wifi", self.asked)
 
+    def test_the_force_is_passed_to_the_bridge(self) -> None:
+        """「今すぐ確認」は、橋に force=1 を届ける。
+
+        Without it the button asks the bridge for the plain answer, and
+        the user gets the same cached answer they already had.
+        """
+
+        self._call("GET", "/api/wifi/status?force=1")
+
+        self.assertIn("/wifi?force=1", self.asked)
+
+    def test_the_watch_is_passed_to_the_bridge(self) -> None:
+        """画面が見ていることも、橋に届ける。"""
+
+        self._call("GET", "/api/wifi/status?watch=1")
+
+        self.assertIn("/wifi?watch=1", self.asked)
+
     def test_the_cards_of_this_machine_are_told(self) -> None:
         _status, payload = self._call("GET", "/api/wifi/status")
 
