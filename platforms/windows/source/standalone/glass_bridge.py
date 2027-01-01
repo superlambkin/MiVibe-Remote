@@ -470,7 +470,7 @@ def disconnect_glasses_wifi() -> dict:
     return answer
 
 
-def wifi_state(force: bool = False) -> dict:
+def wifi_state(force: bool = False, watch: bool = False) -> dict:
     """The state of the Wi-Fi of the glasses, as the bridge tells it.
 
     The picture of the glasses comes over Wi-Fi, so the state of that
@@ -478,10 +478,20 @@ def wifi_state(force: bool = False) -> dict:
 
     A forced state asks the glasses over Bluetooth as well, so the
     answer is fresh.
+
+    A watched state tells the bridge that the screen is open, so the
+    bridge asks the glasses again soon.  Without it the bridge waits
+    for the sleep time (half an hour), and the screen would say "not
+    connected" for half an hour while the glasses are in fact there.
     """
 
     # 網が切り替わるときに netsh は時間がかかる。だから少し長く待つ。
-    path = "/wifi?force=1" if force else "/wifi"
+    if force:
+        path = "/wifi?force=1"
+    elif watch:
+        path = "/wifi?watch=1"
+    else:
+        path = "/wifi"
     answer = _ask_json(path, method="GET", timeout=30.0)
     if isinstance(answer, dict) and answer.get("data") is not None:
         answer = answer.get("data")

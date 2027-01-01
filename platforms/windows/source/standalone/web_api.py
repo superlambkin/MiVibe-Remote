@@ -1493,18 +1493,22 @@ def _glass_wifi_connect(connect: bool) -> dict:
     }
 
 
-def _wifi_status() -> dict:
+def _wifi_status(watch: bool = False) -> dict:
     """The state of the Wi-Fi of the glasses and of this machine.
 
     The picture of the glasses comes over Wi-Fi, so the state of both
     Wi-Fis tells whether it can come.
+
+    A watched state tells the bridge that the screen is open, so the
+    bridge asks the glasses again soon.  Without it the screen would
+    say "not connected" while the glasses are in fact there.
     """
 
     from standalone import glass_bridge
     from standalone import wifi_status
 
     cards = wifi_status.wifi_interfaces()
-    glasses = glass_bridge.wifi_state()
+    glasses = glass_bridge.wifi_state(watch=watch)
     return {
         "cards": cards,
         "glasses": glasses,
@@ -1705,7 +1709,12 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
                 "data": _glass_captures_delete(_read_body(request)),
             }
         elif path == "/api/wifi/status" and method == "GET":
-            payload = {"ok": True, "data": _wifi_status()}
+            payload = {
+                "ok": True,
+                "data": _wifi_status(
+                    watch="watch=1" in (request.path or "")
+                ),
+            }
         elif path == "/api/glass/wifi/connect" and method == "POST":
             payload = {
                 "ok": True,
