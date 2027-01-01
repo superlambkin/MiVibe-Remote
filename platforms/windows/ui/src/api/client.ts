@@ -820,8 +820,21 @@ export const api = {
     });
   },
 
-  /** The state of the Wi-Fi of the glasses and of this machine. */
-  wifiStatus: async (): Promise<WifiStatus> => {
+  /**
+   * The state of the Wi-Fi of the glasses and of this machine.
+   *
+   * `watch` says that the screen is open, so the bridge asks the
+   * glasses again soon.  Without it the bridge waits for the sleep
+   * time (half an hour), and the screen would say "not connected"
+   * while the glasses are in fact there.
+   *
+   * `force` asks the glasses right away, and waits for the answer.
+   */
+  wifiStatus: async (options?: { watch?: boolean; force?: boolean }) => {
+    const query: string[] = [];
+    if (options?.watch) query.push("watch=1");
+    if (options?.force) query.push("force=1");
+    const suffix = query.length > 0 ? `?${query.join("&")}` : "";
     if (MOCK_MODE) {
       return {
         cards: [],
@@ -835,7 +848,7 @@ export const api = {
         glasses_connected: false,
       };
     }
-    return request<WifiStatus>("/api/wifi/status");
+    return request<WifiStatus>(`/api/wifi/status${suffix}`);
   },
   testGlassAgent: async (): Promise<GlassAgentTest> => {    if (MOCK_MODE) {
       return {

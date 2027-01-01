@@ -52,6 +52,19 @@ export function GlassSection({
   // The state of every setting while it is being saved.
   const [pending, setPending] = useState<Record<string, "saving" | "error">>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // The words that are being typed.  They are kept here so the field
+  // can be typed into, and saved with Enter or the button.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftOf = (name: string, value: GlassValue): string =>
+    drafts[name] ?? (value === undefined || value === null ? "" : String(value));
+  const setDraft = (name: string, text: string) =>
+    setDrafts((current) => ({ ...current, [name]: text }));
+  const clearDraft = (name: string) =>
+    setDrafts((current) => {
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
   // The settings that are hidden are shown by the button.
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   // The hotkey that is being recorded, if any.
@@ -234,13 +247,22 @@ export function GlassSection({
   // can come.
   const [wifi, setWifi] = useState<WifiStatus | null>(null);
 
-  const loadWifi = useCallback(async () => {
-    try {
-      setWifi(await api.wifiStatus());
-    } catch (error) {
-      notify(errorWords(t, error), "error");
-    }
-  }, [notify, t]);
+  const loadWifi = useCallback(
+    async (options?: { watch?: boolean; force?: boolean }) => {
+      try {
+        setWifi(await api.wifiStatus(options));
+      } catch (error) {
+        notify(errorWords(t, error), "error");
+      }
+    },
+    [notify, t]
+  );
+
+  /** Ask the glasses right away, and wait for the answer. */
+  const refreshNow = () => run(async () => {
+    await loadWifi({ force: true });
+    notify(t("glass.refreshed"), "ok");
+  });
 
   // The Wi-Fi of the glasses is opened and this machine joins it, or it
   // is left.  The glasses answer over Bluetooth, so the button is only
@@ -294,10 +316,12 @@ export function GlassSection({
   }, [query]);
 
   useEffect(() => {
-    void loadWifi();
+    // watch=1: 画面が開いているので、スリープ時間を待たずに聞き直す。
+    // （待つと、画面が長く「未接続」のままになる。）
+    void loadWifi({ watch: true });
     // グラスは後から答えることがある（電源が入った、電池が戻った）。
     // だから状態を聞き直す。10 秒마다。
-    const timer = window.setInterval(() => void loadWifi(), 10000);
+    const timer = window.setInterval(() => void loadWifi({ watch: true }), 10000);
     return () => window.clearInterval(timer);
   }, [loadWifi]);
 
@@ -458,7 +482,6 @@ export function GlassSection({
               : "";
             const common = {
               className: "glassfield",
-              key: field.key,
             };
             const body = () => {
               if (field.kind === "bool") {
@@ -492,21 +515,43 @@ export function GlassSection({
                 );
               }
               if (field.kind === "number") {
+                const saveNumber = () => {
+                  const text = drafts[name] ?? (value === undefined ? "" : String(value));
+                  if (text === "") return;
+                  clearDraft(name);
+                  void save(tab, field, Number(text));
+                };
                 return (
-                  <input
-                    className="input input--mono"
-                    type="number"
-                    value={value === undefined ? "" : String(value)}
-                    disabled={field.readonly}
-                    min={field.minimum ?? undefined}
-                    max={field.maximum ?? undefined}
-                    step={field.step ?? undefined}
-                    onBlur={(event) => {
-                      const text = event.target.value;
-                      if (text === "") return;
-                      void save(tab, field, Number(text));
-                    }}
-                  />
+                  <span className="glassfield__record">
+                    <input
+                      className="input input--mono"
+                      type="number"
+                      value={draftOf(name, value)}
+                      disabled={field.readonly}
+                      min={field.minimum ?? undefined}
+                      max={field.maximum ?? undefined}
+                      step={field.step ?? undefined}
+                      onChange={(event) => setDraft(name, event.target.value)}
+                      onBlur={() => saveNumber()}
+                      // Enter でも保存する。数字を打って Enter を押すと
+                      // 保存したつもりになるから。
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          saveNumber();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn--small"
+                      onClick={() => saveNumber()}
+                      disabled={field.readonly}
+                      title={t("glass.saveHint")}
+                    >
+                      {t("glass.save")}
+                    </button>
+                  </span>
                 );
               }
               if (field.kind === "list") {
@@ -575,6 +620,11 @@ export function GlassSection({
                   </span>
                 );
               }
+              const saveText = (text: string) => {
+                if (field.kind === "password" && !revealed.has(name)) return;
+                clearDraft(name);
+                void save(tab, field, text);
+              };
               return (
                 <input
                   className="input input--mono"
@@ -583,14 +633,21 @@ export function GlassSection({
                       ? "password"
                       : "text"
                   }
-                  value={value === undefined || value === null ? "" : String(value)}
+                  value={draftOf(name, value)}
                   disabled={field.readonly}
-                  onBlur={(event) => void save(tab, field, event.target.value)}
+                  onChange={(event) => setDraft(name, event.target.value)}
+                  onBlur={(event) => saveText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      saveText((event.target as HTMLInputElement).value);
+                    }
+                  }}
                 />
               );
             };
             return (
-              <div {...common}>
+              <div {...common} key={field.key}>
                 <span className="glassfield__name">{label}</span>
                 {body()}
                 {field.kind === "password" ? (
@@ -665,7 +722,17 @@ export function GlassSection({
         title={t("glass.wifiStateTitle")}
         hint={t("glass.wifiStateHint")}
         aside={
-          wifi?.glasses?.bluetooth_connected ? (
+          <>
+            <button
+              type="button"
+              className="btn btn--small"
+              onClick={() => refreshNow()}
+              disabled={busy}
+              title={t("glass.refreshNowHint")}
+            >
+              {t("glass.refreshNow")}
+            </button>
+            {wifi?.glasses?.bluetooth_connected ? (
             wifi.glasses.connected ? (
               <button
                 type="button"
@@ -686,7 +753,8 @@ export function GlassSection({
                 {t("glass.wifiJoin")}
               </button>
             )
-          ) : null
+            ) : null}
+          </>
         }
       >
         <div className="wifistate">

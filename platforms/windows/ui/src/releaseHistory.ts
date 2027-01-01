@@ -20,6 +20,21 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.6.5",
+    date: "2027-01-01",
+    added: [
+      "AI グラスの設定の数字の欄に「保存」ボタンを付けた（Enter でも保存できます）",
+      "AI グラスの接続状態のところに「今すぐ確認」ボタンを付けた",
+    ],
+    improved: [
+      "画面が開いている間は、スリープ時間を待たずにグラスに聞き直す（「未接続」のままになることがなくなった）",
+    ],
+    fixed: [
+      "AI グラスの設定の数字の欄が、入力できなかった（onChange が無く、読み取り専用になっていた）",
+      "設定の数字を Enter で保存しようとしても保存されなかった",
+    ],
+  },
+  {
     version: "0.6.4",
     date: "2027-01-01",
     added: [

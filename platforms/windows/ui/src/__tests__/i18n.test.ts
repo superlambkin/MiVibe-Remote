@@ -60,6 +60,7 @@ describe("the japanese dictionary", () => {
         "glass.kindFullres",
         "glass.kindOcr",
         "glass.rangeHint",
+        "glass.save",
         "glass.tabAgent",
         "glass.tabWifi",
         "preset.active",
