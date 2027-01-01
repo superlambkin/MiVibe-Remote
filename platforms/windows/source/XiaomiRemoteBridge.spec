@@ -37,26 +37,16 @@ winrt_datas, winrt_binaries, winrt_hiddenimports = collect_all(
     "winrt", include_py_files=False
 )
 
-# The bridge of the glasses speaks (edge-tts), listens (faster-whisper)
-# and decodes the Opus of the glasses (av).  Without them the packaged
-# program cannot do the voice of the glasses at all.
-voice_datas, voice_binaries, voice_hiddenimports = collect_all(
-    "edge_tts", include_py_files=False
-)
-whisper_datas, whisper_binaries, whisper_hiddenimports = collect_all(
-    "faster_whisper", include_py_files=False
-)
+# The bridge of the glasses decodes the Opus of the glasses with av, so
+# av has to be in the package.
+#
+# The speech recognition itself is NOT in the package: the package is
+# kept free of speech recognition code (the check below), and the words
+# are recognised by the ASR server (MyWhisperServer) that is already
+# there for the voice of the remote.  The voice of the answer falls
+# back to SAPI when edge-tts is not there.
 av_datas, av_binaries, av_hiddenimports = collect_all(
     "av", include_py_files=False
-)
-# faster-whisper runs on ctranslate2, and that one carries its own DLLs
-# (ctranslate2.dll, cudnn, OpenMP).  Without them the recognition does
-# not start at all.
-ct2_datas, ct2_binaries, ct2_hiddenimports = collect_all(
-    "ctranslate2", include_py_files=False
-)
-ort_datas, ort_binaries, ort_hiddenimports = collect_all(
-    "onnxruntime", include_py_files=False
 )
 
 ui_dist = source.parent / "ui" / "dist"
@@ -95,20 +85,9 @@ a = Analysis(
     binaries=[
         (str(winsparkle_dll), "."),
         *winrt_binaries,
-        *voice_binaries,
-        *whisper_binaries,
         *av_binaries,
-        *ct2_binaries,
-        *ort_binaries,
     ],
-    datas=[
-        *datas,
-        *voice_datas,
-        *whisper_datas,
-        *av_datas,
-        *ct2_datas,
-        *ort_datas,
-    ],
+    datas=[*datas, *av_datas],
     hiddenimports=[
         "pystray._win32",
         "PIL._tkinter_finder",
@@ -152,11 +131,7 @@ a = Analysis(
         "signal",
         "struct",
         *winrt_hiddenimports,
-        *voice_hiddenimports,
-        *whisper_hiddenimports,
         *av_hiddenimports,
-        *ct2_hiddenimports,
-        *ort_hiddenimports,
     ],
     excludes=[
         "bridges.t1",
@@ -165,6 +140,19 @@ a = Analysis(
         "licensing",
         "customer_license",
         "frida",
+        # The speech recognition is not in the package.  The bridge of
+        # the glasses asks the ASR server (MyWhisperServer) over HTTP
+        # instead, so the words are recognised there.  faster_whisper is
+        # excluded on purpose: it would drag huggingface_hub in, and the
+        # check of the package refuses speech-recognition code.
+        "faster_whisper",
+        "ctranslate2",
+        "onnxruntime",
+        "huggingface_hub",
+        # The voice of the answer is made by SAPI (System.Speech) when
+        # edge-tts is not there, so edge-tts is not needed in the
+        # package either.
+        "edge_tts",
     ],
     noarchive=False,
     optimize=1,

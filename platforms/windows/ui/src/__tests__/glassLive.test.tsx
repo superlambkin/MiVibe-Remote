@@ -54,7 +54,12 @@ describe("Unified ChatSection (Wakeup, Live, Vision)", () => {
       status: "wakeup",
       wakeup_enabled: true,
     });
-    vi.mocked(api.tryGlass).mockResolvedValue({ ok: true, name: "fullres_1.jpg" });
+    vi.mocked(api.tryGlass).mockResolvedValue({
+      ok: true,
+      name: "fullres_1.jpg",
+      answer: "",
+      error: "",
+    });
 
     const notify = vi.fn();
     render(

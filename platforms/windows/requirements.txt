@@ -2,11 +2,10 @@ hidapi==0.15.0
 # The bridge of the glasses comes with the program, so it needs the
 # same Bluetooth library as the project of the glasses.
 bleak==3.1.0
-# The bridge of the glasses also speaks and listens.  Without these the
-# packaged program cannot decode the voice of the glasses, cannot
-# recognise the words, and cannot speak the answer.
-edge-tts>=7.0
-faster-whisper>=1.0
+# The bridge of the glasses decodes the Opus of the glasses with av, so
+# the package needs it.  The recognition and the voice of the answer
+# are not in the package: the words are recognised by the ASR server
+# (MyWhisperServer) and the answer falls back to SAPI.
 av>=12.0
 numpy==2.4.3
 sounddevice==0.5.5

@@ -36,8 +36,17 @@ function readStoredLanguage(): Language {
   return "ja";
 }
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(readStoredLanguage);
+export function I18nProvider({
+  children,
+  initialLanguage,
+}: {
+  children: ReactNode;
+  /** The language to start with.  Without it the stored one is used. */
+  initialLanguage?: Language;
+}) {
+  const [language, setLanguageState] = useState<Language>(
+    () => initialLanguage ?? readStoredLanguage()
+  );
 
   useEffect(() => {
     document.documentElement.lang = language === "zh" ? "zh-CN" : language;
