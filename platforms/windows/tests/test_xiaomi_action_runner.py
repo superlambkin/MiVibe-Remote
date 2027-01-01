@@ -252,6 +252,44 @@ class RunActionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_action([], sender=sender)
 
+    def test_glass_live_toggle_dispatches_and_summarizes(self) -> None:
+        called: list[str] = []
+        sender, _calls = self._sender([])
+        sender["glass_live_toggle"] = called.append
+
+        summary = run_action([{"type": "glass_live_toggle", "mode": "start"}], sender=sender)
+        self.assertEqual(called, ["start"])
+        self.assertIn("開始", summary)
+        self.assertIn("ON/OFF", action_summary([{"type": "glass_live_toggle"}]))
+
+    def test_perform_glass_live_action_modes(self) -> None:
+        from bridges.xiaomi import action_runner
+
+        hits: list[tuple[str, str, dict | None]] = []
+
+        def fake_http(url: str, *, method: str = "GET", payload: dict | None = None, timeout: float = 3.0) -> dict:
+            hits.append((method, url, payload))
+            if url.endswith("/live/status"):
+                return {"status": fake_http.state, "wakeup_enabled": fake_http.wakeup}
+            return {"ok": True}
+
+        fake_http.state = "idle"
+        fake_http.wakeup = False
+
+        with mock.patch.object(action_runner, "_glasses_http_json", side_effect=fake_http):
+            self.assertEqual(action_runner.perform_glass_live_action("toggle")["action"], "start")
+            fake_http.state = "live"
+            self.assertEqual(action_runner.perform_glass_live_action("toggle")["action"], "stop")
+            self.assertEqual(action_runner.perform_glass_live_action("start")["action"], "start")
+            self.assertEqual(action_runner.perform_glass_live_action("stop")["action"], "stop")
+            res_wk = action_runner.perform_glass_live_action("wakeup_toggle")
+            self.assertEqual(res_wk["action"], "wakeup_toggle")
+            self.assertTrue(res_wk["enabled"])
+
+        self.assertIn(("POST", "http://127.0.0.1:8765/live/start", {"trigger": "remote_key"}), hits)
+        self.assertIn(("POST", "http://127.0.0.1:8765/live/stop", {}), hits)
+        self.assertIn(("POST", "http://127.0.0.1:8765/live/wakeup", {"enabled": True}), hits)
+
 
 if __name__ == "__main__":
     unittest.main()

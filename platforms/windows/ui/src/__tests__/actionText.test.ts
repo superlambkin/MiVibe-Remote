@@ -37,6 +37,30 @@ describe("the output of a key", () => {
     ).toBe("プリセット切替 → obsidian");
   });
 
+  it("says the AI glasses Live action and mode", () => {
+    expect(
+      describeAction({
+        type: "glass_live_toggle",
+        mode: "toggle",
+        label: "AIグラス Live 通話",
+      })
+    ).toBe("AIグラス Live 通話 (ON/OFF)");
+    expect(
+      describeAction({
+        type: "glass_live_toggle",
+        mode: "start",
+        label: "AIグラス Live 通話",
+      })
+    ).toBe("AIグラス Live 通話 (ON)");
+    expect(
+      describeAction({
+        type: "glass_live_toggle",
+        mode: "wakeup_toggle",
+        label: "AIグラス Live 通話",
+      })
+    ).toBe("AIグラス Live 通話 (Hi, MiuMiu)");
+  });
+
   it("says nothing when there is no action", () => {
     expect(describeAction(undefined)).toBe("");
   });

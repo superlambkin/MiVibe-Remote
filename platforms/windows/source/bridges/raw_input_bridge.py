@@ -1741,7 +1741,13 @@ class T1Bridge:
             self.current_mode = modes[(modes.index(self.current_mode) + 1) % len(modes)] if self.current_mode in modes else modes[0]
             print(f"mode={self.current_mode}", flush=True)
         elif kind in self.action_handlers:
-            self.action_handlers[kind]()
+            import inspect
+
+            handler = self.action_handlers[kind]
+            if len(inspect.signature(handler).parameters) >= 1:
+                handler(action)
+            else:
+                handler()
         elif kind == "log":
             print(str(action.get("message", event.get("event_id"))), flush=True)
         else:

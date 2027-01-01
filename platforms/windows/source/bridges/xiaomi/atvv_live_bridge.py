@@ -34,6 +34,7 @@ from winrt.windows.devices.bluetooth.genericattributeprofile import (
 from winrt.windows.devices.enumeration import DeviceInformation
 from winrt.windows.storage.streams import DataReader
 
+from .action_runner import normalize_glass_live_mode, perform_glass_live_action
 from . import app_launcher as launcher
 from .atvv_record import (
     GET_CAPS_V10,
@@ -69,7 +70,7 @@ from .xiaomi_config import (
     VOICE_WINDOWS_HOTKEY,
 )
 from .hid_report_tap import XiaomiHidReportTap
-from .voice_session import VoiceSession, VoiceSessionSettings
+from .voice_session import RemoteVoiceNotifier, VoiceSession, VoiceSessionSettings
 from bridges.audio_client import PCM_PORT, ROUTER_HOST
 
 
@@ -425,6 +426,7 @@ class XiaomiSpecialKeyHook:
         volume_repeat_interval: float = 0.12,
         button_bindings: dict | None = None,
         preset_cycle_handler=None,
+        glass_live_handler=None,
     ):
         self.action_gate = action_gate
         self.enabled = enabled and os.name == "nt"
@@ -434,6 +436,7 @@ class XiaomiSpecialKeyHook:
         self.volume_repeat_interval = max(0.04, float(volume_repeat_interval))
         self.button_bindings = button_bindings if isinstance(button_bindings, dict) else {}
         self.preset_cycle_handler = preset_cycle_handler
+        self.glass_live_handler = glass_live_handler
         self._bridge_core = None
         self._bridge_core_lock = threading.Lock()
         self.user32 = ctypes.windll.user32
@@ -560,6 +563,11 @@ class XiaomiSpecialKeyHook:
                     f"XIAOMI PRESET CYCLE active={preset}",
                     flush=True,
                 )
+                return True
+            if action_type == "glass_live_toggle":
+                if self.glass_live_handler is None:
+                    return False
+                self.glass_live_handler(action)
                 return True
             with self.key_send_lock:
                 if action_type == "command":
@@ -1255,6 +1263,7 @@ def start_raw_mapping_thread(
     enabled: bool,
     action_guard: XiaomiTvActionGate,
     preset_cycle_handler=None,
+    glass_live_handler=None,
 ) -> threading.Thread | None:
     """Run device-filtered Raw Input mapping in this process.
 
@@ -1276,6 +1285,11 @@ def start_raw_mapping_thread(
                 f"device_filter={device_filter} keyboard_isolated=true",
                 flush=True,
             )
+            action_handlers = {}
+            if preset_cycle_handler is not None:
+                action_handlers["preset_cycle"] = preset_cycle_handler
+            if glass_live_handler is not None:
+                action_handlers["glass_live_toggle"] = glass_live_handler
             bridge_core.main(
                 [
                     "--config",
@@ -1288,9 +1302,7 @@ def start_raw_mapping_thread(
                     "0",
                 ],
                 action_guard=action_guard,
-                action_handlers={"preset_cycle": preset_cycle_handler}
-                if preset_cycle_handler is not None
-                else None,
+                action_handlers=action_handlers or None,
             )
         except Exception as exc:
             print(f"XIAOMI KEY MAPPING ERROR {type(exc).__name__}: {exc}", flush=True)
@@ -1611,7 +1623,11 @@ async def bridge_once(
         else voice_hotkey
     )
     voice_shortcut = VoiceShortcut(shortcut_hotkey, voice_shortcut_enabled)
-    voice_session = VoiceSession(voice_settings)
+    remote_voice_notifier = RemoteVoiceNotifier()
+    voice_session = VoiceSession(
+        voice_settings,
+        on_voice_active=remote_voice_notifier.notify,
+    )
     # The thread that takes the sound of a device of Windows is stopped
     # when the bridge ends, so it is made before the work begins.
     device_stop = threading.Event()
@@ -1892,6 +1908,7 @@ async def bridge_once(
         device_stop.set()
         voice_session.stop_device_source()
         voice_session.abort()
+        remote_voice_notifier.flush(timeout=0.4)
         if mic_opened and service is not None:
             try:
                 close_id = session_id or 0
@@ -2054,6 +2071,26 @@ def main(argv: list[str] | None = None) -> int:
         notify_control("SHOW:preset")
         return str(config.get("active_preset", ""))
 
+    def handle_glass_live_action(action: dict | None = None) -> None:
+        mode = normalize_glass_live_mode((action or {}).get("mode") if isinstance(action, dict) else "toggle")
+
+        def _worker() -> None:
+            try:
+                outcome = perform_glass_live_action(mode)
+                print(
+                    f"XIAOMI GLASS LIVE ACTION mode={mode} result={outcome.get('action')}",
+                    flush=True,
+                )
+            except Exception as exc:  # noqa: BLE001 - glasses bridge may be offline
+                print(
+                    f"XIAOMI GLASS LIVE ACTION warning mode={mode} {type(exc).__name__}: {exc}",
+                    flush=True,
+                )
+
+        threading.Thread(
+            target=_worker, name="xiaomi-glass-live-action", daemon=True
+        ).start()
+
     special_keys = XiaomiSpecialKeyHook(
         action_guard,
         bool(config.get("special_key_hook_enabled", True)),
@@ -2063,6 +2100,7 @@ def main(argv: list[str] | None = None) -> int:
         float(config.get("volume_repeat_interval", 0.12)),
         keys_config.get("button_bindings", {}),
         cycle_runtime_preset,
+        handle_glass_live_action,
     )
     special_keys.start()
     hid_report_tap = XiaomiHidReportTap(
@@ -2081,6 +2119,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         action_guard,
         cycle_runtime_preset,
+        handle_glass_live_action,
     )
     # The mapping of the profile in use can change while the bridge runs,
     # so it is read again when the configuration changes.

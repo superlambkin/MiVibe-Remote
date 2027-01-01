@@ -434,3 +434,45 @@ class DeviceSourceStartTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(started, [True])
         session.stop_device_source()
+
+
+class RemoteVoiceSuppressionCallbackTests(unittest.TestCase):
+    """Mi remote mic press/release emits ordered suppression signals."""
+
+    def test_voice_session_emits_true_once_and_false_on_release_or_abort(self) -> None:
+        events: list[bool] = []
+        session = VoiceSession(
+            VoiceSessionSettings(min_hold_ms=400, release_debounce_ms=250, text_mode=False),
+            on_voice_active=events.append,
+        )
+
+        self.assertTrue(session.press(now=0.0))
+        self.assertFalse(session.press(now=0.1))  # G1 duplicate ignored
+        self.assertTrue(session.release(now=0.5))
+        self.assertFalse(session.release(now=0.6))  # G7 duplicate ignored
+        self.assertEqual(events, [True, False])
+
+        # Abort while active sends False; abort while idle does nothing.
+        self.assertTrue(session.ensure_started(now=1.0))
+        session.abort()
+        session.abort()
+        self.assertEqual(events, [True, False, True, False])
+
+    def test_remote_voice_notifier_preserves_fifo_order_and_dedupes(self) -> None:
+        from bridges.xiaomi.voice_session import RemoteVoiceNotifier
+
+        sent: list[bool] = []
+        gate = threading.Event()
+
+        def sender(flag: bool) -> None:
+            if flag:
+                gate.wait(timeout=1.0)
+            sent.append(flag)
+
+        notifier = RemoteVoiceNotifier(sender=sender)
+        notifier.notify(True)
+        notifier.notify(True)  # deduped
+        notifier.notify(False)
+        gate.set()
+        notifier.flush(timeout=2.0)
+        self.assertEqual(sent, [True, False])

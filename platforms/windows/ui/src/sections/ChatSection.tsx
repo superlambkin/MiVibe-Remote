@@ -708,6 +708,11 @@ export function ChatSection({
         <div className="talk">
           {liveStatus || liveUsage ? (
             <div className="talk__tools" data-testid="live-status-bar">
+              {liveStatus?.remote_voice_active ? (
+                <span className="talk__voice" role="status" data-testid="remote-voice-badge">
+                  {t("chat.remoteVoiceActive")}
+                </span>
+              ) : null}
               {liveStatus?.mic_fallback ? (
                 <span className="talk__voice" role="alert">
                   {t("chat.micFallback")}

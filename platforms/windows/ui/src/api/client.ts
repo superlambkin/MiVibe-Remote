@@ -352,6 +352,8 @@ export interface GlassLiveStatus {
   model?: string;
   mode?: string;
   wakeup_enabled: boolean;
+  remote_voice_active?: boolean;
+  remote_voice_source?: string;
   wake_phrases?: string[];
   mic_name?: string;
   mic_fallback?: boolean;

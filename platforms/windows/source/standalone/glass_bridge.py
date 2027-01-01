@@ -784,6 +784,8 @@ def live_status() -> dict:
         "ws_running": False,
         "status": "offline",
         "wakeup_enabled": False,
+        "remote_voice_active": False,
+        "remote_voice_source": "",
         "mic_name": "",
         "mic_fallback": False,
         "api_key_configured": False,

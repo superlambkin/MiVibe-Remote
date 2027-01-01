@@ -12,11 +12,103 @@ the keyboard or the mouse.
 
 from __future__ import annotations
 
+import json
+import os
 import time
 from typing import Callable, Iterable, Mapping, Sequence
+import urllib.request
 
 
 SenderMap = Mapping[str, Callable[..., object]]
+
+DEFAULT_GLASSES_BRIDGE_BASE = (
+    f"http://127.0.0.1:{int(os.environ.get('AIGLASSES_BRIDGE_PORT', '8765'))}"
+)
+GLASS_LIVE_MODES = ("toggle", "start", "stop", "wakeup_toggle")
+_LIVE_ACTIVE_STATES = frozenset({"live", "starting", "connecting", "reconnecting"})
+
+
+def normalize_glass_live_mode(value: object) -> str:
+    mode = str(value or "toggle").strip().lower()
+    return mode if mode in GLASS_LIVE_MODES else "toggle"
+
+
+def _glasses_http_json(
+    url: str,
+    *,
+    method: str = "GET",
+    payload: dict | None = None,
+    timeout: float = 3.0,
+) -> dict:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if payload is not None else {}
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+        loaded = json.loads(raw) if raw else {}
+        return loaded if isinstance(loaded, dict) else {}
+
+
+def perform_glass_live_action(
+    mode: str = "toggle",
+    *,
+    base_url: str = DEFAULT_GLASSES_BRIDGE_BASE,
+    timeout: float = 3.0,
+) -> dict:
+    """Trigger the AI glasses Live call action from a Mi remote button.
+
+    Modes:
+      - ``toggle``: start Live when idle/wakeup, stop when active
+      - ``start``: start Live immediately (``trigger=remote_key``)
+      - ``stop``: stop any active Live session
+      - ``wakeup_toggle``: toggle local ``Hi, MiuMiu`` wakeup standby
+    """
+
+    chosen = normalize_glass_live_mode(mode)
+    base = base_url.rstrip("/")
+    if chosen == "start":
+        res = _glasses_http_json(
+            f"{base}/live/start",
+            method="POST",
+            payload={"trigger": "remote_key"},
+            timeout=timeout,
+        )
+        return {"action": "start", "result": res}
+    if chosen == "stop":
+        res = _glasses_http_json(
+            f"{base}/live/stop",
+            method="POST",
+            payload={},
+            timeout=timeout,
+        )
+        return {"action": "stop", "result": res}
+    status = _glasses_http_json(f"{base}/live/status", method="GET", timeout=timeout)
+    if chosen == "wakeup_toggle":
+        next_enabled = not bool(status.get("wakeup_enabled"))
+        res = _glasses_http_json(
+            f"{base}/live/wakeup",
+            method="POST",
+            payload={"enabled": next_enabled},
+            timeout=timeout,
+        )
+        return {"action": "wakeup_toggle", "enabled": next_enabled, "result": res}
+    cur_status = str(status.get("status") or "").strip().lower()
+    if cur_status in _LIVE_ACTIVE_STATES:
+        res = _glasses_http_json(
+            f"{base}/live/stop",
+            method="POST",
+            payload={},
+            timeout=timeout,
+        )
+        return {"action": "stop", "result": res}
+    res = _glasses_http_json(
+        f"{base}/live/start",
+        method="POST",
+        payload={"trigger": "remote_key"},
+        timeout=timeout,
+    )
+    return {"action": "start", "result": res}
 
 
 def first_action(actions) -> dict | None:
@@ -69,6 +161,15 @@ def action_summary(actions) -> str:
         return str(action.get("key", ""))
     if kind == "mouse_wheel":
         return "鼠标滚轮上" if int(action.get("delta", 0)) > 0 else "鼠标滚轮下"
+    if kind == "glass_live_toggle":
+        mode = normalize_glass_live_mode(action.get("mode"))
+        labels = {
+            "toggle": "AIグラス Live 通話（ON/OFF切替）",
+            "start": "AIグラス Live 通話を開始",
+            "stop": "AIグラス Live 通話を終了",
+            "wakeup_toggle": "AIグラス Hiミュウミュウ待機（ON/OFF切替）",
+        }
+        return labels[mode]
     return kind
 
 
@@ -146,5 +247,13 @@ def run_action(actions, sender: SenderMap | None = None) -> str:
         if not args:
             raise ValueError("启动程序路径为空")
         senders["command"](args, action.get("cwd") or None)
+        return action_summary(actions)
+    if kind == "glass_live_toggle":
+        mode = normalize_glass_live_mode(action.get("mode"))
+        glass_sender = senders.get("glass_live_toggle")
+        if glass_sender is not None:
+            glass_sender(mode)
+        else:
+            perform_glass_live_action(mode)
         return action_summary(actions)
     raise ValueError(f"无法测试该动作类型：{kind}")

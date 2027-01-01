@@ -559,6 +559,47 @@ export function ButtonsSection({
           </button>
           <button
             className={`actions__button${
+              current?.type === "glass_live_toggle" ? " actions__button--active" : ""
+            }`}
+            onClick={() =>
+              update([
+                {
+                  type: "glass_live_toggle",
+                  mode:
+                    current?.type === "glass_live_toggle"
+                      ? String(current.mode ?? "toggle")
+                      : "toggle",
+                  label: t("buttons.glassLive"),
+                },
+              ])
+            }
+          >
+            {t("buttons.glassLive")}
+          </button>
+          {current?.type === "glass_live_toggle" ? (
+            <select
+              aria-label="glass-live-mode"
+              value={String(current.mode ?? "toggle")}
+              onChange={(event) =>
+                update([
+                  {
+                    ...current,
+                    mode: event.target.value,
+                    label: t("buttons.glassLive"),
+                  },
+                ])
+              }
+              disabled={busy}
+              className="actions__button"
+            >
+              <option value="toggle">{t("buttons.glassLiveModeToggle")}</option>
+              <option value="start">{t("buttons.glassLiveModeStart")}</option>
+              <option value="stop">{t("buttons.glassLiveModeStop")}</option>
+              <option value="wakeup_toggle">{t("buttons.glassLiveModeWakeup")}</option>
+            </select>
+          ) : null}
+          <button
+            className={`actions__button${
               current?.type === "preset_cycle" ? " actions__button--active" : ""
             }`}
             onClick={() => update([])}

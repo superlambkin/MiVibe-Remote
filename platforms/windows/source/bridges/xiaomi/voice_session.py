@@ -11,11 +11,15 @@ path.
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
+import json
+import os
 import struct
 import threading
 import time
 from typing import Callable
+import urllib.request
 
 from .voice_asr import (
     DEFAULT_ASR_LANGUAGE,
@@ -25,6 +29,119 @@ from .voice_asr import (
     transcribe_wav,
     wav_bytes_from_pcm,
 )
+
+DEFAULT_GLASSES_REMOTE_VOICE_URL = (
+    f"http://127.0.0.1:{int(os.environ.get('AIGLASSES_BRIDGE_PORT', '8765'))}/live/remote-voice"
+)
+DEFAULT_REMOTE_VOICE_TTL_SECONDS = 60.0
+
+
+def post_glasses_remote_voice(
+    active: bool,
+    *,
+    url: str = DEFAULT_GLASSES_REMOTE_VOICE_URL,
+    ttl_seconds: float = DEFAULT_REMOTE_VOICE_TTL_SECONDS,
+    source: str = "mi_remote",
+    timeout: float = 1.0,
+) -> bool:
+    """Notify the AI glasses bridge whether Mi remote voice input is active.
+
+    Best-effort over loopback with proxies disabled so it never blocks or
+    crashes the remote bridge when the glasses bridge is offline.
+    """
+
+    payload = json.dumps(
+        {
+            "active": bool(active),
+            "ttl_seconds": float(ttl_seconds),
+            "source": str(source or "mi_remote"),
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return 200 <= int(getattr(resp, "status", 200)) < 300
+    except Exception:  # noqa: BLE001 - glasses bridge may be stopped
+        return False
+
+
+class RemoteVoiceNotifier:
+    """Non-blocking, FIFO-ordered notifier for AI glasses mic suppression."""
+
+    def __init__(
+        self,
+        sender: Callable[[bool], object] | None = None,
+        *,
+        url: str = DEFAULT_GLASSES_REMOTE_VOICE_URL,
+        ttl_seconds: float = DEFAULT_REMOTE_VOICE_TTL_SECONDS,
+        source: str = "mi_remote",
+    ) -> None:
+        self._sender = sender or (
+            lambda active: post_glasses_remote_voice(
+                active,
+                url=url,
+                ttl_seconds=ttl_seconds,
+                source=source,
+            )
+        )
+        self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
+        self._queue: deque[bool] = deque()
+        self._worker: threading.Thread | None = None
+        self._sending = False
+
+    def notify(self, active: bool) -> None:
+        """Enqueue a state transition without blocking the caller."""
+
+        flag = bool(active)
+        with self._cond:
+            if self._queue and self._queue[-1] == flag:
+                return
+            self._queue.append(flag)
+            if self._worker is None or not self._worker.is_alive():
+                self._worker = threading.Thread(
+                    target=self._run,
+                    name="mivibe-remote-voice-notify",
+                    daemon=True,
+                )
+                self._worker.start()
+            self._cond.notify()
+
+    def flush(self, timeout: float = 0.5) -> None:
+        """Wait briefly for queued notifications to finish sending."""
+
+        deadline = time.monotonic() + max(0.0, float(timeout))
+        with self._cond:
+            while self._queue or self._sending:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return
+                self._cond.wait(timeout=remaining)
+
+    def _run(self) -> None:
+        while True:
+            with self._cond:
+                if not self._queue:
+                    self._worker = None
+                    self._cond.notify_all()
+                    return
+                flag = self._queue.popleft()
+                self._sending = True
+            try:
+                self._sender(flag)
+            except Exception:  # noqa: BLE001 - best-effort side-channel
+                pass
+            finally:
+                with self._cond:
+                    self._sending = False
+                    if not self._queue:
+                        self._cond.notify_all()
 
 
 @dataclass(frozen=True)
@@ -74,6 +191,7 @@ class VoiceSession:
         clock: Callable[[], float] | None = None,
         foreground: Callable[[], tuple[int, str, str]] | None = None,
         restore_window: Callable[[int], bool] | None = None,
+        on_voice_active: Callable[[bool], None] | None = None,
     ) -> None:
         self.settings = settings or VoiceSessionSettings()
         self._transcribe = transcribe or self._default_transcribe
@@ -81,6 +199,7 @@ class VoiceSession:
         self._clock = clock or time.monotonic
         self._foreground = foreground or self._default_foreground_window
         self._restore_window = restore_window
+        self._on_voice_active = on_voice_active
         self._lock = threading.Lock()
         self._active = False
         self._started_at = 0.0
@@ -206,7 +325,8 @@ class VoiceSession:
                 # G3: ignore a bounce that arrives right after a release.
                 return False
             self._start(moment)
-            return True
+        self._notify_voice_active(True)
+        return True
 
     def ensure_started(self, now: float | None = None) -> bool:
         """Start the session when the firmware skipped the key-down."""
@@ -216,7 +336,8 @@ class VoiceSession:
             if self._active:
                 return False
             self._start(moment)
-            return True
+        self._notify_voice_active(True)
+        return True
 
     def release(self, now: float | None = None) -> bool:
         """Finish the session and hand the audio to the ASR worker.
@@ -235,6 +356,7 @@ class VoiceSession:
             hold_ms = (moment - self._started_at) * 1000.0
             pcm = bytes(self._pcm)
             self._pcm = bytearray()
+        self._notify_voice_active(False)
         if hold_ms < self.settings.min_hold_ms:
             # G2: a tap is not a dictation request, so drop the recording.
             print(
@@ -288,9 +410,22 @@ class VoiceSession:
     def abort(self) -> None:
         """Drop the running session without sending anything."""
 
+        was_active = False
         with self._lock:
+            was_active = self._active
             self._active = False
             self._pcm = bytearray()
+        if was_active:
+            self._notify_voice_active(False)
+
+    def _notify_voice_active(self, active: bool) -> None:
+        callback = self._on_voice_active
+        if callback is None:
+            return
+        try:
+            callback(bool(active))
+        except Exception:  # noqa: BLE001 - never disrupt the remote mic path
+            pass
 
     def _start(self, moment: float) -> None:
         self._active = True

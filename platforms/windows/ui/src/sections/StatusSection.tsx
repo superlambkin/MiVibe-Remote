@@ -214,7 +214,9 @@ export function StatusSection({
               >
                 {liveStatus?.last_error
                   ? "ERROR"
-                  : liveStatus?.status ?? "offline"}
+                  : liveStatus?.remote_voice_active
+                    ? "REMOTE MIC"
+                    : liveStatus?.status ?? "offline"}
               </Pill>
             </div>
           </div>

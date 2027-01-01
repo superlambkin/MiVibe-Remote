@@ -28,6 +28,16 @@ export function describeAction(
     case "preset_cycle":
       // The row says which profile the key switches to.
       return cycleTarget ? `${cycleLabel} → ${cycleTarget}` : cycleLabel;
+    case "glass_live_toggle": {
+      const mode = String(action.mode ?? "toggle");
+      const modeLabels: Record<string, string> = {
+        toggle: "ON/OFF",
+        start: "ON",
+        stop: "OFF",
+        wakeup_toggle: "Hi, MiuMiu",
+      };
+      return `${action.label ?? "AIグラス Live 通話"} (${modeLabels[mode] ?? "ON/OFF"})`;
+    }
     default:
       return action.type;
   }
