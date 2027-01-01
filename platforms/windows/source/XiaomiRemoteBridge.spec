@@ -37,6 +37,28 @@ winrt_datas, winrt_binaries, winrt_hiddenimports = collect_all(
     "winrt", include_py_files=False
 )
 
+# The bridge of the glasses speaks (edge-tts), listens (faster-whisper)
+# and decodes the Opus of the glasses (av).  Without them the packaged
+# program cannot do the voice of the glasses at all.
+voice_datas, voice_binaries, voice_hiddenimports = collect_all(
+    "edge_tts", include_py_files=False
+)
+whisper_datas, whisper_binaries, whisper_hiddenimports = collect_all(
+    "faster_whisper", include_py_files=False
+)
+av_datas, av_binaries, av_hiddenimports = collect_all(
+    "av", include_py_files=False
+)
+# faster-whisper runs on ctranslate2, and that one carries its own DLLs
+# (ctranslate2.dll, cudnn, OpenMP).  Without them the recognition does
+# not start at all.
+ct2_datas, ct2_binaries, ct2_hiddenimports = collect_all(
+    "ctranslate2", include_py_files=False
+)
+ort_datas, ort_binaries, ort_hiddenimports = collect_all(
+    "onnxruntime", include_py_files=False
+)
+
 ui_dist = source.parent / "ui" / "dist"
 if not (ui_dist / "index.html").is_file():
     raise SystemExit(
@@ -70,8 +92,23 @@ datas = [
 a = Analysis(
     [str(source / "standalone" / "web_main.py")],
     pathex=[str(source)],
-    binaries=[(str(winsparkle_dll), "."), *winrt_binaries],
-    datas=datas,
+    binaries=[
+        (str(winsparkle_dll), "."),
+        *winrt_binaries,
+        *voice_binaries,
+        *whisper_binaries,
+        *av_binaries,
+        *ct2_binaries,
+        *ort_binaries,
+    ],
+    datas=[
+        *datas,
+        *voice_datas,
+        *whisper_datas,
+        *av_datas,
+        *ct2_datas,
+        *ort_datas,
+    ],
     hiddenimports=[
         "pystray._win32",
         "PIL._tkinter_finder",
@@ -115,6 +152,11 @@ a = Analysis(
         "signal",
         "struct",
         *winrt_hiddenimports,
+        *voice_hiddenimports,
+        *whisper_hiddenimports,
+        *av_hiddenimports,
+        *ct2_hiddenimports,
+        *ort_hiddenimports,
     ],
     excludes=[
         "bridges.t1",

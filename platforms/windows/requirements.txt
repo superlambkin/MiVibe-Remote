@@ -2,6 +2,12 @@ hidapi==0.15.0
 # The bridge of the glasses comes with the program, so it needs the
 # same Bluetooth library as the project of the glasses.
 bleak==3.1.0
+# The bridge of the glasses also speaks and listens.  Without these the
+# packaged program cannot decode the voice of the glasses, cannot
+# recognise the words, and cannot speak the answer.
+edge-tts>=7.0
+faster-whisper>=1.0
+av>=12.0
 numpy==2.4.3
 sounddevice==0.5.5
 Pillow==12.2.0
