@@ -306,15 +306,32 @@ def _glasses_log_dir(context: ApiContext) -> Path:
     return glass_bridge.log_directory()
 
 
+def _read_log_tail_bytes(path: Path, max_bytes: int = 131_072) -> bytes:
+    """Read only the trailing chunk of a log file to avoid loading multi-MB logs."""
+    try:
+        with path.open("rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            start = max(0, size - max_bytes)
+            fh.seek(start)
+            data = fh.read()
+        if start > 0:
+            nl = data.find(b"\n")
+            if nl != -1:
+                data = data[nl + 1 :]
+        return data
+    except OSError:
+        return b""
+
+
 def _log_tail(log_dir: Path, lines: int = 80, glasses_dir: Path | None = None) -> list[dict]:
     entries: list[dict] = []
     if not log_dir.is_dir():
         return entries
     for path in sorted(log_dir.glob("*.log")):
-        try:
-            raw = path.read_bytes()
-        except OSError:
+        if not path.is_file():
             continue
+        raw = _read_log_tail_bytes(path)
         content = _decode_log(raw).splitlines()
         entries.append({"name": path.name, "lines": content[-lines:]})
 
@@ -323,10 +340,9 @@ def _log_tail(log_dir: Path, lines: int = 80, glasses_dir: Path | None = None) -
     # marked, so the two cannot be mistaken for each other.
     if glasses_dir is not None and glasses_dir.is_dir():
         for path in sorted(glasses_dir.glob("*.log")):
-            try:
-                raw = path.read_bytes()
-            except OSError:
+            if not path.is_file():
                 continue
+            raw = _read_log_tail_bytes(path)
             content = _decode_log(raw).splitlines()
             entries.append(
                 {f"name": GLASSES_LOG_PREFIX + path.name, "lines": content[-lines:]}
@@ -1653,17 +1669,26 @@ def _glass_chat(payload: dict, context: "ApiContext | None" = None) -> dict:
         {"message": message, "image": image, "speak": speak},
         timeout=180.0,
     )
-    if context is not None and isinstance(answer, dict) and answer:
+    if not isinstance(answer, dict) or not answer:
+        raise ApiError(
+            502,
+            "AIグラスのブリッジが答えません（起動していますか）",
+            key="api.error.bridgeOffline",
+        )
+    if context is not None:
         at = time.strftime("%Y-%m-%d %H:%M:%S")
+        mode = "vision" if image else "text"
         entries = []
         if message or image:
-            entries.append({"role": "user", "text": message, "image": image, "at": at})
+            entries.append({"role": "user", "text": message, "image": image, "mode": mode, "trigger": "manual", "at": at})
         said = str(answer.get("answer") or "")
         if said:
             entries.append(
                 {
                     "role": "assistant",
                     "text": said,
+                    "mode": mode,
+                    "trigger": "manual",
                     "spoken": bool(answer.get("spoken")),
                     "at": at,
                 }
@@ -1905,6 +1930,28 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
 
             body = _read_body(request)
             payload = {"ok": True, "data": glass_bridge.wakeup_toggle(bool(body.get("enabled")))}
+        elif path == "/api/glass/live/test" and method == "POST":
+            from standalone import glass_bridge
+
+            payload = {"ok": True, "data": glass_bridge.live_test()}
+        elif path == "/api/glass/live/audio-devices" and method == "GET":
+            from standalone import glass_bridge
+
+            payload = {"ok": True, "data": glass_bridge.live_audio_devices()}
+        elif path == "/api/glass/live/start" and method == "POST":
+            from standalone import glass_bridge
+
+            body = _read_body(request)
+            trigger = str(body.get("trigger") or "auto_connect")
+            payload = {"ok": True, "data": glass_bridge.live_start(trigger=trigger)}
+        elif path == "/api/glass/live/stop" and method == "POST":
+            from standalone import glass_bridge
+
+            payload = {"ok": True, "data": glass_bridge.live_stop()}
+        elif path == "/api/glass/live/reconnect" and method == "POST":
+            from standalone import glass_bridge
+
+            payload = {"ok": True, "data": glass_bridge.live_reconnect()}
         elif path == "/api/glass/refresh" and method == "POST":
             payload = {"ok": True, "data": context.refresh_glasses()}
         elif path == "/api/glass/agent/test" and method == "POST":

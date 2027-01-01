@@ -1,8 +1,27 @@
+import { useEffect, useState } from "react";
 import { useI18n } from "../i18n";
 import { Card, Pill } from "../components/Primitives";
 import { copyText } from "../components/clipboard";
-import { api, type AppState } from "../api/client";
+import { api, type AppState, type GlassLiveStatus } from "../api/client";
 import { errorWords } from "../components/errorWords";
+
+/** Classify a log line so errors and warnings stand out immediately. */
+function logLineClass(line: string): string {
+  const low = line.toLowerCase();
+  const isBenign = /\b(0 errors?|no errors?|error:\s*none|failed=0)\b/.test(low);
+  if (
+    !isBenign &&
+    (/\b(error|traceback|exception|critical|fatal)\b/.test(low) ||
+      /timeouterror|winerror|connectionrefused|\bfailed\b|失敗|エラー/.test(low) ||
+      (low.includes("error=") && !/error=\s*($|none|""|'')/.test(low)))
+  ) {
+    return "logline logline--error";
+  }
+  if (/\b(warning|warn)\b/.test(low) || /retry|timeout|切断|タイムアウト/.test(low)) {
+    return "logline logline--warn";
+  }
+  return "logline";
+}
 
 export function StatusSection({
   state,
@@ -15,6 +34,31 @@ export function StatusSection({
 }) {
   const { t } = useI18n();
   const status = state?.status ?? {};
+  const [liveStatus, setLiveStatus] = useState<GlassLiveStatus | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const poll = () => {
+      void api
+        .glassLiveStatus?.()
+        .then((st) => {
+          if (alive && st) setLiveStatus(st);
+        })
+        .catch(() => undefined);
+    };
+    poll();
+    const timer = window.setInterval(poll, 4000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const glassLogErrors = (state?.logs ?? [])
+    .filter((entry) => entry.name.startsWith("AIGlasses/"))
+    .flatMap((entry) => entry.lines)
+    .filter((line) => logLineClass(line) === "logline logline--error");
+  const latestGlassLogError = glassLogErrors[glassLogErrors.length - 1] ?? "";
 
   const cards = [
     {
@@ -150,11 +194,60 @@ export function StatusSection({
               {state?.config?.address ?? "—"}
             </div>
           </div>
+          <div className="stat">
+            <div className="stat__label">AI グラス Live チャット</div>
+            <div className="stat__value">
+              <Pill
+                tone={
+                  liveStatus?.last_error
+                    ? "fail"
+                    : liveStatus?.status === "live"
+                      ? "ok"
+                      : "idle"
+                }
+              >
+                {liveStatus?.last_error
+                  ? "ERROR"
+                  : liveStatus?.status ?? "offline"}
+              </Pill>
+            </div>
+          </div>
         </div>
+        {liveStatus?.last_error ? (
+          <div
+            role="alert"
+            className="logline logline--error"
+            style={{
+              marginTop: 12,
+              padding: "8px 10px",
+              borderRadius: 8,
+              border: "1px solid var(--coral, #ff7b7b)",
+            }}
+          >
+            [{liveStatus.last_error.at}] Live エラー ({liveStatus.last_error.code}): {liveStatus.last_error.message}
+          </div>
+        ) : null}
+        {latestGlassLogError ? (
+          <div
+            role="alert"
+            className="logline logline--error"
+            style={{
+              marginTop: 8,
+              padding: "8px 10px",
+              borderRadius: 8,
+              border: "1px solid var(--coral, #ff7b7b)",
+            }}
+          >
+            最新ログエラー: {latestGlassLogError}
+          </div>
+        ) : null}
       </Card>
 
       {state?.logs?.map((entry) => {
         const text = entry.lines.join("\n");
+        const errorCount = entry.lines.filter(
+          (line) => logLineClass(line) === "logline logline--error"
+        ).length;
         // The log of the glasses carries the folder in its name, so the
         // screen can say whose log it is.
         const isGlasses = entry.name.startsWith("AIGlasses/");
@@ -163,9 +256,10 @@ export function StatusSection({
           <Card
             key={entry.name}
             title={
-              isGlasses
+              (isGlasses
                 ? `${t("status.logs")} · ${t("status.glassesLog")} · ${fileName}`
-                : `${t("status.logs")} · ${fileName}`
+                : `${t("status.logs")} · ${fileName}`) +
+              (errorCount > 0 ? `（ERROR ${errorCount} 件）` : "")
             }
             aside={
               <span className="logtools">
@@ -186,7 +280,13 @@ export function StatusSection({
               </span>
             }
           >
-            <div className="log">{text}</div>
+            <div className="log">
+              {entry.lines.map((line, idx) => (
+                <span key={idx} className={logLineClass(line)}>
+                  {line}
+                </span>
+              ))}
+            </div>
           </Card>
         );
       })}

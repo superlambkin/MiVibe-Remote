@@ -14,6 +14,7 @@ vi.mock("../api/client", async () => {
       glassLiveStatus: vi.fn(),
       glassLiveUsage: vi.fn(),
       glassLiveWakeup: vi.fn(),
+      glassLiveTest: vi.fn(),
       tryGlass: vi.fn(),
     },
   };
@@ -60,6 +61,13 @@ describe("Unified ChatSection (Wakeup, Live, Vision)", () => {
       answer: "",
       error: "",
     });
+    vi.mocked(api.glassLiveTest).mockResolvedValue({
+      ok: true,
+      model: "gemini-live-1",
+      latency_ms: 245,
+      error: "",
+      code: "ok",
+    });
 
     const notify = vi.fn();
     render(
@@ -88,6 +96,13 @@ describe("Unified ChatSection (Wakeup, Live, Vision)", () => {
     fireEvent.click(screen.getByRole("button", { name: "グラスの写真を送って" }));
     await waitFor(() => {
       expect(api.tryGlass).toHaveBeenCalledWith("wifi");
+    });
+
+    // Test Gemini API key button
+    fireEvent.click(screen.getByRole("button", { name: "API キーをテスト" }));
+    await waitFor(() => {
+      expect(api.glassLiveTest).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/Gemini API 接続 OK.*245ms/)).toBeTruthy();
     });
   });
 });

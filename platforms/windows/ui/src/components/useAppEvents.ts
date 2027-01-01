@@ -1,10 +1,12 @@
 import { useEffect, useRef } from "react";
 
 export interface AppEvent {
-  type: "key" | "show-picker" | "state";
+  type: "key" | "show-picker" | "state" | "glasses" | "battery";
   name?: string;
   usage?: string;
   at?: string;
+  battery?: number | null;
+  bluetooth?: boolean;
 }
 
 /**
@@ -15,12 +17,15 @@ export interface AppEvent {
  */
 export function useAppEvents(
   onKey: (event: AppEvent) => void,
-  onShowPicker: () => void
+  onShowPicker: () => void,
+  onStateChange?: (event: AppEvent) => void
 ) {
   const keyRef = useRef(onKey);
   const pickerRef = useRef(onShowPicker);
+  const stateRef = useRef(onStateChange);
   keyRef.current = onKey;
   pickerRef.current = onShowPicker;
+  stateRef.current = onStateChange;
 
   useEffect(() => {
     let source: EventSource | null = null;
@@ -36,6 +41,12 @@ export function useAppEvents(
           keyRef.current(event);
         } else if (event.type === "show-picker") {
           pickerRef.current();
+        } else if (
+          event.type === "glasses" ||
+          event.type === "battery" ||
+          event.type === "state"
+        ) {
+          stateRef.current?.(event);
         }
       } catch {
         // a broken event must not stop the stream

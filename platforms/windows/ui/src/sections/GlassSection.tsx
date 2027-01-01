@@ -519,11 +519,20 @@ export function GlassSection({
                     {choices.length === 0 ? (
                       <option value="">{String(value ?? "")}</option>
                     ) : null}
-                    {choices.map((choice) => (
-                      <option key={choice} value={choice}>
-                        {choice}
-                      </option>
-                    ))}
+                    {choices.map((choice) => {
+                      const labelMap =
+                        language === "ja"
+                          ? field.choice_labels_ja
+                          : language === "zh"
+                            ? field.choice_labels_zh
+                            : field.choice_labels_en;
+                      const display = labelMap?.[choice] || choice;
+                      return (
+                        <option key={choice} value={choice}>
+                          {display}
+                        </option>
+                      );
+                    })}
                   </select>
                 );
               }
@@ -652,7 +661,18 @@ export function GlassSection({
                 );
               }
               const saveText = (text: string) => {
-                if (field.kind === "password" && !revealed.has(name)) return;
+                if (field.kind === "password") {
+                  const trimmed = text.trim();
+                  if (!trimmed || trimmed === "********") return;
+                  clearDraft(name);
+                  setRevealed((current) => {
+                    const next = new Set(current);
+                    next.delete(name);
+                    return next;
+                  });
+                  void save(tab, field, trimmed);
+                  return;
+                }
                 clearDraft(name);
                 void save(tab, field, text);
               };
@@ -682,23 +702,49 @@ export function GlassSection({
                 <span className="glassfield__name">{label}</span>
                 {body()}
                 {field.kind === "password" ? (
-                  <button
-                    type="button"
-                    className="glassfield__reveal"
-                    onClick={() =>
-                      setRevealed((current) => {
-                        const next = new Set(current);
-                        if (next.has(name)) {
+                  <span style={{ display: "inline-flex", gap: "6px" }}>
+                    <button
+                      type="button"
+                      className="glassfield__reveal"
+                      onClick={() =>
+                        setRevealed((current) => {
+                          const next = new Set(current);
+                          if (next.has(name)) {
+                            next.delete(name);
+                          } else {
+                            next.add(name);
+                          }
+                          return next;
+                        })
+                      }
+                    >
+                      {revealed.has(name) ? t("glass.hide") : t("glass.show")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--small btn--primary"
+                      disabled={
+                        field.readonly ||
+                        !drafts[name] ||
+                        drafts[name].trim() === "" ||
+                        drafts[name].trim() === "********"
+                      }
+                      onClick={() => {
+                        const raw = drafts[name] ?? "";
+                        const trimmed = raw.trim();
+                        if (!trimmed || trimmed === "********") return;
+                        clearDraft(name);
+                        setRevealed((current) => {
+                          const next = new Set(current);
                           next.delete(name);
-                        } else {
-                          next.add(name);
-                        }
-                        return next;
-                      })
-                    }
-                  >
-                    {revealed.has(name) ? t("glass.hide") : t("glass.show")}
-                  </button>
+                          return next;
+                        });
+                        void save(tab, field, trimmed);
+                      }}
+                    >
+                      {t("glass.save")}
+                    </button>
+                  </span>
                 ) : null}
                 {field.kind === "path" ? (
                   <button

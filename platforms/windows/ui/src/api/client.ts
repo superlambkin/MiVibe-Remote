@@ -139,10 +139,25 @@ interface ApiEnvelope<T> {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...init,
-  });
+  const isLong =
+    path.includes("/chat") ||
+    path.includes("/voice") ||
+    path.includes("/capture") ||
+    path.includes("/wifi/connect") ||
+    path.includes("/agent/test");
+  const timeoutMs = isLong ? 190_000 : 15_000;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      headers: { "Content-Type": "application/json" },
+      signal: init?.signal ?? controller.signal,
+      ...init,
+    });
+  } finally {
+    window.clearTimeout(timer);
+  }
   let payload: ApiEnvelope<T>;
   try {
     payload = (await response.json()) as ApiEnvelope<T>;
@@ -341,6 +356,12 @@ export interface GlassLiveStatus {
   mic_name?: string;
   mic_fallback?: boolean;
   api_key_configured?: boolean;
+  voice_name?: string;
+  vision_capture_mode?: string;
+  output_gain?: number;
+  wake_rms_threshold?: number;
+  system_instruction?: string;
+  last_error?: { code: string; message: string; at: string } | null;
 }
 
 export interface GlassLiveUsage {
@@ -351,6 +372,25 @@ export interface GlassLiveUsage {
   blocked: boolean;
   turns: number;
   images: number;
+}
+
+export interface GlassLiveTestResult {
+  ok: boolean;
+  model: string;
+  latency_ms: number;
+  error: string;
+  code?: string;
+}
+
+export interface GlassLiveAudioDevice {
+  name: string;
+  is_glasses: boolean;
+}
+
+export interface GlassLiveAudioDevices {
+  ok: boolean;
+  inputs: GlassLiveAudioDevice[];
+  outputs: GlassLiveAudioDevice[];
 }
 
 export interface GlassVoiceResult {
@@ -434,6 +474,9 @@ export interface GlassFieldSpec {
   choices: string[];
   /** Where the choices come from: the machine decides them. */
   choices_from?: string;
+  choice_labels_ja?: Record<string, string>;
+  choice_labels_zh?: Record<string, string>;
+  choice_labels_en?: Record<string, string>;
   minimum: number | null;
   maximum: number | null;
   step: number | null;
@@ -876,6 +919,59 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ enabled }),
     });
+  },
+  /** Probe Gemini Live WebSocket handshake to verify the configured API key. */
+  glassLiveTest: async (): Promise<GlassLiveTestResult> => {
+    if (MOCK_MODE) {
+      return {
+        ok: true,
+        model: "gemini-live-1",
+        latency_ms: 210,
+        error: "",
+        code: "ok",
+      };
+    }
+    return request<GlassLiveTestResult>("/api/glass/live/test", {
+      method: "POST",
+      body: "{}",
+    });
+  },
+  glassLiveAudioDevices: async (): Promise<GlassLiveAudioDevices> => {
+    if (MOCK_MODE) {
+      return {
+        ok: true,
+        inputs: [{ name: "耳机 (HS600-0A9F)", is_glasses: true }],
+        outputs: [{ name: "耳机 (HS600-0A9F)", is_glasses: true }],
+      };
+    }
+    return request<GlassLiveAudioDevices>("/api/glass/live/audio-devices");
+  },
+  glassLiveStart: async (trigger = "auto_connect") => {
+    if (MOCK_MODE) {
+      return { ok: true, started: true, status: "starting" };
+    }
+    return request<{ ok: boolean; started?: boolean; status?: string; error?: string }>(
+      "/api/glass/live/start",
+      { method: "POST", body: JSON.stringify({ trigger }) }
+    );
+  },
+  glassLiveStop: async () => {
+    if (MOCK_MODE) {
+      return { ok: true, stopped: true, status: "idle" };
+    }
+    return request<{ ok: boolean; stopped?: boolean; status?: string; error?: string }>(
+      "/api/glass/live/stop",
+      { method: "POST", body: "{}" }
+    );
+  },
+  glassLiveReconnect: async () => {
+    if (MOCK_MODE) {
+      return { ok: true, reconnecting: true, resumed: true };
+    }
+    return request<{ ok: boolean; reconnecting?: boolean; resumed?: boolean; error?: string }>(
+      "/api/glass/live/reconnect",
+      { method: "POST", body: "{}" }
+    );
   },
   /** Take the voice of the glasses over BLE, and talk about it. */
   glassVoice: async (

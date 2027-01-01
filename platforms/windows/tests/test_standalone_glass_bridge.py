@@ -343,7 +343,7 @@ class _GlassBridgeTest(unittest.TestCase):
         total = sum(len(items) for items in schema["fields"].values())
         # The address of the API of the provider was added, so the shape
         # has one setting more.
-        self.assertEqual(total, 73)
+        self.assertEqual(total, 77)
         self.assertEqual(
             schema["groups"],
             ["glasses", "wifi", "hotkeys", "audio", "agent", "image", "live"],

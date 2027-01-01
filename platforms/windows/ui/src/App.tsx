@@ -15,6 +15,7 @@ import { ChatSection } from "./sections/ChatSection";
 import { IconSection } from "./sections/IconSection";
 import { KeyMonitor } from "./sections/KeyMonitor";
 import { useAppEvents } from "./components/useAppEvents";
+import { GlassesWifiPrompt } from "./components/GlassesWifiPrompt";
 
 type SectionId =
   | "buttons"
@@ -47,7 +48,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.7.0";
+const FALLBACK_VERSION = "0.7.13";
 
 function readStoredTheme(): Theme {
   try {
@@ -94,6 +95,11 @@ function Shell() {
   const [bindings, setBindings] = useState<KeyBindings>({});
   const [toast, setToast] = useState<ToastState | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [showWifiPrompt, setShowWifiPrompt] = useState(false);
+  const [wifiPromptBusy, setWifiPromptBusy] = useState(false);
+  const [wifiAlreadyConnected, setWifiAlreadyConnected] = useState(false);
+  const prevGlassesBtRef = useRef(false);
+  const wifiPromptDismissedRef = useRef(false);
   // While a mapping is being edited the poll must not overwrite it.
   const bindingsDirty = useRef(false);
   // The same goes for the settings: the save button only shows up when
@@ -167,6 +173,107 @@ function Shell() {
     }
   }, []);
 
+  const glassesBtConnected = state?.glasses_bluetooth === true;
+
+  // When PC Bluetooth connects to HS600-0A9F, automatically activate AI glasses
+  // state and ask once whether to join the glasses Wi-Fi AP as well.
+  useEffect(() => {
+    const wasConnected = prevGlassesBtRef.current;
+    prevGlassesBtRef.current = glassesBtConnected;
+    if (!glassesBtConnected) {
+      wifiPromptDismissedRef.current = false;
+      setShowWifiPrompt(false);
+      return;
+    }
+    if (wasConnected || wifiPromptDismissedRef.current) {
+      return;
+    }
+    let alive = true;
+    void api.refreshGlasses?.().catch(() => undefined);
+    void api
+      .wifiStatus?.({ watch: true })
+      .then(async (wifi) => {
+        if (!alive || wifiPromptDismissedRef.current) return;
+        const wifiUp = Boolean(wifi && (wifi.glasses_connected || wifi.glasses?.connected));
+        let liveUp = false;
+        try {
+          const live = await api.glassLiveStatus?.();
+          liveUp = Boolean(live && live.status === "live");
+        } catch {
+          liveUp = false;
+        }
+        if (!alive || wifiPromptDismissedRef.current) return;
+        if (wifiUp && liveUp) return;
+        setWifiAlreadyConnected(wifiUp);
+        setShowWifiPrompt(true);
+      })
+      .catch(() => {
+        if (alive && !wifiPromptDismissedRef.current) {
+          setWifiAlreadyConnected(false);
+          setShowWifiPrompt(true);
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [glassesBtConnected]);
+
+  const handleConfirmGlassesWifi = useCallback(async () => {
+    setWifiPromptBusy(true);
+    wifiPromptDismissedRef.current = true;
+    try {
+      // Run Wi-Fi AP connect (4.25s hardware boot) and Live WS start in parallel!
+      const wifiTask = wifiAlreadyConnected
+        ? Promise.resolve({ ok: true, error: "" })
+        : api.connectGlassesWifi();
+      const liveTask = api.glassLiveStart
+        ? api.glassLiveStart("auto_connect")
+        : Promise.resolve({ ok: false, error: "Live 開始 API が利用できません" });
+      const [wifiSettled, liveSettled] = await Promise.allSettled([wifiTask, liveTask]);
+
+      let wifiOk = wifiAlreadyConnected;
+      if (wifiSettled.status === "fulfilled") {
+        wifiOk = Boolean(wifiSettled.value?.ok);
+        if (!wifiOk) {
+          notify(`${t("glass.btPromptFailed")}: ${wifiSettled.value?.error || ""}`, "error");
+        }
+      } else {
+        wifiOk = false;
+        notify(`${t("glass.btPromptFailed")}: ${(wifiSettled.reason as Error)?.message || ""}`, "error");
+      }
+
+      let liveOk = false;
+      let liveErr = "";
+      if (liveSettled.status === "fulfilled") {
+        liveOk = Boolean(liveSettled.value?.ok);
+        if (!liveOk) liveErr = liveSettled.value?.error || "Live 開始に失敗しました";
+      } else {
+        liveOk = false;
+        liveErr = liveSettled.reason instanceof Error ? liveSettled.reason.message : String(liveSettled.reason);
+      }
+      if (wifiOk && liveOk) {
+        notify(t("glass.btPromptConnected"), "ok");
+      } else if (wifiOk && !liveOk) {
+        notify(`Wi-Fi は接続済みですが Live 開始に失敗: ${liveErr}`, "error");
+      } else if (liveOk) {
+        notify(t("glass.btPromptLiveOnlyStarted"), "ok");
+      } else if (liveErr) {
+        notify(`Live 開始に失敗: ${liveErr}`, "error");
+      }
+      setShowWifiPrompt(false);
+      void loadState();
+    } catch (error) {
+      notify(`${t("glass.btPromptFailed")}: ${(error as Error).message}`, "error");
+    } finally {
+      setWifiPromptBusy(false);
+    }
+  }, [loadState, notify, t, wifiAlreadyConnected]);
+
+  const handleDismissGlassesWifi = useCallback(() => {
+    wifiPromptDismissedRef.current = true;
+    setShowWifiPrompt(false);
+  }, []);
+
   useEffect(() => {
     void loadState();
     const handler = () => void loadState();
@@ -227,6 +334,9 @@ function Shell() {
   // window only has to report the change.
   useAppEvents(
     () => undefined,
+    () => {
+      void loadState();
+    },
     () => {
       void loadState();
     }
@@ -479,6 +589,16 @@ function Shell() {
           </div>
         </div>
       </main>
+
+      {showWifiPrompt ? (
+        <GlassesWifiPrompt
+          busy={wifiPromptBusy}
+          wifiAlreadyConnected={wifiAlreadyConnected}
+          countdownSec={5}
+          onConnect={() => void handleConfirmGlassesWifi()}
+          onLater={handleDismissGlassesWifi}
+        />
+      ) : null}
 
       {toast ? <Toast message={toast.message} tone={toast.tone} /> : null}
     </div>

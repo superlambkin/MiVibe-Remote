@@ -4,6 +4,7 @@ import type { MessageKey } from "../i18n/messages";
 import { Card } from "../components/Primitives";
 import {
   api,
+  type GlassLiveAudioDevices,
   type GlassLiveStatus,
   type GlassLiveUsage,
   type TalkEntry,
@@ -46,7 +47,7 @@ export function ChatSection({
 }: {
   notify: (message: string, tone: "ok" | "error") => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [messages, setMessages] = useState<TalkMessage[]>([]);
   const [text, setText] = useState("");
   const [image, setImage] = useState("");
@@ -57,7 +58,36 @@ export function ChatSection({
   const [liveStatus, setLiveStatus] = useState<GlassLiveStatus | null>(null);
   const [liveUsage, setLiveUsage] = useState<GlassLiveUsage | null>(null);
   const [liveActive, setLiveActive] = useState(false);
+  const [testingKey, setTestingKey] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [voiceName, setVoiceName] = useState("Puck");
+  const [audioSource, setAudioSource] = useState("auto");
+  const [audioOutput, setAudioOutput] = useState("auto");
+  const [bargeInMode, setBargeInMode] = useState("half_duplex_gate");
+  const [thinkingLevel, setThinkingLevel] = useState("LOW");
+  const [outputGain, setOutputGain] = useState(1.0);
+  const [wakeRms, setWakeRms] = useState(500);
+  const [systemInstruction, setSystemInstruction] = useState("");
+  const [streamingText, setStreamingText] = useState("");
+  const [activity, setActivity] = useState<"idle" | "listening" | "thinking" | "speaking" | "capturing">("idle");
+  const [audioDevices, setAudioDevices] = useState<GlassLiveAudioDevices>({
+    ok: false,
+    inputs: [],
+    outputs: [],
+  });
   const wsRef = useRef<WebSocket | null>(null);
+  const lastSeenKeyRef = useRef("");
+  const captureTimerRef = useRef<number | null>(null);
+  const pendingSaveRef = useRef<Promise<void>>(Promise.resolve());
+  const savedSystemInstructionRef = useRef("");
+  const [reconnecting, setReconnecting] = useState(false);
+
+  const clearCaptureTimer = useCallback(() => {
+    if (captureTimerRef.current !== null) {
+      window.clearTimeout(captureTimerRef.current);
+      captureTimerRef.current = null;
+    }
+  }, []);
 
   // 過去の会話はサーバーに置いてある。画面を開いたら読み込む。
   useEffect(() => {
@@ -85,7 +115,13 @@ export function ChatSection({
     void api
       .glassLiveStatus?.()
       .then((st) => {
-        if (alive && st) setLiveStatus(st);
+        if (!alive || !st) return;
+        setLiveStatus(st);
+        setLiveActive(
+          st.status === "live" ||
+            st.status === "connecting" ||
+            st.status === "reconnecting"
+        );
       })
       .catch(() => undefined);
     void api
@@ -94,18 +130,72 @@ export function ChatSection({
         if (alive && us) setLiveUsage(us);
       })
       .catch(() => undefined);
+    void api
+      .glassConfig?.()
+      .then((cfg) => {
+        if (!alive || !cfg?.config) return;
+        const live = (cfg.config as Record<string, unknown>).live as
+          | Record<string, unknown>
+          | undefined;
+        if (live?.voice_name) setVoiceName(String(live.voice_name));
+        if (live?.audio_source) setAudioSource(String(live.audio_source));
+        if (live?.audio_output) setAudioOutput(String(live.audio_output));
+        if (live?.barge_in_mode) setBargeInMode(String(live.barge_in_mode));
+        if (live?.thinking_level) setThinkingLevel(String(live.thinking_level));
+        if (typeof live?.output_gain === "number") setOutputGain(live.output_gain);
+        if (typeof live?.wake_rms_threshold === "number") setWakeRms(live.wake_rms_threshold);
+        if (typeof live?.system_instruction === "string") {
+          setSystemInstruction(live.system_instruction);
+          savedSystemInstructionRef.current = live.system_instruction;
+        }
+        if (live?.vision_capture_mode === "wifi_hd" || live?.vision_capture_mode === "wifi") {
+          setVisionMode("wifi");
+        } else if (live?.vision_capture_mode === "ble") {
+          setVisionMode("ble");
+        }
+      })
+      .catch(() => undefined);
+    void api
+      .glassLiveAudioDevices?.()
+      .then((devs) => {
+        if (alive && devs) setAudioDevices(devs);
+      })
+      .catch(() => undefined);
+    // Keep Live status synced so hands-free "Hiミュウミュウ" wakeup reflects immediately.
+    const statusTimer = window.setInterval(() => {
+      void api
+        .glassLiveStatus?.()
+        .then((st) => {
+          if (!alive || !st) return;
+          setLiveStatus(st);
+          const isUp =
+            st.status === "live" ||
+            st.status === "connecting" ||
+            st.status === "reconnecting";
+          setLiveActive(isUp);
+          if (!isUp) {
+            clearCaptureTimer();
+            setActivity("idle");
+            setStreamingText("");
+          }
+        })
+        .catch(() => undefined);
+    }, 3000);
     return () => {
       alive = false;
+      window.clearInterval(statusTimer);
+      clearCaptureTimer();
       wsRef.current?.close();
       wsRef.current = null;
     };
-  }, []);
+  }, [clearCaptureTimer]);
 
   // 履歴を消す。
   const clearTheHistory = useCallback(async () => {
     try {
       await api.clearGlassChatHistory();
       setMessages([]);
+      lastSeenKeyRef.current = "";
       notify(t("chat.historyCleared"), "ok");
     } catch (error) {
       notify(errorWords(t, error), "error");
@@ -118,14 +208,24 @@ export function ChatSection({
     try {
       const answer = await api.tryGlass(visionMode);
       const name = String(answer.name ?? "");
-      if (!name) {
-        notify(t("chat.noPicture"), "error");
+      if (!answer.ok || !name) {
+        const reason = String(answer.error || t("chat.noPicture"));
+        notify(reason, "error");
+        setMessages((current) => [
+          ...current,
+          { role: "assistant", text: `⚠️ カメラ撮影に失敗しました: ${reason}`, mode: "vision" },
+        ]);
         return;
       }
       setImage(name);
       notify(`${t("chat.pictureReady")}: ${name}`, "ok");
     } catch (error) {
-      notify(errorWords(t, error), "error");
+      const reason = errorWords(t, error);
+      notify(reason, "error");
+      setMessages((current) => [
+        ...current,
+        { role: "assistant", text: `⚠️ カメラ撮影に失敗しました: ${reason}`, mode: "vision" },
+      ]);
     } finally {
       setBusy(false);
     }
@@ -173,13 +273,55 @@ export function ChatSection({
     }
   }, [liveStatus?.wakeup_enabled, notify, t]);
 
+  // Verify the configured Gemini API key via a minimal WebSocket setup probe.
+  const testLiveKey = useCallback(async () => {
+    if (!api.glassLiveTest) return;
+    setTestingKey(true);
+    setTestResult(null);
+    try {
+      const res = await api.glassLiveTest();
+      if (res.ok) {
+        const msg = `${t("chat.liveTestOk")} (${res.model || "gemini-live-1"} · ${res.latency_ms}ms)`;
+        setTestResult({ ok: true, text: msg });
+        notify(msg, "ok");
+      } else {
+        const msg = `${t("chat.liveTestFail")}: ${res.error || res.code || "unknown"}`;
+        setTestResult({ ok: false, text: msg });
+        notify(msg, "error");
+      }
+    } catch (error) {
+      const msg = `${t("chat.liveTestFail")}: ${errorWords(t, error)}`;
+      setTestResult({ ok: false, text: msg });
+      notify(msg, "error");
+    } finally {
+      setTestingKey(false);
+    }
+  }, [notify, t]);
+
   // Start or stop Gemini Live real-time session via local loopback sidecar WS.
   const toggleLive = useCallback(() => {
     if (liveActive) {
-      wsRef.current?.send(JSON.stringify({ type: "stop" }));
-      wsRef.current?.close();
-      wsRef.current = null;
+      clearCaptureTimer();
+      const ws = wsRef.current;
+      if (ws) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "stop" }));
+        }
+        ws.close();
+        wsRef.current = null;
+      } else {
+        void api.glassLiveStop?.().catch(() => undefined);
+      }
       setLiveActive(false);
+      setActivity("idle");
+      setStreamingText("");
+      return;
+    }
+    if (
+      wsRef.current &&
+      (wsRef.current.readyState === WebSocket.CONNECTING ||
+        wsRef.current.readyState === WebSocket.OPEN)
+    ) {
       return;
     }
     if (liveUsage?.blocked) {
@@ -195,10 +337,12 @@ export function ChatSection({
       const ws = new WebSocket(url);
       wsRef.current = ws;
       ws.onopen = () => {
+        if (wsRef.current !== ws) return;
         setLiveActive(true);
         ws.send(JSON.stringify({ type: "start", trigger: "manual" }));
       };
       ws.onmessage = (ev) => {
+        if (wsRef.current !== ws) return;
         try {
           const data = JSON.parse(String(ev.data)) as Record<string, unknown>;
           if (data.type === "usage") {
@@ -211,43 +355,165 @@ export function ChatSection({
               turns: Number(data.turns ?? 0),
               images: Number(data.images ?? 0),
             });
-          } else if (data.type === "transcript" && data.final) {
-            const entry: TalkEntry = {
-              role: data.role === "user" ? "user" : "assistant",
-              text: String(data.text ?? ""),
-              image: data.image ? String(data.image) : undefined,
-              mode: (data.mode as TalkEntry["mode"]) || "live",
-              trigger: (data.trigger as TalkEntry["trigger"]) || "manual",
-              model: data.model ? String(data.model) : undefined,
-            };
-            setMessages((cur) => [...cur, entry]);
-            void api.glassChatAppend?.(entry).catch(() => undefined);
-          } else if (data.type === "error" && data.code === "budget_exceeded") {
-            notify(t("chat.budgetBlocked"), "error");
-            setLiveActive(false);
+          } else if (data.type === "activity") {
+            const st = String(data.state ?? "idle");
+            if (
+              st === "idle" ||
+              st === "listening" ||
+              st === "thinking" ||
+              st === "speaking" ||
+              st === "capturing"
+            ) {
+              if (st !== "capturing") clearCaptureTimer();
+              setActivity(st);
+            }
+          } else if (data.type === "transcript") {
+            const chunk = String(data.text ?? "");
+            if (!data.final) {
+              if (data.role !== "user" && chunk) {
+                setStreamingText((prev) => prev + chunk);
+                setActivity("speaking");
+              }
+            } else {
+              setStreamingText("");
+              const dedupeKey = `${data.role}|${chunk}|${data.image ?? ""}`;
+              if (dedupeKey !== lastSeenKeyRef.current) {
+                lastSeenKeyRef.current = dedupeKey;
+                const entry: TalkEntry = {
+                  role: data.role === "user" ? "user" : "assistant",
+                  text: chunk,
+                  image: data.image ? String(data.image) : undefined,
+                  mode: (data.mode as TalkEntry["mode"]) || "live",
+                  trigger: (data.trigger as TalkEntry["trigger"]) || "manual",
+                  model: data.model ? String(data.model) : undefined,
+                };
+                setMessages((cur) => [...cur, entry]);
+                void api.glassChatAppend?.(entry).catch(() => undefined);
+              }
+              setActivity("listening");
+            }
+          } else if (data.type === "tool") {
+            const cap = data.capture_name ? String(data.capture_name) : "";
+            const toolStatus = String(data.status ?? "");
+            const toolName = String(data.name ?? "");
+            const isPhoto =
+              toolName === "capture_ble_photo" ||
+              toolName === "capture_wifi_photo" ||
+              toolName === "vision_image";
+            if (toolStatus === "running") {
+              if (isPhoto) {
+                setActivity("capturing");
+                clearCaptureTimer();
+                captureTimerRef.current = window.setTimeout(() => {
+                  setActivity("listening");
+                  notify("カメラ撮影がタイムアウトしました（30秒）", "error");
+                }, 30_000);
+              }
+            } else if (toolStatus === "sent" && cap) {
+              clearCaptureTimer();
+              const dedupeKey = `vision|${cap}`;
+              if (dedupeKey !== lastSeenKeyRef.current) {
+                lastSeenKeyRef.current = dedupeKey;
+                const entry: TalkEntry = {
+                  role: "user",
+                  text: "",
+                  image: cap,
+                  mode: "vision",
+                  trigger: "manual",
+                };
+                setMessages((cur) => [...cur, entry]);
+                void api.glassChatAppend?.(entry).catch(() => undefined);
+              }
+              setActivity("thinking");
+            } else if (toolStatus === "error" || toolStatus === "timeout" || toolStatus === "failed") {
+              clearCaptureTimer();
+              const errMsg = String(data.error || data.error_code || "撮影または処理に失敗しました");
+              notify(`カメラ撮影エラー: ${errMsg}`, "error");
+              setMessages((cur) => [
+                ...cur,
+                {
+                  role: "assistant",
+                  text: `⚠️ カメラ撮影に失敗しました: ${errMsg}（メガネ接続を確認して再試行できます）`,
+                  mode: "vision",
+                },
+              ]);
+              setActivity("listening");
+            } else if (toolStatus === "done" || toolStatus === "sent") {
+              clearCaptureTimer();
+              if (!isPhoto) setActivity("listening");
+            }
+          } else if (data.type === "state") {
+            const st = String(data.status ?? "");
+            if (st === "idle" || st === "wakeup") {
+              clearCaptureTimer();
+              setLiveActive(false);
+              setActivity("idle");
+              setStreamingText("");
+            } else if (st === "live" || st === "connecting" || st === "reconnecting") {
+              setLiveActive(true);
+              if (st === "live") setActivity("listening");
+            }
+          } else if (data.type === "error") {
+            const code = String(data.code ?? "");
+            const msg = String(data.message ?? code ?? "Live error");
+            notify(code === "budget_exceeded" ? t("chat.budgetBlocked") : msg, "error");
+            if (
+              code === "budget_exceeded" ||
+              code === "no_api_key" ||
+              code === "ws_error" ||
+              code === "setup_incomplete" ||
+              code === "server_error" ||
+              code === "idle_timeout" ||
+              code === "max_session"
+            ) {
+              clearCaptureTimer();
+              setLiveActive(false);
+              setActivity("idle");
+              setStreamingText("");
+            }
           }
         } catch {
           // Ignore malformed frame.
         }
       };
       ws.onclose = () => {
+        if (wsRef.current !== ws) return;
+        clearCaptureTimer();
         setLiveActive(false);
+        setActivity("idle");
+        setStreamingText("");
         wsRef.current = null;
       };
       ws.onerror = () => {
+        if (wsRef.current !== ws) return;
+        clearCaptureTimer();
         notify(t("chat.liveOffline"), "error");
         setLiveActive(false);
+        setActivity("idle");
+        setStreamingText("");
       };
     } catch {
       notify(t("chat.liveOffline"), "error");
     }
-  }, [liveActive, liveStatus?.ws_running, liveStatus?.ws_url, liveUsage?.blocked, notify, t]);
+  }, [clearCaptureTimer, liveActive, liveStatus?.ws_running, liveStatus?.ws_url, liveUsage?.blocked, notify, t]);
 
   // Send the message, with the picture if there is one.
   const send = useCallback(async () => {
     const message = text.trim();
     if (!message && !image) {
       notify(t("chat.nothingToSay"), "error");
+      return;
+    }
+    // When a Live session is active and no image is attached, route typed text
+    // directly into the open Gemini Live session for instant audio+text reply.
+    if (
+      liveActive &&
+      !image &&
+      wsRef.current &&
+      wsRef.current.readyState === WebSocket.OPEN
+    ) {
+      wsRef.current.send(JSON.stringify({ type: "text", text: message }));
+      setText("");
       return;
     }
     const mode: TalkEntry["mode"] = image ? "vision" : "text";
@@ -267,7 +533,124 @@ export function ChatSection({
     } finally {
       setBusy(false);
     }
-  }, [image, notify, speak, t, text]);
+  }, [image, liveActive, notify, speak, t, text]);
+
+  const saveLiveOption = useCallback(
+    (patch: {
+      voice_name?: string;
+      audio_source?: string;
+      audio_output?: string;
+      barge_in_mode?: string;
+      thinking_level?: string;
+      output_gain?: number;
+      wake_rms_threshold?: number;
+      system_instruction?: string;
+      vision_capture_mode?: string;
+    }) => {
+      const prev = {
+        voiceName,
+        audioSource,
+        audioOutput,
+        bargeInMode,
+        thinkingLevel,
+        outputGain,
+        wakeRms,
+        systemInstruction,
+        visionMode,
+      };
+      if (patch.voice_name !== undefined) setVoiceName(patch.voice_name);
+      if (patch.audio_source !== undefined) setAudioSource(patch.audio_source);
+      if (patch.audio_output !== undefined) setAudioOutput(patch.audio_output);
+      if (patch.barge_in_mode !== undefined) setBargeInMode(patch.barge_in_mode);
+      if (patch.thinking_level !== undefined) setThinkingLevel(patch.thinking_level);
+      if (patch.output_gain !== undefined) setOutputGain(patch.output_gain);
+      if (patch.wake_rms_threshold !== undefined) setWakeRms(patch.wake_rms_threshold);
+      if (patch.system_instruction !== undefined) setSystemInstruction(patch.system_instruction);
+      if (patch.vision_capture_mode !== undefined) {
+        setVisionMode(patch.vision_capture_mode === "wifi_hd" ? "wifi" : "ble");
+      }
+      const run = pendingSaveRef.current.then(async () => {
+        try {
+          await api.saveGlassConfig?.({ live: patch });
+          if (patch.system_instruction !== undefined) {
+            savedSystemInstructionRef.current = patch.system_instruction;
+          }
+          notify(t("glass.saved"), "ok");
+          const st = await api.glassLiveStatus?.();
+          if (st) setLiveStatus(st);
+        } catch (error) {
+          if (patch.voice_name !== undefined) setVoiceName(prev.voiceName);
+          if (patch.audio_source !== undefined) setAudioSource(prev.audioSource);
+          if (patch.audio_output !== undefined) setAudioOutput(prev.audioOutput);
+          if (patch.barge_in_mode !== undefined) setBargeInMode(prev.bargeInMode);
+          if (patch.thinking_level !== undefined) setThinkingLevel(prev.thinkingLevel);
+          if (patch.output_gain !== undefined) setOutputGain(prev.outputGain);
+          if (patch.wake_rms_threshold !== undefined) setWakeRms(prev.wakeRms);
+          if (patch.system_instruction !== undefined) setSystemInstruction(prev.systemInstruction);
+          if (patch.vision_capture_mode !== undefined) setVisionMode(prev.visionMode);
+          notify(errorWords(t, error), "error");
+        }
+      });
+      pendingSaveRef.current = run;
+      return run;
+    },
+    [audioOutput, audioSource, bargeInMode, notify, outputGain, systemInstruction, t, thinkingLevel, visionMode, voiceName, wakeRms]
+  );
+
+  const reconnectWithSettings = useCallback(async () => {
+    if (reconnecting) return;
+    setReconnecting(true);
+    try {
+      if (systemInstruction !== savedSystemInstructionRef.current) {
+        await saveLiveOption({ system_instruction: systemInstruction });
+      }
+      await pendingSaveRef.current;
+      const res = await api.glassLiveReconnect?.();
+      if (res?.ok) {
+        notify(res.resumed ? "会話の続きで再接続中…" : "新設定で再接続中…", "ok");
+      } else {
+        notify(res?.error || t("chat.liveOffline"), "error");
+      }
+    } catch (error) {
+      notify(errorWords(t, error), "error");
+    } finally {
+      setReconnecting(false);
+    }
+  }, [notify, reconnecting, saveLiveOption, systemInstruction, t]);
+
+  const personaPresets = [
+    { label: "標準（指定なし）", text: "" },
+    { label: "日本語で簡潔", text: "常に日本語で、短く簡潔に分かりやすく答えてください。" },
+    { label: "MiuMiu（シーズ犬）", text: "あなたはユーモアたっぷりのシーズ犬AIアシスタント『MiuMiu』です。常に日本語で明るく簡潔に答えてください。" },
+    { label: "ビジネス丁寧", text: "常に丁寧な敬語の日本語で、要点を簡潔に答えてください。" },
+  ];
+
+  const activityLabel =
+    activity === "capturing"
+      ? "📷 撮影中…"
+      : activity === "speaking"
+        ? "🔊 話中"
+        : activity === "thinking"
+          ? "🤔 思考中"
+          : activity === "listening"
+            ? "👂 聞き取り中"
+            : "";
+
+  const voicePresets = [
+    { value: "Puck", ja: "Puck（男性・明るい／70+言語・日本語）", zh: "Puck（男声・明快／70+语言）", en: "Puck (Male · Upbeat · 70+ langs)" },
+    { value: "Charon", ja: "Charon（男性・低音／70+言語・日本語）", zh: "Charon（男声・低音／70+语言）", en: "Charon (Male · Deep · 70+ langs)" },
+    { value: "Fenrir", ja: "Fenrir（男性・爽やか／70+言語・日本語）", zh: "Fenrir（男声・清爽／70+语言）", en: "Fenrir (Male · Energetic · 70+ langs)" },
+    { value: "Orus", ja: "Orus（男性・力強い／70+言語・日本語）", zh: "Orus（男声・有力／70+语言）", en: "Orus (Male · Firm · 70+ langs)" },
+    { value: "Kore", ja: "Kore（女性・丁寧／70+言語・日本語）", zh: "Kore（女声・清晰／70+语言）", en: "Kore (Female · Clear · 70+ langs)" },
+    { value: "Aoede", ja: "Aoede（女性・軽快／70+言語・日本語）", zh: "Aoede（女声・轻快／70+语言）", en: "Aoede (Female · Breezy · 70+ langs)" },
+    { value: "Leda", ja: "Leda（女性・柔らかい／70+言語・日本語）", zh: "Leda（女声・柔和／70+语言）", en: "Leda (Female · Soft · 70+ langs)" },
+    { value: "Zephyr", ja: "Zephyr（女性・知的／70+言語・日本語）", zh: "Zephyr（女声・知性／70+语言）", en: "Zephyr (Female · Bright · 70+ langs)" },
+  ];
+
+  const hs600In = audioDevices.inputs.find((d) => d.is_glasses)?.name ?? "";
+  const pcIn = audioDevices.inputs.find((d) => !d.is_glasses)?.name ?? "";
+  const hs600Out = audioDevices.outputs.find((d) => d.is_glasses)?.name ?? "";
+  const pcOut = audioDevices.outputs.find((d) => !d.is_glasses)?.name ?? "";
 
   const badgeLabel = (mode?: TalkEntry["mode"], trigger?: TalkEntry["trigger"]) => {
     if (trigger === "wakeword") return t("chat.modeWake");
@@ -293,6 +676,16 @@ export function ChatSection({
                   {t("chat.budgetBlocked")}
                 </span>
               ) : null}
+              {activityLabel ? (
+                <span className="talk__activity" data-testid="live-activity">
+                  {activityLabel}
+                </span>
+              ) : null}
+              {liveStatus?.last_error ? (
+                <span className="logline logline--error" role="alert">
+                  [{liveStatus.last_error.at}] {liveStatus.last_error.message}
+                </span>
+              ) : null}
               {liveUsage ? (
                 <span className="talk__voice">
                   {t("chat.costLabel")}: ${liveUsage.daily_usd.toFixed(2)} / $
@@ -302,8 +695,180 @@ export function ChatSection({
             </div>
           ) : null}
 
+          <div className="talk__tools" data-testid="live-audio-bar">
+            <label className="talk__voice">
+              {t("chat.voicePreset")}:{" "}
+              <select
+                aria-label="live-voice-preset"
+                value={voiceName}
+                onChange={(e) => void saveLiveOption({ voice_name: e.target.value })}
+              >
+                {voicePresets.map((v) => (
+                  <option key={v.value} value={v.value}>
+                    {language === "ja" ? v.ja : language === "zh" ? v.zh : v.en}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {liveActive ? (
+              <button
+                type="button"
+                className="actions__button"
+                disabled={reconnecting}
+                onClick={() => void reconnectWithSettings()}
+              >
+                {reconnecting ? "再接続中…" : "この声で再接続"}
+              </button>
+            ) : null}
+            <label className="talk__voice">
+              {t("chat.audioInput")}:{" "}
+              <select
+                aria-label="live-audio-input"
+                value={audioSource}
+                onChange={(e) => void saveLiveOption({ audio_source: e.target.value })}
+              >
+                <option value="auto">
+                  {language === "ja" ? "自動" : language === "zh" ? "自动" : "Auto"}
+                  {hs600In ? `（${hs600In}）` : ""}
+                </option>
+                <option value="glasses_hfp">
+                  {hs600In ? `HS600: ${hs600In}` : "HS600 HFP 16kHz"}
+                </option>
+                <option value="pc_mic">
+                  {pcIn ? `PC: ${pcIn}` : "PC Mic"}
+                </option>
+                <option value="glasses_ble">HS600 BLE Opus</option>
+              </select>
+            </label>
+            <label className="talk__voice">
+              {t("chat.audioOutput")}:{" "}
+              <select
+                aria-label="live-audio-output"
+                value={audioOutput}
+                onChange={(e) => void saveLiveOption({ audio_output: e.target.value })}
+              >
+                <option value="auto">
+                  {language === "ja" ? "自動" : language === "zh" ? "自动" : "Auto"}
+                  {hs600Out ? `（${hs600Out}）` : ""}
+                </option>
+                <option value="glasses_hfp">
+                  {hs600Out ? `HS600: ${hs600Out}` : "HS600 Speaker"}
+                </option>
+                <option value="pc_speaker">
+                  {pcOut ? `PC: ${pcOut}` : "PC Speaker"}
+                </option>
+              </select>
+            </label>
+          </div>
+
+          <div className="talk__tools" data-testid="live-tuning-bar">
+            <label className="talk__voice">
+              割込:{" "}
+              <select
+                aria-label="live-barge-in"
+                value={bargeInMode}
+                onChange={(e) => void saveLiveOption({ barge_in_mode: e.target.value })}
+              >
+                <option value="half_duplex_gate">半二重（エコー防止）</option>
+                <option value="auto_vad">割り込み OK（自動 VAD）</option>
+                <option value="ptt">PTT（押しながら）</option>
+              </select>
+            </label>
+            <label className="talk__voice">
+              応答速度:{" "}
+              <select
+                aria-label="live-thinking-level"
+                value={thinkingLevel}
+                onChange={(e) => void saveLiveOption({ thinking_level: e.target.value })}
+              >
+                <option value="MINIMAL">高速（MINIMAL）</option>
+                <option value="LOW">標準（LOW）</option>
+                <option value="MEDIUM">熟考（MEDIUM）</option>
+              </select>
+            </label>
+            <label className="talk__voice">
+              音量 {outputGain.toFixed(1)}x{" "}
+              <input
+                type="range"
+                min={0.2}
+                max={2.0}
+                step={0.1}
+                value={outputGain}
+                aria-label="live-output-gain"
+                onChange={(e) => setOutputGain(Number(e.target.value))}
+                onPointerUp={(e) => void saveLiveOption({ output_gain: Number(e.currentTarget.value) })}
+                onKeyUp={(e) => void saveLiveOption({ output_gain: Number(e.currentTarget.value) })}
+                onTouchEnd={(e) => void saveLiveOption({ output_gain: Number(e.currentTarget.value) })}
+                style={{ width: 80, verticalAlign: "middle" }}
+              />
+            </label>
+            <label className="talk__voice">
+              ウェイク感度 {wakeRms}{" "}
+              <input
+                type="range"
+                min={100}
+                max={3000}
+                step={50}
+                value={wakeRms}
+                aria-label="live-wake-rms"
+                onChange={(e) => setWakeRms(Number(e.target.value))}
+                onPointerUp={(e) => void saveLiveOption({ wake_rms_threshold: Number(e.currentTarget.value) })}
+                onKeyUp={(e) => void saveLiveOption({ wake_rms_threshold: Number(e.currentTarget.value) })}
+                onTouchEnd={(e) => void saveLiveOption({ wake_rms_threshold: Number(e.currentTarget.value) })}
+                style={{ width: 80, verticalAlign: "middle" }}
+              />
+            </label>
+          </div>
+
+          <div className="talk__tools" data-testid="live-persona-bar">
+            <label className="talk__voice">
+              キャラ:{" "}
+              <select
+                aria-label="live-persona-preset"
+                value={
+                  personaPresets.some((p) => p.text === systemInstruction)
+                    ? systemInstruction
+                    : "__custom__"
+                }
+                onChange={(e) => {
+                  if (e.target.value !== "__custom__") {
+                    void saveLiveOption({ system_instruction: e.target.value });
+                  }
+                }}
+              >
+                {personaPresets.map((p) => (
+                  <option key={p.label} value={p.text}>
+                    {p.label}
+                  </option>
+                ))}
+                <option value="__custom__">カスタム</option>
+              </select>
+            </label>
+            <input
+              type="text"
+              className="talk__box"
+              style={{ minWidth: 180, padding: "4px 8px", fontSize: 12 }}
+              value={systemInstruction}
+              placeholder="システム指示（例: 常に日本語で簡潔に答えてください）"
+              onChange={(e) => setSystemInstruction(e.target.value)}
+              onBlur={() => {
+                if (systemInstruction !== savedSystemInstructionRef.current) {
+                  void saveLiveOption({ system_instruction: systemInstruction });
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (systemInstruction !== savedSystemInstructionRef.current) {
+                    void saveLiveOption({ system_instruction: systemInstruction });
+                  }
+                }
+              }}
+            />
+          </div>
+
           <div className="talk__log">
-            {messages.length === 0 ? (
+            {messages.length === 0 && !streamingText ? (
               <p className="talk__empty">{t("chat.empty")}</p>
             ) : (
               messages.map((message, index) => (
@@ -330,6 +895,14 @@ export function ChatSection({
                 </div>
               ))
             )}
+            {streamingText ? (
+              <div className="talk__message talk__message--assistant talk__streaming" data-testid="live-streaming">
+                <div className="talk__who">
+                  {t("chat.agent")} <span className="talk__badge" data-mode="live">LIVE</span>
+                </div>
+                <div className="talk__text">{streamingText}</div>
+              </div>
+            ) : null}
           </div>
 
           <div className="talk__tools">
@@ -343,9 +916,13 @@ export function ChatSection({
             <select
               aria-label="vision-mode"
               value={visionMode}
-              onChange={(event) =>
-                setVisionMode(event.target.value === "wifi" ? "wifi" : "ble")
-              }
+              onChange={(event) => {
+                const next = event.target.value === "wifi" ? "wifi" : "ble";
+                setVisionMode(next);
+                void saveLiveOption({
+                  vision_capture_mode: next === "wifi" ? "wifi_hd" : "ble",
+                });
+              }}
               disabled={busy}
             >
               <option value="ble">{t("chat.visionBle")}</option>
@@ -372,6 +949,18 @@ export function ChatSection({
             >
               {liveActive ? t("chat.liveStop") : t("chat.liveStart")}
             </button>
+            <button
+              className="actions__button"
+              onClick={() => void testLiveKey()}
+              disabled={busy || testingKey}
+            >
+              {testingKey ? t("chat.liveTesting") : t("chat.liveTest")}
+            </button>
+            {testResult ? (
+              <span className="talk__voice" role={testResult.ok ? "status" : "alert"}>
+                {testResult.text}
+              </span>
+            ) : null}
             {messages.length > 0 ? (
               <button
                 className="actions__button"

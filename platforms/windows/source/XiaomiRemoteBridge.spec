@@ -48,6 +48,15 @@ winrt_datas, winrt_binaries, winrt_hiddenimports = collect_all(
 av_datas, av_binaries, av_hiddenimports = collect_all(
     "av", include_py_files=False
 )
+ws_datas, ws_binaries, ws_hiddenimports = collect_all(
+    "websockets", include_py_files=False
+)
+# Bundle aiglasses_native (Rust Win32 WLAN/IP/HTTP helper) so Wi-Fi scans and
+# IPv4 lookups run in milliseconds instead of spawning PowerShell loops.
+native_datas, native_binaries, native_hiddenimports = collect_all(
+    "aiglasses_native", include_py_files=False
+)
+native_binaries = [b for b in native_binaries if not str(b[0]).lower().endswith(".pdb")]
 
 ui_dist = source.parent / "ui" / "dist"
 if not (ui_dist / "index.html").is_file():
@@ -86,8 +95,10 @@ a = Analysis(
         (str(winsparkle_dll), "."),
         *winrt_binaries,
         *av_binaries,
+        *ws_binaries,
+        *native_binaries,
     ],
-    datas=[*datas, *av_datas],
+    datas=[*datas, *av_datas, *ws_datas, *native_datas],
     hiddenimports=[
         "pystray._win32",
         "PIL._tkinter_finder",
@@ -113,10 +124,20 @@ a = Analysis(
         "aiglasses.protocol.framing",
         "aiglasses.protocol.session",
         "aiglasses.camera.ble_photo",
+        "aiglasses.camera.wifi_photo",
         "aiglasses.camera.resize",
+        "aiglasses_native",
         "aiglasses.cli",
         "aiglasses.config",
         "aiglasses.schema",
+        "aiglasses.live",
+        "aiglasses.live.audio_io",
+        "aiglasses.live.cost_tracker",
+        "aiglasses.live.relay",
+        "aiglasses.live.server",
+        "aiglasses.live.tools",
+        "aiglasses.live.wakeup",
+        "websockets",
         "webview",
         "bridges.xiaomi.hid_tap_injector",
         "bridges.raw_input_bridge",
@@ -132,6 +153,8 @@ a = Analysis(
         "struct",
         *winrt_hiddenimports,
         *av_hiddenimports,
+        *ws_hiddenimports,
+        *native_hiddenimports,
     ],
     excludes=[
         "bridges.t1",

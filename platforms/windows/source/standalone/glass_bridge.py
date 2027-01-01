@@ -10,15 +10,22 @@ from __future__ import annotations
 
 from datetime import datetime
 import json
+import logging
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
 from typing import Any
+
+log = logging.getLogger("mivibe.glass_bridge")
+_CONFIG_LOCK = threading.Lock()
+_OFFLINE_LOCK = threading.Lock()
 
 
 # The port the bridge of the glasses answers on.
@@ -166,7 +173,7 @@ def glasses_address(config: dict | None = None) -> str:
 
 
 def write_config(changes: dict) -> dict:
-    """Write the settings of the glasses.
+    """Write the settings of the glasses safely with a lock and unique temp file.
 
     Only the keys that are given are changed, so the settings that the
     glasses do not know yet are kept.
@@ -174,29 +181,47 @@ def write_config(changes: dict) -> dict:
 
     if not isinstance(changes, dict):
         return read_config()
-    # The file is the master of the settings, so the changes are put into
-    # the settings of the file.  The answer of the bridge hides the
-    # secrets, and writing that answer back would lose them.
-    current = read_config_file()
-    # 画面は「********」を返してくる。桥が答えないときにそれを
-    # 書くと、**本当のパスワードが消える**。だから先に戻す。
-    changes = _restore_the_secrets(current, changes)
-    merged = _merge(current, changes)
-    remote = _ask_json("/config", payload=merged, method="POST")
-    if isinstance(remote, dict) and remote:
-        return remote
-    path = config_path()
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(f".{path.name}.tmp")
-        temporary.write_text(
-            json.dumps(merged, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
-        os.replace(temporary, path)
-    except OSError:
-        pass
-    return merged
+    with _CONFIG_LOCK:
+        path = config_path()
+        file_exists = path.is_file()
+        current = read_config_file()
+        if file_exists and not current:
+            try:
+                raw_txt = path.read_text(encoding="utf-8")
+            except OSError as exc:
+                log.warning("Refusing to overwrite unreadable config.json: %s", exc)
+                return {"ok": False, "error": f"config.json を読み取れなかったため上書きを中止しました: {exc}"}
+            try:
+                parsed_raw = json.loads(raw_txt) if raw_txt.strip() else {}
+                if isinstance(parsed_raw, dict) and parsed_raw:
+                    current = parsed_raw
+            except json.JSONDecodeError:
+                # Explicitly corrupt JSON: allow recovery write (existing behavior/contract).
+                current = {}
+        # 画面は「********」を返してくる。橋が答えないときにそれを
+        # 書くと、**本当のパスワードが消える**。だから先に戻す。
+        changes = _restore_the_secrets(current, changes)
+        merged = _merge(current, changes)
+        remote = _ask_json("/config", payload=merged, method="POST")
+        if isinstance(remote, dict) and remote and "__refused__" not in remote:
+            return remote
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps(merged, indent=2, ensure_ascii=False) + "\n")
+                os.replace(tmp_name, path)
+            except Exception:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
+        except OSError as exc:
+            log.warning("Failed writing config.json: %s", exc)
+            return {"ok": False, "error": f"設定保存に失敗しました: {exc}"}
+        return merged
 
 
 def _restore_the_secrets(current: dict, changes: dict) -> dict:
@@ -669,11 +694,25 @@ def thumbnail(name: str) -> bytes | None:
 # When the bridge of the glasses does not answer, the file is read
 # instead.  The bridge is asked again after this time, so it is noticed
 # when it starts.
-_OFFLINE_SECONDS = 30.0
+_OFFLINE_SECONDS = 5.0
 _offline_until = 0.0
 # The seconds between two starts of the bridge of the glasses.
 _START_SECONDS = 60.0
 _started_at = -3600.0
+
+
+def _refused_error(answer: Any, fallback: str) -> str:
+    if isinstance(answer, dict) and answer.get("__refused__"):
+        raw = str(answer.get("error") or "")
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict) and parsed.get("error"):
+                return str(parsed["error"])
+        except Exception:  # noqa: BLE001
+            pass
+        if raw:
+            return raw
+    return fallback
 
 
 def _ask_json(
@@ -690,7 +729,9 @@ def _ask_json(
     """
 
     global _offline_until
-    if not ignore_the_cache and time.monotonic() < _offline_until:
+    with _OFFLINE_LOCK:
+        offline_now = time.monotonic() < _offline_until
+    if not ignore_the_cache and offline_now:
         return None
     url = f"{GLASS_API_BASE}{path}"
     data = None
@@ -702,10 +743,13 @@ def _ask_json(
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read()
+        with _OFFLINE_LOCK:
+            _offline_until = 0.0
     except urllib.error.HTTPError as exc:
         # The bridge **answered**, it just said no.  That is not the same
-        # as the bridge being down, so the back-off must not start (it
-        # would make the next 30 seconds answer nothing at all).
+        # as the bridge being down, so clear any offline backoff.
+        with _OFFLINE_LOCK:
+            _offline_until = 0.0
         try:
             detail = exc.read().decode("utf-8", errors="replace")
         except Exception:  # noqa: BLE001 - the body may be gone
@@ -716,10 +760,10 @@ def _ask_json(
             # 「橋が断った」の印。設定や結果として扱ってはいけない。
             "__refused__": True,
         }
-    except (urllib.error.URLError, OSError, ValueError):
-        # The bridge is not there, so the file is read instead.  It is not
-        # asked again for a while, so the answer comes right away.
-        _offline_until = time.monotonic() + _OFFLINE_SECONDS
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        delay = _OFFLINE_SECONDS if isinstance(exc, (ConnectionRefusedError, urllib.error.URLError)) else 2.0
+        with _OFFLINE_LOCK:
+            _offline_until = time.monotonic() + delay
         return None
     try:
         return json.loads(body.decode("utf-8"))
@@ -778,5 +822,92 @@ def wakeup_toggle(enabled: bool) -> dict:
     return {
         "ok": False,
         "wakeup_enabled": False,
-        "error": "AIグラスのブリッジが答えません（起動していますか）",
+        "error": _refused_error(answer, "AIグラスのブリッジが答えません（起動していますか）"),
+    }
+
+
+def live_test() -> dict:
+    """Verify the configured Gemini Live API key via the glasses bridge."""
+
+    answer = _ask_json(
+        "/live/test",
+        payload={},
+        method="POST",
+        timeout=15.0,
+        ignore_the_cache=True,
+    )
+    if isinstance(answer, dict) and answer and "__refused__" not in answer:
+        return answer
+    return {
+        "ok": False,
+        "model": "",
+        "latency_ms": 0,
+        "error": _refused_error(answer, "AIグラスのブリッジが答えません（起動していますか）"),
+        "code": "offline",
+    }
+
+
+def live_audio_devices() -> dict:
+    """List real audio input/output devices from the glasses bridge."""
+
+    answer = _ask_json("/live/audio-devices", method="GET", timeout=5.0)
+    if isinstance(answer, dict) and answer.get("ok") and "__refused__" not in answer:
+        return answer
+    return {"ok": False, "inputs": [], "outputs": []}
+
+
+def live_start(trigger: str = "auto_connect") -> dict:
+    """Start Gemini Live immediately via the glasses bridge."""
+
+    answer = _ask_json(
+        "/live/start",
+        payload={"trigger": trigger},
+        method="POST",
+        timeout=8.0,
+        ignore_the_cache=True,
+    )
+    if isinstance(answer, dict) and answer and "__refused__" not in answer:
+        return answer
+    return {
+        "ok": False,
+        "status": "offline",
+        "error": _refused_error(answer, "AIグラスのブリッジが答えません（起動していますか）"),
+    }
+
+
+def live_stop() -> dict:
+    """Stop any active Gemini Live session (including wakeword/auto_connect sessions)."""
+
+    answer = _ask_json(
+        "/live/stop",
+        payload={},
+        method="POST",
+        timeout=5.0,
+        ignore_the_cache=True,
+    )
+    if isinstance(answer, dict) and answer and "__refused__" not in answer:
+        return answer
+    return {
+        "ok": False,
+        "status": "offline",
+        "error": _refused_error(answer, "AIグラスのブリッジが答えません（起動していますか）"),
+    }
+
+
+def live_reconnect() -> dict:
+    """Reconnect active Gemini Live session keeping context while applying new voice/persona."""
+
+    answer = _ask_json(
+        "/live/reconnect",
+        payload={},
+        method="POST",
+        timeout=8.0,
+        ignore_the_cache=True,
+    )
+    if isinstance(answer, dict) and answer and "__refused__" not in answer:
+        return answer
+    return {
+        "ok": False,
+        "status": "offline",
+        "error": _refused_error(answer, "AIグラスのブリッジが答えません（起動していますか）"),
     }

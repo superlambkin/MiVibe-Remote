@@ -857,13 +857,14 @@ def send_click(x: int, y: int, button: str = "left") -> None:
         raise ValueError(f"Unknown mouse button: {button}")
     if not user32.SetCursorPos(int(x), int(y)):
         raise OSError(last_error_message("SetCursorPos failed"))
-    inputs = (INPUT * 2)(
-        INPUT(INPUT_MOUSE, INPUT_UNION(mi=MOUSEINPUT(0, 0, 0, down_flag, 0, 0))),
-        INPUT(INPUT_MOUSE, INPUT_UNION(mi=MOUSEINPUT(0, 0, 0, up_flag, 0, 0))),
-    )
-    sent = user32.SendInput(2, inputs, ctypes.sizeof(INPUT))
-    if sent != 2:
-        raise OSError(last_error_message("SendInput mouse click failed"))
+    time.sleep(0.025)
+    down_in = (INPUT * 1)(INPUT(INPUT_MOUSE, INPUT_UNION(mi=MOUSEINPUT(0, 0, 0, down_flag, 0, 0))))
+    if user32.SendInput(1, down_in, ctypes.sizeof(INPUT)) != 1:
+        raise OSError(last_error_message("SendInput mouse down failed"))
+    time.sleep(0.020)
+    up_in = (INPUT * 1)(INPUT(INPUT_MOUSE, INPUT_UNION(mi=MOUSEINPUT(0, 0, 0, up_flag, 0, 0))))
+    if user32.SendInput(1, up_in, ctypes.sizeof(INPUT)) != 1:
+        raise OSError(last_error_message("SendInput mouse up failed"))
 
 
 def send_hotkey(keys: list[str], hold_ms: int = 70) -> None:

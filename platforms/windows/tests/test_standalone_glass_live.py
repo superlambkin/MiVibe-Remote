@@ -36,6 +36,10 @@ class TestGlassLiveBridgeAndHistory(unittest.TestCase):
             wk = glass_bridge.wakeup_toggle(True)
             self.assertFalse(wk["ok"])
 
+            tr = glass_bridge.live_test()
+            self.assertFalse(tr["ok"])
+            self.assertEqual(tr["code"], "offline")
+
     def test_unified_chat_append_preserves_legacy_entries(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             ctx = _FakeContext(Path(td))

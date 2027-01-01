@@ -41,7 +41,7 @@ from bridges.xiaomi.xiaomi_config import (
 
 LOG_DIR = APPDATA / "logs"
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.7.13"
 
 
 def _log(message: str) -> None:
@@ -319,6 +319,7 @@ class BatteryWatcher:
         self.interval = max(5.0, float(interval))
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
+        self._startup_fast_tries = 0
 
     def start(self) -> None:
         if self.thread is not None:
@@ -337,7 +338,21 @@ class BatteryWatcher:
                 self.refresh()
             except Exception as exc:  # noqa: BLE001 - the battery is a bonus
                 _log(f"the battery of the glasses failed {type(exc).__name__}: {exc}")
-            self.stop_event.wait(self.interval)
+            # When the bridge is still starting (error) or PC Bluetooth already
+            # lists the glasses before BLE answers, poll quickly for the first
+            # ~12 seconds so the header updates fast, then back off to avoid
+            # spamming BLE/HTTP when the glasses are asleep or disconnected.
+            wifi = self.app.glasses_wifi if isinstance(self.app.glasses_wifi, dict) else {}
+            wait_sec = self.interval
+            if self.app.glasses_bluetooth:
+                self._startup_fast_tries = 0
+            elif wifi.get("pc_bluetooth_present") or wifi.get("error"):
+                if self._startup_fast_tries < 6:
+                    self._startup_fast_tries += 1
+                    wait_sec = min(2.0, self.interval)
+                elif wifi.get("pc_bluetooth_present"):
+                    wait_sec = min(15.0, self.interval)
+            self.stop_event.wait(wait_sec)
 
     def refresh(self, force: bool = False) -> dict:
         """Ask the glasses for their state and keep the answer.
@@ -360,8 +375,22 @@ class BatteryWatcher:
         level = answer.get("battery")
         self.app.glasses_battery = int(level) if isinstance(level, int) else None
         # 電池と接続は別物。電池が読めなくても、グラスはそこにいる。
-        self.app.glasses_bluetooth = bool(answer.get("bluetooth"))
+        self.app.glasses_bluetooth = bool(answer.get("bluetooth")) or bool(
+            self.app.glasses_wifi.get("bluetooth_connected")
+        )
         self.app._refresh_tray_title()
+        # Push immediately over SSE so the header strip updates right away
+        # instead of waiting for the next 5-second UI poll.
+        try:
+            self.app.events.publish(
+                {
+                    "type": "glasses",
+                    "battery": self.app.glasses_battery,
+                    "bluetooth": self.app.glasses_bluetooth,
+                }
+            )
+        except Exception:  # noqa: BLE001 - event push is best-effort
+            pass
         return {
             "battery": self.app.glasses_battery,
             "bluetooth": self.app.glasses_bluetooth,

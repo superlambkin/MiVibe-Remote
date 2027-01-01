@@ -21,3 +21,4 @@ winrt-Windows.Devices.Radios>=10.0.28000
 winrt-Windows.Foundation>=10.0.28000
 winrt-Windows.Foundation.Collections>=10.0.28000
 winrt-Windows.Storage.Streams>=10.0.28000
+websockets>=14.0

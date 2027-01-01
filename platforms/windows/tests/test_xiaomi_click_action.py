@@ -37,44 +37,43 @@ class XiaomiClickActionTests(unittest.TestCase):
     def test_send_click_moves_the_cursor_and_clicks_the_left_button(self) -> None:
         with (
             mock.patch.object(t1_core.user32, "SetCursorPos", return_value=True) as set_pos,
-            mock.patch.object(t1_core.user32, "SendInput", return_value=2) as send,
+            mock.patch.object(t1_core.user32, "SendInput", return_value=1) as send,
         ):
             t1_core.send_click(1696, 975, "left")
 
         set_pos.assert_called_once_with(1696, 975)
-        self.assertEqual(send.call_args.args[0], 2)
-        self.assertEqual(send.call_args.args[2], ctypes.sizeof(t1_core.INPUT))
-        inputs = send.call_args.args[1]
-        self.assertEqual(inputs[0].union.mi.dwFlags, t1_core.MOUSEEVENTF_LEFTDOWN)
-        self.assertEqual(inputs[1].union.mi.dwFlags, t1_core.MOUSEEVENTF_LEFTUP)
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual(send.call_args_list[0].args[0], 1)
+        self.assertEqual(send.call_args_list[0].args[2], ctypes.sizeof(t1_core.INPUT))
+        self.assertEqual(send.call_args_list[0].args[1][0].union.mi.dwFlags, t1_core.MOUSEEVENTF_LEFTDOWN)
+        self.assertEqual(send.call_args_list[1].args[1][0].union.mi.dwFlags, t1_core.MOUSEEVENTF_LEFTUP)
 
     def test_send_click_supports_the_right_button(self) -> None:
         with (
             mock.patch.object(t1_core.user32, "SetCursorPos", return_value=True) as set_pos,
-            mock.patch.object(t1_core.user32, "SendInput", return_value=2) as send,
+            mock.patch.object(t1_core.user32, "SendInput", return_value=1) as send,
         ):
             t1_core.send_click(10, 20, "right")
 
         set_pos.assert_called_once_with(10, 20)
-        inputs = send.call_args.args[1]
-        self.assertEqual(inputs[0].union.mi.dwFlags, t1_core.MOUSEEVENTF_RIGHTDOWN)
-        self.assertEqual(inputs[1].union.mi.dwFlags, t1_core.MOUSEEVENTF_RIGHTUP)
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual(send.call_args_list[0].args[1][0].union.mi.dwFlags, t1_core.MOUSEEVENTF_RIGHTDOWN)
+        self.assertEqual(send.call_args_list[1].args[1][0].union.mi.dwFlags, t1_core.MOUSEEVENTF_RIGHTUP)
 
     def test_send_click_defaults_to_the_left_button(self) -> None:
         with (
             mock.patch.object(t1_core.user32, "SetCursorPos", return_value=True),
-            mock.patch.object(t1_core.user32, "SendInput", return_value=2) as send,
+            mock.patch.object(t1_core.user32, "SendInput", return_value=1) as send,
         ):
             t1_core.send_click(5, 6)
 
-        inputs = send.call_args.args[1]
-        self.assertEqual(inputs[0].union.mi.dwFlags, t1_core.MOUSEEVENTF_LEFTDOWN)
+        self.assertEqual(send.call_args_list[0].args[1][0].union.mi.dwFlags, t1_core.MOUSEEVENTF_LEFTDOWN)
 
     def test_send_click_reports_a_failed_injection(self) -> None:
         with (
             mock.patch.object(t1_core.user32, "SetCursorPos", return_value=True),
-            mock.patch.object(t1_core.user32, "SendInput", return_value=1),
-            self.assertRaisesRegex(OSError, "SendInput mouse click failed"),
+            mock.patch.object(t1_core.user32, "SendInput", return_value=0),
+            self.assertRaisesRegex(OSError, "SendInput mouse down failed"),
         ):
             t1_core.send_click(1, 2)
 

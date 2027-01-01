@@ -280,6 +280,9 @@ pub fn send_text(text: &str) -> Result<(), String> {
 }
 
 /// Move the pointer to a point of the screen and click it once.
+///
+/// Separate the move, press, and release with short delays so Chromium/Electron
+/// apps (such as Obsidian) finish hit-testing before the click arrives.
 pub fn send_click(x: i32, y: i32, button: &str) -> Result<(), String> {
     let (down, up) = match button.trim().to_ascii_lowercase().as_str() {
         "left" => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
@@ -289,8 +292,10 @@ pub fn send_click(x: i32, y: i32, button: &str) -> Result<(), String> {
     if unsafe { SetCursorPos(x, y) } == 0 {
         return Err(format!("SetCursorPos failed; winerr={}", last_error()));
     }
-    let inputs = [mouse_input(down, 0), mouse_input(up, 0)];
-    send(&inputs, "SendInput mouse click")
+    std::thread::sleep(std::time::Duration::from_millis(25));
+    send(&[mouse_input(down, 0)], "SendInput mouse down")?;
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    send(&[mouse_input(up, 0)], "SendInput mouse up")
 }
 
 /// Turn the wheel of the mouse.
