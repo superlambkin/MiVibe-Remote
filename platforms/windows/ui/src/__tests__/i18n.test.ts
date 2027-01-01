@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import schemaJson from "../../../source/standalone/glass_schema.json";
 import { en, ja, zh } from "../i18n/messages";
 
 describe("the message dictionaries", () => {
@@ -67,6 +68,7 @@ describe("the japanese dictionary", () => {
         "glass.rangeHint",
         "glass.save",
         "glass.tabAgent",
+        "glass.tabLive",
         "glass.tabWifi",
         "preset.active",
         "settings.voiceTargetAsr",
@@ -138,5 +140,26 @@ describe("the japanese dictionary", () => {
     expect(ja["glass.agentTestFailed"]).toBeTruthy();
     expect(ja["glass.agentTest"]).not.toBe(zh["glass.agentTest"]);
     expect(ja["glass.agentTest"]).not.toBe(en["glass.agentTest"]);
+  });
+});
+
+describe("the tabs of the settings of the glasses", () => {
+  it("have a name in every language for every group of the schema", () => {
+    // The tabs are made from the groups of the schema, so a group
+    // without a name shows the key itself on the screen.
+    const schema = schemaJson as { groups?: string[] };
+    const groups = schema.groups ?? [];
+
+    expect(groups.length).toBeGreaterThan(0);
+    for (const group of groups) {
+      const key = `glass.tab${group[0].toUpperCase()}${group.slice(1)}`;
+      for (const [language, dictionary] of [
+        ["ja", ja],
+        ["zh", zh],
+        ["en", en],
+      ] as const) {
+        expect(dictionary[key as keyof typeof ja], `${language} ${key}`).toBeTruthy();
+      }
+    }
   });
 });
