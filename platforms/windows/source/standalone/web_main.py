@@ -41,7 +41,7 @@ from bridges.xiaomi.xiaomi_config import (
 
 LOG_DIR = APPDATA / "logs"
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.6.5"
+APP_VERSION = "0.6.6"
 
 
 def _log(message: str) -> None:
@@ -351,7 +351,10 @@ class BatteryWatcher:
 
         # The glasses are asked once: the network answer comes with the
         # contact, and the battery is in the memory of the bridge.
-        wifi = glass_bridge.wifi_state(force=force)
+        # 普段の更新は「見ている」と橋に伝える。伝えないと橋は
+        # スリープ時間（30 分）待つので、上部の表示が長く
+        # 「未接続」のままになる。
+        wifi = glass_bridge.wifi_state(force=force, watch=not force)
         self.app.glasses_wifi = wifi if isinstance(wifi, dict) else {}
         answer = glass_bridge.battery(fresh=False)
         level = answer.get("battery")

@@ -20,6 +20,19 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.6.6",
+    date: "2027-01-01",
+    added: [
+      "上部の「AI グラスの電池」の表示が、グラスに 45 秒ごとに聞き直すようになった（充電で起きていれば、すぐ「接続」になる）",
+    ],
+    improved: [
+      "AI グラスの状態の問い合わせが、画面と上部の表示の両方から届くので、答えが古くなりにくい",
+    ],
+    fixed: [
+      "グラスが充電で起きているのに、上部の「AI グラスの電池」が「未接続」のままだった",
+    ],
+  },
+  {
     version: "0.6.5",
     date: "2027-01-01",
     added: [
