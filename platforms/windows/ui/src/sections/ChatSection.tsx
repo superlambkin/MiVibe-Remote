@@ -70,6 +70,15 @@ export function ChatSection({
   const [systemInstruction, setSystemInstruction] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [activity, setActivity] = useState<"idle" | "listening" | "thinking" | "speaking" | "capturing">("idle");
+  const [autoScroll, setAutoScroll] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem("mivibe.chat.autoScroll");
+      return saved === null ? true : saved === "1";
+    } catch {
+      return true;
+    }
+  });
+  const logRef = useRef<HTMLDivElement | null>(null);
   const [audioDevices, setAudioDevices] = useState<GlassLiveAudioDevices>({
     ok: false,
     inputs: [],
@@ -81,6 +90,22 @@ export function ChatSection({
   const pendingSaveRef = useRef<Promise<void>>(Promise.resolve());
   const savedSystemInstructionRef = useRef("");
   const [reconnecting, setReconnecting] = useState(false);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("mivibe.chat.autoScroll", autoScroll ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  }, [autoScroll]);
+
+  useEffect(() => {
+    if (!autoScroll) return;
+    const el = logRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [autoScroll, messages, streamingText]);
 
   const clearCaptureTimer = useCallback(() => {
     if (captureTimerRef.current !== null) {
@@ -720,6 +745,16 @@ export function ChatSection({
                 {reconnecting ? "再接続中…" : "この声で再接続"}
               </button>
             ) : null}
+            <label className="talk__voice" style={{ cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                aria-label="chat-auto-scroll"
+                checked={autoScroll}
+                onChange={(e) => setAutoScroll(e.target.checked)}
+                style={{ verticalAlign: "middle", marginRight: 4 }}
+              />
+              {language === "ja" ? "自動スクロール" : language === "zh" ? "自动滚动" : "Auto-scroll"}
+            </label>
             <label className="talk__voice">
               {t("chat.audioInput")}:{" "}
               <select
@@ -867,7 +902,7 @@ export function ChatSection({
             />
           </div>
 
-          <div className="talk__log">
+          <div className="talk__log" ref={logRef}>
             {messages.length === 0 && !streamingText ? (
               <p className="talk__empty">{t("chat.empty")}</p>
             ) : (
