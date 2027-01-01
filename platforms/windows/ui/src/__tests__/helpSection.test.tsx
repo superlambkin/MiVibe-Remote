@@ -92,7 +92,7 @@ describe("the help of the program", () => {
 
 describe("the history of the versions", () => {
   it("tells the version that is being made", () => {
-    expect(RELEASE_HISTORY[0].version).toBe("0.6.3");
+    expect(RELEASE_HISTORY[0].version).toBe("0.6.4");
   });
 
   it("tells what the version with the icons added", () => {
@@ -113,7 +113,7 @@ describe("the history of the versions", () => {
   it("tells what the newest version fixed", () => {
     const fixed = RELEASE_HISTORY[0].fixed.join(" ");
 
-    expect(fixed).toContain("TimeoutError");
+    expect(fixed).toContain("ロック");
   });
 
   it("tells what the newest version added", () => {
@@ -125,7 +125,7 @@ describe("the history of the versions", () => {
   it("tells the versions in the order they came out", () => {
     const versions = RELEASE_HISTORY.map((note) => note.version);
 
-    expect(versions).toEqual(["0.6.3", "0.6.2", "0.6.1", "0.6.0", "0.5.9", "0.5.8", "0.5.7", "0.5.6", "0.5.5", "0.5.4", "0.5.3", "0.5.2", "0.5.1", "0.5.0", "0.4.0", "0.3.0", "0.2.1", "0.2.0"]);
+    expect(versions).toEqual(["0.6.4", "0.6.3", "0.6.2", "0.6.1", "0.6.0", "0.5.9", "0.5.8", "0.5.7", "0.5.6", "0.5.5", "0.5.4", "0.5.3", "0.5.2", "0.5.1", "0.5.0", "0.4.0", "0.3.0", "0.2.1", "0.2.0"]);
   });
 
   it("tells something for every version", () => {

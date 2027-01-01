@@ -20,6 +20,20 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.6.4",
+    date: "2027-01-01",
+    added: [
+      "AI グラスの声の評価が、プログラムの中で auto-evaluate コマンドになった（グラスを待って、起きたら全部測る）",
+      "AI グラスの声を取る道筋が 2 つになった（BLE の Opus に加えて、classic のヘッドセットも）",
+    ],
+    improved: [
+      "同梱した AI グラスの橋が、評価の重複を防ぐロックを持つ",
+    ],
+    fixed: [
+      "AI グラスの声の評価が、Windows でロックが効かないことがあった（パスの短縮形・フォルダーが無い・os.kill の 3 つ）",
+    ],
+  },
+  {
     version: "0.6.3",
     date: "2027-01-01",
     added: [
