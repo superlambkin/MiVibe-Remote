@@ -318,6 +318,39 @@ export interface TalkEntry {
   at?: string;
   /** Whether the answer was spoken. */
   spoken?: boolean;
+  /** Unified channel tag (optional for legacy records). */
+  mode?: "text" | "voice" | "live" | "vision" | "translate";
+  /** How the turn was triggered. */
+  trigger?: "manual" | "wakeword" | "remote";
+  /** Model name if recorded. */
+  model?: string;
+  /** Estimated USD cost for the turn. */
+  cost_usd?: number;
+}
+
+export interface GlassLiveStatus {
+  ok: boolean;
+  enabled: boolean;
+  ws_url: string;
+  ws_running: boolean;
+  status: string;
+  model?: string;
+  mode?: string;
+  wakeup_enabled: boolean;
+  wake_phrases?: string[];
+  mic_name?: string;
+  mic_fallback?: boolean;
+  api_key_configured?: boolean;
+}
+
+export interface GlassLiveUsage {
+  ok: boolean;
+  session_usd: number;
+  daily_usd: number;
+  daily_budget_usd: number;
+  blocked: boolean;
+  turns: number;
+  images: number;
 }
 
 export interface GlassVoiceResult {
@@ -782,6 +815,66 @@ export const api = {
     return request<{ cleared: boolean }>("/api/glass/chat/clear", {
       method: "POST",
       body: "{}",
+    });
+  },
+  /** Append a Live/Wakeup/Vision turn into the unified chat history. */
+  glassChatAppend: async (entry: TalkEntry): Promise<{ saved: boolean }> => {
+    if (MOCK_MODE) {
+      return { saved: true };
+    }
+    return request<{ saved: boolean }>("/api/glass/chat/append", {
+      method: "POST",
+      body: JSON.stringify(entry),
+    });
+  },
+  /** Read Gemini Live sidecar and local Hi, MiuMiu wakeup state. */
+  glassLiveStatus: async (): Promise<GlassLiveStatus> => {
+    if (MOCK_MODE) {
+      return {
+        ok: true,
+        enabled: true,
+        ws_url: "ws://127.0.0.1:8766/live",
+        ws_running: false,
+        status: "idle",
+        model: "gemini-live-1",
+        wakeup_enabled: false,
+        mic_name: "HS600-0A9F Hands-Free",
+        mic_fallback: false,
+        api_key_configured: true,
+      };
+    }
+    return request<GlassLiveStatus>("/api/glass/live/status");
+  },
+  /** Read daily Gemini Live estimated usage and circuit-breaker state. */
+  glassLiveUsage: async (): Promise<GlassLiveUsage> => {
+    if (MOCK_MODE) {
+      return {
+        ok: true,
+        session_usd: 0,
+        daily_usd: 0.08,
+        daily_budget_usd: 0.5,
+        blocked: false,
+        turns: 3,
+        images: 1,
+      };
+    }
+    return request<GlassLiveUsage>("/api/glass/live/usage");
+  },
+  /** Toggle local Hi, MiuMiu wakeup standby state. */
+  glassLiveWakeup: async (enabled: boolean): Promise<GlassLiveStatus> => {
+    if (MOCK_MODE) {
+      return {
+        ok: true,
+        enabled: true,
+        ws_url: "ws://127.0.0.1:8766/live",
+        ws_running: false,
+        status: enabled ? "wakeup" : "idle",
+        wakeup_enabled: enabled,
+      };
+    }
+    return request<GlassLiveStatus>("/api/glass/live/wakeup", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
     });
   },
   /** Take the voice of the glasses over BLE, and talk about it. */

@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/messages";
 import { Card } from "../components/Primitives";
-import { api } from "../api/client";
+import {
+  api,
+  type GlassLiveStatus,
+  type GlassLiveUsage,
+  type TalkEntry,
+} from "../api/client";
 import { errorWords } from "../components/errorWords";
 
 interface TalkMessage {
@@ -12,6 +17,10 @@ interface TalkMessage {
   text: string;
   /** The picture of the glasses that was put into the talk. */
   image?: string;
+  /** Channel badge for unified chat. */
+  mode?: TalkEntry["mode"];
+  /** Trigger badge (manual / wakeword / remote). */
+  trigger?: TalkEntry["trigger"];
 }
 
 /**
@@ -41,9 +50,14 @@ export function ChatSection({
   const [messages, setMessages] = useState<TalkMessage[]>([]);
   const [text, setText] = useState("");
   const [image, setImage] = useState("");
+  const [visionMode, setVisionMode] = useState<"ble" | "wifi">("ble");
   const [speak, setSpeak] = useState(false);
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
+  const [liveStatus, setLiveStatus] = useState<GlassLiveStatus | null>(null);
+  const [liveUsage, setLiveUsage] = useState<GlassLiveUsage | null>(null);
+  const [liveActive, setLiveActive] = useState(false);
+  const wsRef = useRef<WebSocket | null>(null);
 
   // 過去の会話はサーバーに置いてある。画面を開いたら読み込む。
   useEffect(() => {
@@ -59,6 +73,8 @@ export function ChatSection({
               role: entry.role,
               text: String(entry.text ?? ""),
               image: entry.image,
+              mode: entry.mode,
+              trigger: entry.trigger,
             })),
           );
         }
@@ -66,8 +82,22 @@ export function ChatSection({
       .catch(() => {
         // 履歴が読めなくても、会話はできる。
       });
+    void api
+      .glassLiveStatus?.()
+      .then((st) => {
+        if (alive && st) setLiveStatus(st);
+      })
+      .catch(() => undefined);
+    void api
+      .glassLiveUsage?.()
+      .then((us) => {
+        if (alive && us) setLiveUsage(us);
+      })
+      .catch(() => undefined);
     return () => {
       alive = false;
+      wsRef.current?.close();
+      wsRef.current = null;
     };
   }, []);
 
@@ -82,11 +112,11 @@ export function ChatSection({
     }
   }, [notify, t]);
 
-  // Take a picture of the glasses, so it can be put into the talk.
+  // Take a picture of the glasses (BLE fast or Wi-Fi high-res), so it can be put into the talk.
   const takeThePicture = useCallback(async () => {
     setBusy(true);
     try {
-      const answer = await api.tryGlass("ble");
+      const answer = await api.tryGlass(visionMode);
       const name = String(answer.name ?? "");
       if (!name) {
         notify(t("chat.noPicture"), "error");
@@ -99,7 +129,7 @@ export function ChatSection({
     } finally {
       setBusy(false);
     }
-  }, [notify, t]);
+  }, [notify, t, visionMode]);
 
   // Take the voice of the glasses over BLE, and talk about it.
   const hearTheGlasses = useCallback(async () => {
@@ -114,13 +144,13 @@ export function ChatSection({
       }
       setMessages((current) => [
         ...current,
-        { role: "user", text: heard },
+        { role: "user", text: heard, mode: "voice" },
       ]);
       const said = String(answer.answer ?? "");
       if (said) {
         setMessages((current) => [
           ...current,
-          { role: "assistant", text: said },
+          { role: "assistant", text: said, mode: "voice" },
         ]);
       }
     } catch (error) {
@@ -131,6 +161,88 @@ export function ChatSection({
     }
   }, [notify, speak, t]);
 
+  // Toggle local Hi, MiuMiu wakeup standby (zero API cost while waiting).
+  const toggleWakeup = useCallback(async () => {
+    if (!api.glassLiveWakeup) return;
+    const next = !(liveStatus?.wakeup_enabled ?? false);
+    try {
+      const updated = await api.glassLiveWakeup(next);
+      setLiveStatus(updated);
+    } catch (error) {
+      notify(errorWords(t, error), "error");
+    }
+  }, [liveStatus?.wakeup_enabled, notify, t]);
+
+  // Start or stop Gemini Live real-time session via local loopback sidecar WS.
+  const toggleLive = useCallback(() => {
+    if (liveActive) {
+      wsRef.current?.send(JSON.stringify({ type: "stop" }));
+      wsRef.current?.close();
+      wsRef.current = null;
+      setLiveActive(false);
+      return;
+    }
+    if (liveUsage?.blocked) {
+      notify(t("chat.budgetBlocked"), "error");
+      return;
+    }
+    const url = liveStatus?.ws_url || "ws://127.0.0.1:8766/live";
+    if (!liveStatus?.ws_running) {
+      notify(t("chat.liveOffline"), "error");
+      return;
+    }
+    try {
+      const ws = new WebSocket(url);
+      wsRef.current = ws;
+      ws.onopen = () => {
+        setLiveActive(true);
+        ws.send(JSON.stringify({ type: "start", trigger: "manual" }));
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(String(ev.data)) as Record<string, unknown>;
+          if (data.type === "usage") {
+            setLiveUsage({
+              ok: true,
+              session_usd: Number(data.session_usd ?? 0),
+              daily_usd: Number(data.daily_usd ?? 0),
+              daily_budget_usd: Number(data.daily_budget_usd ?? 0.5),
+              blocked: Boolean(data.blocked),
+              turns: Number(data.turns ?? 0),
+              images: Number(data.images ?? 0),
+            });
+          } else if (data.type === "transcript" && data.final) {
+            const entry: TalkEntry = {
+              role: data.role === "user" ? "user" : "assistant",
+              text: String(data.text ?? ""),
+              image: data.image ? String(data.image) : undefined,
+              mode: (data.mode as TalkEntry["mode"]) || "live",
+              trigger: (data.trigger as TalkEntry["trigger"]) || "manual",
+              model: data.model ? String(data.model) : undefined,
+            };
+            setMessages((cur) => [...cur, entry]);
+            void api.glassChatAppend?.(entry).catch(() => undefined);
+          } else if (data.type === "error" && data.code === "budget_exceeded") {
+            notify(t("chat.budgetBlocked"), "error");
+            setLiveActive(false);
+          }
+        } catch {
+          // Ignore malformed frame.
+        }
+      };
+      ws.onclose = () => {
+        setLiveActive(false);
+        wsRef.current = null;
+      };
+      ws.onerror = () => {
+        notify(t("chat.liveOffline"), "error");
+        setLiveActive(false);
+      };
+    } catch {
+      notify(t("chat.liveOffline"), "error");
+    }
+  }, [liveActive, liveStatus?.ws_running, liveStatus?.ws_url, liveUsage?.blocked, notify, t]);
+
   // Send the message, with the picture if there is one.
   const send = useCallback(async () => {
     const message = text.trim();
@@ -138,7 +250,8 @@ export function ChatSection({
       notify(t("chat.nothingToSay"), "error");
       return;
     }
-    const said: TalkMessage = { role: "user", text: message, image };
+    const mode: TalkEntry["mode"] = image ? "vision" : "text";
+    const said: TalkMessage = { role: "user", text: message, image, mode };
     setMessages((current) => [...current, said]);
     setText("");
     setImage("");
@@ -147,7 +260,7 @@ export function ChatSection({
       const answer = await api.glassChat(message, said.image ?? "", speak);
       setMessages((current) => [
         ...current,
-        { role: "assistant", text: String(answer.answer ?? "") },
+        { role: "assistant", text: String(answer.answer ?? ""), mode },
       ]);
     } catch (error) {
       notify(errorWords(t, error), "error");
@@ -156,10 +269,39 @@ export function ChatSection({
     }
   }, [image, notify, speak, t, text]);
 
+  const badgeLabel = (mode?: TalkEntry["mode"], trigger?: TalkEntry["trigger"]) => {
+    if (trigger === "wakeword") return t("chat.modeWake");
+    if (mode === "vision") return t("chat.modeVision");
+    if (mode === "live") return t("chat.modeLive");
+    if (mode === "voice") return "VOICE";
+    return t("chat.modeText");
+  };
+
   return (
     <div>
       <Card title={t("chat.title")} hint={t("chat.hint")}>
         <div className="talk">
+          {liveStatus || liveUsage ? (
+            <div className="talk__tools" data-testid="live-status-bar">
+              {liveStatus?.mic_fallback ? (
+                <span className="talk__voice" role="alert">
+                  {t("chat.micFallback")}
+                </span>
+              ) : null}
+              {liveUsage?.blocked ? (
+                <span className="talk__voice" role="alert">
+                  {t("chat.budgetBlocked")}
+                </span>
+              ) : null}
+              {liveUsage ? (
+                <span className="talk__voice">
+                  {t("chat.costLabel")}: ${liveUsage.daily_usd.toFixed(2)} / $
+                  {liveUsage.daily_budget_usd.toFixed(2)}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="talk__log">
             {messages.length === 0 ? (
               <p className="talk__empty">{t("chat.empty")}</p>
@@ -170,7 +312,10 @@ export function ChatSection({
                   key={`${message.role}-${index}`}
                 >
                   <div className="talk__who">
-                    {message.role === "user" ? t("chat.you") : t("chat.agent")}
+                    {message.role === "user" ? t("chat.you") : t("chat.agent")}{" "}
+                    <span className="talk__badge" data-mode={message.mode ?? "text"}>
+                      {badgeLabel(message.mode, message.trigger)}
+                    </span>
                   </div>
                   {message.image ? (
                     <img
@@ -195,12 +340,37 @@ export function ChatSection({
             >
               {t("chat.takePicture")}
             </button>
+            <select
+              aria-label="vision-mode"
+              value={visionMode}
+              onChange={(event) =>
+                setVisionMode(event.target.value === "wifi" ? "wifi" : "ble")
+              }
+              disabled={busy}
+            >
+              <option value="ble">{t("chat.visionBle")}</option>
+              <option value="wifi">{t("chat.visionWifi")}</option>
+            </select>
             <button
               className="actions__button"
               onClick={() => void hearTheGlasses()}
               disabled={busy}
             >
               {t("chat.glassesVoice")}
+            </button>
+            <button
+              className={`actions__button${liveStatus?.wakeup_enabled ? " actions__button--active" : ""}`}
+              onClick={() => void toggleWakeup()}
+              disabled={busy}
+            >
+              {liveStatus?.wakeup_enabled ? t("chat.wakeupOn") : t("chat.wakeupOff")}
+            </button>
+            <button
+              className={`actions__button${liveActive ? " actions__button--active" : ""}`}
+              onClick={toggleLive}
+              disabled={busy}
+            >
+              {liveActive ? t("chat.liveStop") : t("chat.liveStart")}
             </button>
             {messages.length > 0 ? (
               <button

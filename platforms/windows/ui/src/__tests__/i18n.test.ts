@@ -54,6 +54,11 @@ describe("the japanese dictionary", () => {
       [
         "app.title",
         "buttons.save",
+        "chat.costLabel",
+        "chat.modeLive",
+        "chat.modeText",
+        "chat.modeVision",
+        "chat.modeWake",
         "doctor.asr",
         "doctor.detail.config.summary",
         "glass.kindBle",

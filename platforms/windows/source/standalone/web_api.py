@@ -1601,6 +1601,35 @@ def _clear_the_talk(context: "ApiContext") -> None:
         pass
 
 
+def _glass_chat_append(payload: dict, context: "ApiContext") -> dict:
+    """Append a Live/Wakeup/Vision turn into the single unified chat history."""
+
+    role = str(payload.get("role") or "assistant").strip()
+    if role not in ("user", "assistant"):
+        raise ApiError(400, "不正な role です", key="api.error.invalidRole")
+    text = str(payload.get("text") or "")
+    image = str(payload.get("image") or "").strip()
+    if not text.strip() and not image:
+        raise ApiError(400, "メッセージか画像がありません", key="api.error.noChatMessage")
+    entry: dict = {
+        "role": role,
+        "text": text,
+        "image": image,
+        "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    for key in ("mode", "trigger", "model", "capture_name"):
+        val = payload.get(key)
+        if val is not None and str(val).strip():
+            entry[key] = str(val).strip()
+    if payload.get("cost_usd") is not None:
+        try:
+            entry["cost_usd"] = round(max(0.0, float(payload["cost_usd"])), 6)
+        except (TypeError, ValueError):
+            pass
+    _remember_the_talk(context, [entry])
+    return {"saved": True, "entry": entry}
+
+
 def _glass_chat(payload: dict, context: "ApiContext | None" = None) -> dict:
     """The talk with the agent, with the picture of the glasses if there is one.
 
@@ -1861,6 +1890,21 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
         elif path == "/api/glass/chat/clear" and method == "POST":
             _clear_the_talk(context)
             payload = {"ok": True, "data": {"cleared": True}}
+        elif path == "/api/glass/chat/append" and method == "POST":
+            payload = {"ok": True, "data": _glass_chat_append(_read_body(request), context)}
+        elif path == "/api/glass/live/status" and method == "GET":
+            from standalone import glass_bridge
+
+            payload = {"ok": True, "data": glass_bridge.live_status()}
+        elif path == "/api/glass/live/usage" and method == "GET":
+            from standalone import glass_bridge
+
+            payload = {"ok": True, "data": glass_bridge.live_usage()}
+        elif path == "/api/glass/live/wakeup" and method == "POST":
+            from standalone import glass_bridge
+
+            body = _read_body(request)
+            payload = {"ok": True, "data": glass_bridge.wakeup_toggle(bool(body.get("enabled")))}
         elif path == "/api/glass/refresh" and method == "POST":
             payload = {"ok": True, "data": context.refresh_glasses()}
         elif path == "/api/glass/agent/test" and method == "POST":

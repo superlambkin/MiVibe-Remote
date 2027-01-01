@@ -725,3 +725,58 @@ def _ask_json(
         return json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return None
+
+
+def live_status() -> dict:
+    """State of the Gemini Live sidecar and local Hi, MiuMiu wakeup."""
+
+    answer = _ask_json("/live/status", method="GET", timeout=5.0)
+    if isinstance(answer, dict) and answer and "__refused__" not in answer:
+        return answer
+    return {
+        "ok": False,
+        "enabled": False,
+        "ws_url": "ws://127.0.0.1:8766/live",
+        "ws_running": False,
+        "status": "offline",
+        "wakeup_enabled": False,
+        "mic_name": "",
+        "mic_fallback": False,
+        "api_key_configured": False,
+    }
+
+
+def live_usage() -> dict:
+    """Estimated daily Gemini Live API cost and circuit-breaker state."""
+
+    answer = _ask_json("/live/usage", method="GET", timeout=5.0)
+    if isinstance(answer, dict) and answer and "__refused__" not in answer:
+        return answer
+    return {
+        "ok": False,
+        "session_usd": 0.0,
+        "daily_usd": 0.0,
+        "daily_budget_usd": 0.50,
+        "blocked": False,
+        "turns": 0,
+        "images": 0,
+    }
+
+
+def wakeup_toggle(enabled: bool) -> dict:
+    """Turn local Hi, MiuMiu wakeup standby on or off."""
+
+    answer = _ask_json(
+        "/live/wakeup",
+        payload={"enabled": bool(enabled)},
+        method="POST",
+        timeout=5.0,
+        ignore_the_cache=True,
+    )
+    if isinstance(answer, dict) and answer and "__refused__" not in answer:
+        return answer
+    return {
+        "ok": False,
+        "wakeup_enabled": False,
+        "error": "AIグラスのブリッジが答えません（起動していますか）",
+    }
