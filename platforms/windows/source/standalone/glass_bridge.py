@@ -502,6 +502,7 @@ def wifi_state(force: bool = False, watch: bool = False) -> dict:
             "ip": "",
             "ap_host": "",
             "connected": False,
+            "bluetooth_connected": False,
             "error": "AIグラスのブリッジが答えません（起動していますか）",
         }
     return answer
