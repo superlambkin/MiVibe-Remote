@@ -64,6 +64,9 @@ export function ChatSection({
   const [audioSource, setAudioSource] = useState("auto");
   const [audioOutput, setAudioOutput] = useState("auto");
   const [bargeInMode, setBargeInMode] = useState("half_duplex_gate");
+  // 会話の中でネット検索と Obsidian 検索を使うか。
+  const [webSearch, setWebSearch] = useState(false);
+  const [claudianTools, setClaudianTools] = useState(true);
   const [thinkingLevel, setThinkingLevel] = useState("LOW");
   const [outputGain, setOutputGain] = useState(1.0);
   const [wakeRms, setWakeRms] = useState(500);
@@ -172,6 +175,12 @@ export function ChatSection({
         if (typeof live?.system_instruction === "string") {
           setSystemInstruction(live.system_instruction);
           savedSystemInstructionRef.current = live.system_instruction;
+        }
+        if (typeof live?.enable_web_search === "boolean") {
+          setWebSearch(live.enable_web_search);
+        }
+        if (typeof live?.enable_claudian_tools === "boolean") {
+          setClaudianTools(live.enable_claudian_tools);
         }
         if (live?.vision_capture_mode === "wifi_hd" || live?.vision_capture_mode === "wifi") {
           setVisionMode("wifi");
@@ -582,6 +591,8 @@ export function ChatSection({
       wake_rms_threshold?: number;
       system_instruction?: string;
       vision_capture_mode?: string;
+      enable_web_search?: boolean;
+      enable_claudian_tools?: boolean;
     }) => {
       const prev = {
         voiceName,
@@ -593,6 +604,8 @@ export function ChatSection({
         wakeRms,
         systemInstruction,
         visionMode,
+        webSearch,
+        claudianTools,
       };
       if (patch.voice_name !== undefined) setVoiceName(patch.voice_name);
       if (patch.audio_source !== undefined) setAudioSource(patch.audio_source);
@@ -602,6 +615,8 @@ export function ChatSection({
       if (patch.output_gain !== undefined) setOutputGain(patch.output_gain);
       if (patch.wake_rms_threshold !== undefined) setWakeRms(patch.wake_rms_threshold);
       if (patch.system_instruction !== undefined) setSystemInstruction(patch.system_instruction);
+      if (patch.enable_web_search !== undefined) setWebSearch(patch.enable_web_search);
+      if (patch.enable_claudian_tools !== undefined) setClaudianTools(patch.enable_claudian_tools);
       if (patch.vision_capture_mode !== undefined) {
         setVisionMode(
           patch.vision_capture_mode === "wifi_hd"
@@ -630,13 +645,15 @@ export function ChatSection({
           if (patch.wake_rms_threshold !== undefined) setWakeRms(prev.wakeRms);
           if (patch.system_instruction !== undefined) setSystemInstruction(prev.systemInstruction);
           if (patch.vision_capture_mode !== undefined) setVisionMode(prev.visionMode);
+          if (patch.enable_web_search !== undefined) setWebSearch(prev.webSearch);
+          if (patch.enable_claudian_tools !== undefined) setClaudianTools(prev.claudianTools);
           notify(errorWords(t, error), "error");
         }
       });
       pendingSaveRef.current = run;
       return run;
     },
-    [audioOutput, audioSource, bargeInMode, notify, outputGain, systemInstruction, t, thinkingLevel, visionMode, voiceName, wakeRms]
+    [audioOutput, audioSource, bargeInMode, claudianTools, notify, outputGain, systemInstruction, t, thinkingLevel, visionMode, voiceName, wakeRms, webSearch]
   );
 
   const reconnectWithSettings = useCallback(async () => {
@@ -874,6 +891,31 @@ export function ChatSection({
                 onTouchEnd={(e) => void saveLiveOption({ wake_rms_threshold: Number(e.currentTarget.value) })}
                 style={{ width: 80, verticalAlign: "middle" }}
               />
+            </label>
+          </div>
+
+          <div className="talk__tools" data-testid="live-search-bar">
+            <label className="talk__voice">
+              <input
+                type="checkbox"
+                aria-label="live-web-search"
+                checked={webSearch}
+                onChange={(e) =>
+                  void saveLiveOption({ enable_web_search: e.target.checked })
+                }
+              />{" "}
+              {language === "ja" ? "ネット検索" : language === "zh" ? "联网搜索" : "Web search"}
+            </label>
+            <label className="talk__voice">
+              <input
+                type="checkbox"
+                aria-label="live-claudian-tools"
+                checked={claudianTools}
+                onChange={(e) =>
+                  void saveLiveOption({ enable_claudian_tools: e.target.checked })
+                }
+              />{" "}
+              {language === "ja" ? "Obsidian 検索" : language === "zh" ? "Obsidian 搜索" : "Obsidian search"}
             </label>
           </div>
 
