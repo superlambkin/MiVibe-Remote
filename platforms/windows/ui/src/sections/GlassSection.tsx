@@ -9,7 +9,7 @@ import {
   type WifiStatus,
 } from "../api/client";
 import { useI18n } from "../i18n";
-import { Card, Pill, Toggle } from "../components/Primitives";
+import { Card, ConfirmDialog, Pill, Toggle } from "../components/Primitives";
 import {
   checkGlassHotkey,
   toGlassHotkey,
@@ -230,6 +230,7 @@ export function GlassSection({
   const [kinds, setKinds] = useState<Record<string, number>>({});
   const [selecting, setSelecting] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   // The kind of a picture, said in the language of the screen.
   const kindLabel = (kind: string): string => {
     if (kind === "ble") return t("glass.kindBle");
@@ -350,13 +351,15 @@ export function GlassSection({
     });
   };
 
-  const deleteChosen = async () => {
+  const deleteChosen = () => {
+    if (chosen.size === 0) return;
+    setConfirmDeleteOpen(true);
+  };
+
+  const executeDeleteChosen = async () => {
     const names = [...chosen];
+    setConfirmDeleteOpen(false);
     if (names.length === 0) return;
-    const question = t("glass.deleteConfirm").replace("{count}", String(names.length));
-    if (!window.confirm(question)) {
-      return;
-    }
     await run(async () => {
       const answer = await api.deleteGlassCaptures(names);
       notify(`${t("glass.deleted")}: ${answer.deleted.length}`, "ok");
@@ -770,7 +773,7 @@ export function GlassSection({
                 ) : null}
                 {note ? <span className="glassfield__note">{note}</span> : null}
                 {state === "saving" ? (
-                  <span className="glassfield__state">…</span>
+                  <span className="glassfield__state">保存中…</span>
                 ) : null}
                 {state === "error" ? (
                   <span className="glassfield__state glassfield__state--error">
@@ -1151,6 +1154,15 @@ export function GlassSection({
           document.body,
         )
         : null}
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title={t("glass.delete")}
+        message={t("glass.deleteConfirm").replace("{count}", String(chosen.size))}
+        confirmLabel={t("glass.delete")}
+        danger
+        onConfirm={() => void executeDeleteChosen()}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </>
   );
 }

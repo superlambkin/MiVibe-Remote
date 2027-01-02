@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n";
-import { Card, Pill } from "../components/Primitives";
+import { Card, ConfirmDialog, Pill } from "../components/Primitives";
 import { copyText } from "../components/clipboard";
 import { api, type AppState, type GlassLiveStatus } from "../api/client";
 import { errorWords } from "../components/errorWords";
@@ -36,6 +36,8 @@ export function StatusSection({
   const status = state?.status ?? {};
   const [liveStatus, setLiveStatus] = useState<GlassLiveStatus | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [pendingClearLog, setPendingClearLog] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -133,11 +135,13 @@ export function StatusSection({
     }
   };
 
-  const resetSystem = async () => {
+  const resetSystem = () => {
     if (resetting) return;
-    if (!window.confirm(t("status.systemResetConfirm"))) {
-      return;
-    }
+    setConfirmResetOpen(true);
+  };
+
+  const executeSystemReset = async () => {
+    setConfirmResetOpen(false);
     setResetting(true);
     try {
       const res = await api.resetSystem();
@@ -176,10 +180,12 @@ export function StatusSection({
     );
   };
 
-  const clear = async (name: string) => {
-    if (!window.confirm(t("status.clearConfirm").replace("{name}", name))) {
-      return;
-    }
+  const clear = (name: string) => {
+    setPendingClearLog(name);
+  };
+
+  const executeClearLog = async (name: string) => {
+    setPendingClearLog(null);
     try {
       await api.clearLog(name);
       notify(`${t("status.cleared")}: ${name}`, "ok");
@@ -198,15 +204,11 @@ export function StatusSection({
         title={t("status.title")}
         aside={
           <button
-            className="btn"
-            onClick={() => void resetSystem()}
+            className="btn btn--danger-outline"
+            onClick={() => resetSystem()}
             disabled={resetting}
             title={t("status.systemResetHint")}
             data-testid="system-reset-button"
-            style={{
-              borderColor: "var(--coral, #ff7b7b)",
-              color: "var(--coral, #ff7b7b)",
-            }}
           >
             {resetting ? `⏳ ${t("status.systemResetting")}` : `🔄 ${t("status.systemReset")}`}
           </button>
@@ -297,16 +299,7 @@ export function StatusSection({
           </div>
         </div>
         {liveStatus?.last_error ? (
-          <div
-            role="alert"
-            className="logline logline--error"
-            style={{
-              marginTop: 12,
-              padding: "8px 10px",
-              borderRadius: 8,
-              border: "1px solid var(--coral, #ff7b7b)",
-            }}
-          >
+          <div role="alert" className="logline logline--error status-alert">
             [{liveStatus.last_error.at}] Live エラー ({liveStatus.last_error.code}): {liveStatus.last_error.message}
             {errorStateText ? (
               <div style={{ marginTop: 6, opacity: 0.9 }}>
@@ -327,16 +320,7 @@ export function StatusSection({
           </div>
         ) : null}
         {latestGlassLogError ? (
-          <div
-            role="alert"
-            className="logline logline--error"
-            style={{
-              marginTop: 8,
-              padding: "8px 10px",
-              borderRadius: 8,
-              border: "1px solid var(--coral, #ff7b7b)",
-            }}
-          >
+          <div role="alert" className="logline logline--error status-alert">
             最新ログエラー: {latestGlassLogError}
           </div>
         ) : null}
@@ -379,16 +363,41 @@ export function StatusSection({
               </span>
             }
           >
-            <div className="log">
-              {entry.lines.map((line, idx) => (
-                <span key={idx} className={logLineClass(line)}>
-                  {line}
-                </span>
-              ))}
-            </div>
+            <details className="details-fold" open={errorCount > 0} style={{ marginTop: 0, border: 0, background: "transparent" }}>
+              <summary className="details-fold__summary" style={{ padding: "4px 0 8px" }}>
+                <span>{errorCount > 0 ? `ログ表示（ERROR ${errorCount} 件）` : `正常ログ（${entry.lines.length} 行・クリックで展開）`}</span>
+              </summary>
+              <div className="log">
+                {entry.lines.map((line, idx) => (
+                  <span key={idx} className={logLineClass(line)}>
+                    {line}
+                  </span>
+                ))}
+              </div>
+            </details>
           </Card>
         );
       })}
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title={t("status.systemReset")}
+        message={t("status.systemResetConfirm")}
+        confirmLabel={t("status.systemReset")}
+        danger
+        onConfirm={() => void executeSystemReset()}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
+      <ConfirmDialog
+        open={pendingClearLog !== null}
+        title={t("status.clear")}
+        message={pendingClearLog ? t("status.clearConfirm").replace("{name}", pendingClearLog) : ""}
+        confirmLabel={t("status.clear")}
+        danger
+        onConfirm={() => {
+          if (pendingClearLog) void executeClearLog(pendingClearLog);
+        }}
+        onCancel={() => setPendingClearLog(null)}
+      />
     </div>
   );
 }

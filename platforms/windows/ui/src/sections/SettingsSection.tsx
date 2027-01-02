@@ -7,7 +7,7 @@ import {
 } from "../api/client";
 import { useI18n } from "../i18n";
 import { useApiCall } from "../components/useApiCall";
-import { Card, Field, Toggle } from "../components/Primitives";
+import { Card, Field, RestartBadge, StickySaveBar, Toggle } from "../components/Primitives";
 
 interface SettingsSectionProps {
   config: AppConfig;
@@ -162,7 +162,7 @@ export function SettingsSection({
         </div>
       </Card>
 
-      <Card title={t("settings.voice")}>
+      <Card title={t("settings.voice")} aside={<RestartBadge />}>
         <Toggle
           checked={Boolean(voice.text_mode)}
           onChange={(next) => patchVoice({ text_mode: next })}
@@ -244,8 +244,15 @@ export function SettingsSection({
           ) : null}
         </div>
         {(voice.input_target ?? "asr") === "asr" ? (
-          <>
-            <div className="row" style={{ marginTop: 18 }}>
+          <details className="details-fold">
+            <summary className="details-fold__summary">
+              <span>ASR 詳細設定（URL・言語・タイムアウト・長押し）</span>
+              <span className="num" style={{ fontSize: 11 }}>
+                {voice.asr_language ?? "ja"} · {voice.asr_timeout ?? 30}s
+              </span>
+            </summary>
+            <div className="details-fold__body">
+            <div className="row" style={{ marginTop: 14 }}>
               <Field label={t("settings.asrUrl")}>
                 <input
                   className="input input--mono"
@@ -306,11 +313,12 @@ export function SettingsSection({
                 />
               </Field>
             </div>
-          </>
+            </div>
+          </details>
         ) : null}
       </Card>
 
-      <Card title={t("settings.connection")}>
+      <Card title={t("settings.connection")} aside={<RestartBadge />}>
         <Field label={t("settings.address")}>
           <input
             className="input input--mono"
@@ -339,27 +347,16 @@ export function SettingsSection({
             {autostart.command}
           </div>
         ) : null}
-        {dirty ? (
-          <div className="savebar">
-            <button
-              className="btn btn--primary"
-              onClick={save}
-              disabled={busy}
-            >
-              {t("buttons.save")}
-            </button>
-            <button
-              className="btn"
-              onClick={() => {
-                onConfigDiscard?.();
-              }}
-              disabled={busy}
-            >
-              {t("common.discard")}
-            </button>
-          </div>
-        ) : null}
       </Card>
+
+      <StickySaveBar
+        dirty={dirty}
+        busy={busy}
+        saveLabel={t("buttons.save")}
+        discardLabel={t("common.discard")}
+        onSave={save}
+        onDiscard={() => onConfigDiscard?.()}
+      />
     </div>
   );
 }

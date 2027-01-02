@@ -49,7 +49,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.7.24";
+const FALLBACK_VERSION = "0.7.25";
 
 function readStoredTheme(): Theme {
   try {
@@ -486,21 +486,45 @@ function Shell() {
           </div>
         </div>
 
-        <nav className="rail__nav">
-          {sections.map((item) => (
-            <button
-              key={item.id}
-              className={`rail__item${
-                section === item.id ? " rail__item--active" : ""
-              }`}
-              onClick={() => {
-                setSection(item.id);
-                window.location.hash = item.id;
-              }}
-            >
-              <span className="rail__glyph">{SECTION_GLYPHS[item.id]}</span>
-              <span>{item.label}</span>
-            </button>
+        <nav className="rail__nav" aria-label="Primary navigation">
+          {(
+            [
+              {
+                label: language === "ja" ? "操作・カスタマイズ" : language === "zh" ? "操作与定制" : "Control",
+                ids: ["buttons", "presets", "monitor"] as SectionId[],
+              },
+              {
+                label: language === "ja" ? "AI グラス" : language === "zh" ? "AI 眼镜" : "AI Glasses",
+                ids: ["chat", "glass"] as SectionId[],
+              },
+              {
+                label: language === "ja" ? "システム" : language === "zh" ? "系统" : "System",
+                ids: ["settings", "status", "doctor", "icons", "help"] as SectionId[],
+              },
+            ] as const
+          ).map((group) => (
+            <div className="rail__group" key={group.label}>
+              <div className="rail__group-label">{group.label}</div>
+              {group.ids
+                .map((id) => sections.find((item) => item.id === id))
+                .filter((item): item is (typeof sections)[number] => Boolean(item))
+                .map((item) => (
+                  <button
+                    key={item.id}
+                    className={`rail__item${
+                      section === item.id ? " rail__item--active" : ""
+                    }`}
+                    aria-current={section === item.id ? "page" : undefined}
+                    onClick={() => {
+                      setSection(item.id);
+                      window.location.hash = item.id;
+                    }}
+                  >
+                    <span className="rail__glyph">{SECTION_GLYPHS[item.id]}</span>
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+            </div>
           ))}
         </nav>
 
@@ -576,7 +600,7 @@ function Shell() {
             return (
               <div className="strip__item" key={item.label} title={item.title}>
                 <span className="strip__label">{item.label}</span>
-                <span className={`strip__value${toneClass}`}>
+                <span className={`strip__value num${toneClass}`}>
                   {item.text ?? (item.alive ? t("status.running") : t("status.stopped"))}
                 </span>
               </div>

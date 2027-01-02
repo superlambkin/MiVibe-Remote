@@ -444,7 +444,9 @@ export function ButtonsSection({
         <p className="field__label" style={{ marginTop: 16 }}>
           {t("buttons.action")}
         </p>
-        <div className="actions">
+        <div className="action-groups">
+          <div className="action-group">
+            <span className="action-group__label">入力</span>
           <button
             className={`actions__button${
               current?.type === "hotkey" ? " actions__button--active" : ""
@@ -506,15 +508,6 @@ export function ButtonsSection({
           </button>
           <button
             className={`actions__button${
-              current?.type === "command" ? " actions__button--active" : ""
-            }`}
-            onClick={pickProgram}
-            disabled={busy}
-          >
-            {t("buttons.app")}
-          </button>
-          <button
-            className={`actions__button${
               current?.type === "text" ? " actions__button--active" : ""
             }`}
             onClick={() =>
@@ -538,6 +531,18 @@ export function ButtonsSection({
           >
             {t("buttons.wheel")}
           </button>
+          </div>
+          <div className="action-group">
+            <span className="action-group__label">アプリ</span>
+          <button
+            className={`actions__button${
+              current?.type === "command" ? " actions__button--active" : ""
+            }`}
+            onClick={pickProgram}
+            disabled={busy}
+          >
+            {t("buttons.app")}
+          </button>
           <button
             className={`actions__button${
               current?.type === "hotkey" &&
@@ -557,6 +562,9 @@ export function ButtonsSection({
           >
             {t("buttons.voiceInput")}
           </button>
+          </div>
+          <div className="action-group">
+            <span className="action-group__label">連携</span>
           <button
             className={`actions__button${
               current?.type === "glass_live_toggle" ? " actions__button--active" : ""
@@ -607,6 +615,7 @@ export function ButtonsSection({
           >
             {t("preset.cycleAction")}
           </button>
+          </div>
         </div>
 
         {canHaveTarget ? (

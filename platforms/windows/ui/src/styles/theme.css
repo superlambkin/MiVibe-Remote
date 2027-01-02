@@ -71,7 +71,16 @@
   --z-sticky: 10;
   --z-raised: 20;
   --z-overlay: 30;
+  --z-modal: 40;
   --z-toast: 50;
+  --z-lightbox: 60;
+
+  /* spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
 
   /* motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -97,10 +106,10 @@
   --text-dim: #4d5a6b;
   --text-faint: #5c6878;
 
-  --amber: #b96f22;
-  --amber-soft: rgba(185, 111, 34, 0.12);
-  --mint: #1f8f63;
-  --mint-soft: rgba(31, 143, 99, 0.12);
+  --amber: #9a5a14;
+  --amber-soft: rgba(154, 90, 20, 0.12);
+  --mint: #17754f;
+  --mint-soft: rgba(23, 117, 79, 0.12);
   --coral: #c8432f;
   --coral-soft: rgba(200, 67, 47, 0.12);
   --sky: #2a6fc4;
@@ -145,6 +154,20 @@ button {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+.toggle:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
 }
 
 /* the atmosphere: two soft lights behind a very dark panel */

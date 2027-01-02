@@ -6,7 +6,7 @@ import {
   type SwitchTargetRow,
 } from "../api/client";
 import { useI18n } from "../i18n";
-import { Card, Pill, Toggle } from "../components/Primitives";
+import { Card, ConfirmDialog, Pill, PromptDialog, Toggle } from "../components/Primitives";
 import { errorWords } from "../components/errorWords";
 
 /**
@@ -36,6 +36,10 @@ export function PresetSection({
   const [follow, setFollow] = useState(false);
   const [newProfile, setNewProfile] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingClearPreset, setPendingClearPreset] = useState<string | null>(null);
+  const [pendingDeletePreset, setPendingDeletePreset] = useState<CustomPreset | null>(null);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<CustomPreset | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -95,11 +99,12 @@ export function PresetSection({
 
   // The keys that are saved for a profile can be cleared, so the
   // profile starts over without a key.
-  const clearKeys = async (preset: string) => {
-    const question = t("preset.clearKeysConfirm").replace("{name}", nameOf(preset));
-    if (!window.confirm(question)) {
-      return;
-    }
+  const clearKeys = (preset: string) => {
+    setPendingClearPreset(preset);
+  };
+
+  const executeClearKeys = async (preset: string) => {
+    setPendingClearPreset(null);
     await run(async () => {
       await api.clearPresetKeys(preset);
       notify(`${t("preset.cleared")}: ${nameOf(preset)}`, "ok");
@@ -120,29 +125,16 @@ export function PresetSection({
     });
 
   const remove = (preset: CustomPreset) => {
-    // The profile of the user is not easy to get back, so the app asks
-    // before it is gone.
-    if (!window.confirm(t("preset.deleteConfirm"))) {
-      return;
-    }
-    void run(async () => {
-      await api.deletePreset(preset.id);
-    });
+    setPendingDeletePreset(preset);
   };
 
-  const create = () =>
-    run(async () => {
-      const name = window.prompt(t("preset.newName"), t("preset.newName"));
-      if (!name) return;
-      await api.createPreset(name);
-    });
+  const create = () => {
+    setCreateDialogOpen(true);
+  };
 
-  const rename = (preset: CustomPreset) =>
-    run(async () => {
-      const name = window.prompt(t("preset.rename"), preset.name);
-      if (!name) return;
-      await api.renamePreset(preset.id, name);
-    });
+  const rename = (preset: CustomPreset) => {
+    setRenameTarget(preset);
+  };
 
   // The name of a profile: the factory knows its own, and the user can
   // name the profiles of their own.
@@ -380,6 +372,67 @@ export function PresetSection({
           </button>
         </div>
       </Card>
+      <ConfirmDialog
+        open={pendingClearPreset !== null}
+        title={t("preset.clearKeys")}
+        message={
+          pendingClearPreset
+            ? t("preset.clearKeysConfirm").replace("{name}", nameOf(pendingClearPreset))
+            : ""
+        }
+        confirmLabel={t("preset.clearKeys")}
+        danger
+        onConfirm={() => {
+          if (pendingClearPreset) void executeClearKeys(pendingClearPreset);
+        }}
+        onCancel={() => setPendingClearPreset(null)}
+      />
+      <ConfirmDialog
+        open={pendingDeletePreset !== null}
+        title={t("preset.delete")}
+        message={t("preset.deleteConfirm")}
+        confirmLabel={t("preset.delete")}
+        danger
+        onConfirm={() => {
+          const targetPreset = pendingDeletePreset;
+          setPendingDeletePreset(null);
+          if (targetPreset) {
+            void run(async () => {
+              await api.deletePreset(targetPreset.id);
+            });
+          }
+        }}
+        onCancel={() => setPendingDeletePreset(null)}
+      />
+      <PromptDialog
+        open={createDialogOpen}
+        title={t("preset.newName")}
+        initialValue={t("preset.newName")}
+        confirmLabel={t("preset.create")}
+        onSubmit={(name) => {
+          setCreateDialogOpen(false);
+          void run(async () => {
+            await api.createPreset(name);
+          });
+        }}
+        onCancel={() => setCreateDialogOpen(false)}
+      />
+      <PromptDialog
+        open={renameTarget !== null}
+        title={t("preset.rename")}
+        initialValue={renameTarget?.name ?? ""}
+        confirmLabel={t("buttons.save")}
+        onSubmit={(name) => {
+          const targetPreset = renameTarget;
+          setRenameTarget(null);
+          if (targetPreset) {
+            void run(async () => {
+              await api.renamePreset(targetPreset.id, name);
+            });
+          }
+        }}
+        onCancel={() => setRenameTarget(null)}
+      />
     </>
   );
 }

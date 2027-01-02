@@ -792,6 +792,55 @@ export function ChatSection({
             </div>
           ) : null}
 
+          <div className="talk__tools" data-testid="live-search-bar">
+            <label className="talk__voice">
+              <input
+                type="checkbox"
+                aria-label="live-web-search"
+                checked={webSearch}
+                onChange={(e) =>
+                  void saveLiveOption({ enable_web_search: e.target.checked })
+                }
+              />{" "}
+              {language === "ja" ? "ネット検索" : language === "zh" ? "联网搜索" : "Web search"}
+            </label>
+            <label className="talk__voice">
+              <input
+                type="checkbox"
+                aria-label="live-claudian-tools"
+                checked={claudianTools}
+                onChange={(e) =>
+                  void saveLiveOption({ enable_claudian_tools: e.target.checked })
+                }
+              />{" "}
+              {language === "ja" ? "Obsidian 検索" : language === "zh" ? "Obsidian 搜索" : "Obsidian search"}
+            </label>
+            <label className="talk__voice" style={{ cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                aria-label="chat-auto-scroll"
+                checked={autoScroll}
+                onChange={(e) => setAutoScroll(e.target.checked)}
+                style={{ verticalAlign: "middle", marginRight: 4 }}
+              />
+              {language === "ja" ? "自動スクロール" : language === "zh" ? "自动滚动" : "Auto-scroll"}
+            </label>
+          </div>
+
+          <details className="live-drawer" data-testid="live-settings-drawer">
+            <summary className="live-drawer__summary">
+              <span>
+                {language === "ja"
+                  ? "Live 詳細設定（声・入出力・割込・速度・キャラ）"
+                  : language === "zh"
+                    ? "Live 详细设置（声音・输入输出・打断・速度・角色）"
+                    : "Live settings (voice, audio I/O, barge-in, speed, persona)"}
+              </span>
+              <span className="num">
+                {voiceName} · {thinkingLevel} · {outputGain.toFixed(1)}x
+              </span>
+            </summary>
+            <div className="live-drawer__body">
           <div className="talk__tools" data-testid="live-audio-bar">
             <label className="talk__voice">
               {t("chat.voicePreset")}:{" "}
@@ -817,16 +866,6 @@ export function ChatSection({
                 {reconnecting ? "再接続中…" : "この声で再接続"}
               </button>
             ) : null}
-            <label className="talk__voice" style={{ cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                aria-label="chat-auto-scroll"
-                checked={autoScroll}
-                onChange={(e) => setAutoScroll(e.target.checked)}
-                style={{ verticalAlign: "middle", marginRight: 4 }}
-              />
-              {language === "ja" ? "自動スクロール" : language === "zh" ? "自动滚动" : "Auto-scroll"}
-            </label>
             <label className="talk__voice">
               {t("chat.audioInput")}:{" "}
               <select
@@ -927,31 +966,6 @@ export function ChatSection({
             </label>
           </div>
 
-          <div className="talk__tools" data-testid="live-search-bar">
-            <label className="talk__voice">
-              <input
-                type="checkbox"
-                aria-label="live-web-search"
-                checked={webSearch}
-                onChange={(e) =>
-                  void saveLiveOption({ enable_web_search: e.target.checked })
-                }
-              />{" "}
-              {language === "ja" ? "ネット検索" : language === "zh" ? "联网搜索" : "Web search"}
-            </label>
-            <label className="talk__voice">
-              <input
-                type="checkbox"
-                aria-label="live-claudian-tools"
-                checked={claudianTools}
-                onChange={(e) =>
-                  void saveLiveOption({ enable_claudian_tools: e.target.checked })
-                }
-              />{" "}
-              {language === "ja" ? "Obsidian 検索" : language === "zh" ? "Obsidian 搜索" : "Obsidian search"}
-            </label>
-          </div>
-
           <div className="talk__tools" data-testid="live-persona-bar">
             <label className="talk__voice">
               キャラ:{" "}
@@ -998,6 +1012,8 @@ export function ChatSection({
               }}
             />
           </div>
+            </div>
+          </details>
 
           <div className="talk__log" ref={logRef}>
             {messages.length === 0 && !streamingText ? (
