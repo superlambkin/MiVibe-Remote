@@ -803,6 +803,16 @@ export function ChatSection({
     { label: "ビジネス丁寧", text: "常に丁寧な敬語の日本語で、要点を簡潔に答えてください。" },
   ];
 
+  const renderVoiceWave = (variant: "listening" | "speaking" | "subtle" = "listening") => (
+    <span className={`voice-wave voice-wave--${variant}`} aria-hidden="true">
+      <span className="voice-wave__bar" />
+      <span className="voice-wave__bar" />
+      <span className="voice-wave__bar" />
+      <span className="voice-wave__bar" />
+      <span className="voice-wave__bar" />
+    </span>
+  );
+
   const activityLabel =
     activity === "capturing" ? (
       <span className="inline-icon-text"><IconCamera size={13} /> 撮影中…</span>
@@ -811,12 +821,23 @@ export function ChatSection({
     ) : activity === "searching_web" ? (
       <span className="inline-icon-text"><IconGlobe size={13} /> Web 検索中…</span>
     ) : activity === "speaking" ? (
-      <span className="inline-icon-text"><IconVolume size={13} /> 話中</span>
+      <span className="inline-icon-text">{renderVoiceWave("speaking")} <IconVolume size={13} /> 話中</span>
     ) : activity === "thinking" ? (
       <span className="inline-icon-text"><IconSpark size={13} /> 思考中</span>
     ) : activity === "listening" ? (
-      <span className="inline-icon-text"><IconMic size={13} /> 聞き取り中</span>
+      <span className="inline-icon-text">{renderVoiceWave("listening")} <IconMic size={13} /> 聞き取り中</span>
     ) : null;
+
+  const activityModifier =
+    activity === "listening"
+      ? " talk__activity--listening"
+      : activity === "speaking"
+        ? " talk__activity--speaking"
+        : activity === "capturing"
+          ? " talk__activity--capturing"
+          : "";
+
+  const isReceivingVoice = listening || activity === "listening";
 
   const voicePresets = [
     { value: "Puck", ja: "Puck（男性・明るい／70+言語・日本語）", zh: "Puck（男声・明快／70+语言）", en: "Puck (Male · Upbeat · 70+ langs)" },
@@ -864,8 +885,14 @@ export function ChatSection({
                 </span>
               ) : null}
               {activityLabel ? (
-                <span className="talk__activity" data-testid="live-activity">
+                <span className={`talk__activity${activityModifier}`} data-testid="live-activity">
                   {activityLabel}
+                </span>
+              ) : liveStatus?.wakeup_enabled && !liveActive ? (
+                <span className="talk__activity talk__activity--wakeup" data-testid="live-wakeup-wave">
+                  <span className="talk__wave-dot" aria-hidden="true" />
+                  {renderVoiceWave("subtle")}
+                  <span>Hi, MiuMiu 待機中</span>
                 </span>
               ) : null}
               {liveStatus?.last_error ? (
@@ -1159,6 +1186,19 @@ export function ChatSection({
                 <div className="talk__text">{streamingText}</div>
               </div>
             ) : null}
+            {isReceivingVoice ? (
+              <div className="talk__live-bar" role="status" data-testid="live-voice-wave">
+                {renderVoiceWave("listening")}
+                <IconMic size={14} />
+                <span>音声を受信中…</span>
+              </div>
+            ) : activity === "speaking" ? (
+              <div className="talk__live-bar talk__live-bar--speaking" role="status" data-testid="live-voice-wave">
+                {renderVoiceWave("speaking")}
+                <IconVolume size={14} />
+                <span>音声で応答中…</span>
+              </div>
+            ) : null}
           </div>
 
           <div className="talk__tools">
@@ -1231,7 +1271,10 @@ export function ChatSection({
               </button>
             ) : null}
             {listening ? (
-              <span className="talk__voice">{t("chat.listening")}</span>
+              <span className="talk__voice talk__voice--active" role="status" data-testid="listening-wave">
+                {renderVoiceWave("listening")}
+                <span>{t("chat.listening")}</span>
+              </span>
             ) : null}
             <span className="talk__voice">{t("chat.voiceHint")}</span>
             <button
@@ -1250,7 +1293,7 @@ export function ChatSection({
 
           <div className="talk__input">
             <input
-              className="talk__box"
+              className={`talk__box${isReceivingVoice ? " talk__box--listening" : ""}`}
               type="text"
               value={text}
               placeholder={t("chat.placeholder")}
