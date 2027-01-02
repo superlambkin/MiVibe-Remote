@@ -111,6 +111,7 @@ export function SettingsSection({
               className="input"
               type="number"
               step="0.5"
+              style={{ maxWidth: 220 }}
               value={config.gain_db ?? 10}
               onChange={(event) => {
                 // 空欄を 0 にしない。
@@ -119,41 +120,50 @@ export function SettingsSection({
               }}
             />
           </Field>
-          <Field label={t("settings.preset")}>
-            <select
-              className="input"
-              value={config.active_preset ?? "codex"}
-              onChange={(event) =>
-                onConfigChange({ ...config, active_preset: event.target.value })
-              }
-            >
-              {presets.map((id) => (
-                <option key={id} value={id}>
-                  {presetNames[id] ?? id}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={t("settings.startupProfile")}>
-            <select
-              className="input"
-              value={config.startup_profile ?? ""}
-              onChange={(event) =>
-                onConfigChange({
-                  ...config,
-                  startup_profile: event.target.value,
-                })
-              }
-            >
-              <option value="">{t("settings.startupProfileCurrent")}</option>
-              {presets.map((id) => (
-                <option key={id} value={id}>
-                  {presetNames[id] ?? id}
-                </option>
-              ))}
-            </select>
-          </Field>
         </div>
+        {/* 「いま使うプリセット」と「起動時のプロファイル」は同じ一覧を
+            見せる。横に並べると同じ物が 2 つあるように見えるので、1 行ずつ
+            に分ける。 */}
+        <Field
+          label={t("settings.activePreset")}
+          hint={t("settings.activePresetHint")}
+        >
+          <select
+            className="input"
+            value={config.active_preset ?? "codex"}
+            onChange={(event) =>
+              onConfigChange({ ...config, active_preset: event.target.value })
+            }
+          >
+            {presets.map((id) => (
+              <option key={id} value={id}>
+                {presetNames[id] ?? id}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label={t("settings.startupProfile")}
+          hint={t("settings.startupProfileHint")}
+        >
+          <select
+            className="input"
+            value={config.startup_profile ?? ""}
+            onChange={(event) =>
+              onConfigChange({
+                ...config,
+                startup_profile: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("settings.startupProfileCurrent")}</option>
+            {presets.map((id) => (
+              <option key={id} value={id}>
+                {presetNames[id] ?? id}
+              </option>
+            ))}
+          </select>
+        </Field>
         <div style={{ marginTop: 16 }}>
           <Toggle
             checked={Boolean(config.raw_mapping_enabled)}
