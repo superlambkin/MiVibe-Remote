@@ -53,7 +53,7 @@ if "unittest" in sys.modules or "pytest" in sys.modules:
     except OSError:
         pass
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.7.36"
+APP_VERSION = "0.7.37"
 
 
 def _log(message: str) -> None:
