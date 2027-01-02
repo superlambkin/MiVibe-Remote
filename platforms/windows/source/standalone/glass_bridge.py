@@ -789,9 +789,17 @@ def _ask_json(
             "__refused__": True,
         }
     except (urllib.error.URLError, OSError, ValueError) as exc:
-        delay = _OFFLINE_SECONDS if isinstance(exc, (ConnectionRefusedError, urllib.error.URLError)) else 2.0
-        with _OFFLINE_LOCK:
-            _offline_until = time.monotonic() + delay
+        # Only arm the global offline backoff when the bridge is genuinely
+        # unreachable (connection refused / network error), NOT on transient
+        # read timeouts while a capture or Wi-Fi join is busy.
+        if isinstance(exc, (TimeoutError,)):
+            return None
+        reason = getattr(exc, "reason", None)
+        if isinstance(reason, TimeoutError):
+            return None
+        if isinstance(exc, (ConnectionRefusedError, urllib.error.URLError)):
+            with _OFFLINE_LOCK:
+                _offline_until = time.monotonic() + _OFFLINE_SECONDS
         return None
     try:
         return json.loads(body.decode("utf-8"))

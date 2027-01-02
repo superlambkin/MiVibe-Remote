@@ -121,9 +121,13 @@ export function StatusSection({
 
   // Whether the glasses answer over Bluetooth.  None means they have
   // not been asked yet.
-  const glassesBluetooth = state?.glasses_bluetooth;
-  // The network of the glasses, as the bridge told it.
   const glassesWifi = state?.glasses_wifi;
+  const glassesBluetooth =
+    state?.glasses_bluetooth === true ||
+    glassesWifi?.bluetooth_connected === true ||
+    glassesWifi?.ble_held === true
+      ? true
+      : state?.glasses_bluetooth;
 
   // Ask the glasses for a new answer, and show it.
   const refreshTheGlasses = async () => {

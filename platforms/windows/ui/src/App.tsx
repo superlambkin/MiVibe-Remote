@@ -50,7 +50,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.7.41";
+const FALLBACK_VERSION = "0.7.42";
 
 function readStoredTheme(): Theme {
   try {
@@ -145,9 +145,12 @@ function Shell() {
     }, 3200);
   }, []);
 
+  const stateSeqRef = useRef(0);
   const loadState = useCallback(async () => {
+    const seq = ++stateSeqRef.current;
     try {
       const next = await api.state();
+      if (seq !== stateSeqRef.current) return;
       setLoadError("");
       setState((current) => {
         if (!current) return next;
@@ -419,7 +422,11 @@ function Shell() {
   let liveText = t("status.liveOffline");
   let liveTone: "ok" | "warn" | "error" | "off" = "off";
   let liveTitle = "";
-  if (liveStatus?.last_error) {
+  if (liveStatus?.status === "live" && liveStatus?.last_error) {
+    liveText = t("status.liveActive");
+    liveTone = "warn";
+    liveTitle = `[${liveStatus.last_error.at}] ${liveStatus.last_error.message}`;
+  } else if (liveStatus?.last_error) {
     liveText = t("status.liveError");
     liveTone = "error";
     liveTitle = `[${liveStatus.last_error.at}] ${liveStatus.last_error.message}`;

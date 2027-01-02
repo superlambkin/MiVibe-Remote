@@ -53,7 +53,7 @@ if "unittest" in sys.modules or "pytest" in sys.modules:
     except OSError:
         pass
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.7.41"
+APP_VERSION = "0.7.42"
 
 
 def _log(message: str) -> None:
@@ -440,16 +440,23 @@ class BatteryWatcher:
         # スリープ時間（30 分）待つので、上部の表示が長く
         # 「未接続」のままになる。
         wifi = glass_bridge.wifi_state(force=force, watch=not force)
-        self.app.glasses_wifi = wifi if isinstance(wifi, dict) else {}
         answer = glass_bridge.battery(fresh=False, watch=not force)
-        level = answer.get("battery")
-        self.app.glasses_battery = int(level) if isinstance(level, int) else None
-        charging = answer.get("charging")
-        self.app.glasses_charging = charging if isinstance(charging, bool) else None
-        # 電池と接続は別物。電池が読めなくても、グラスはそこにいる。
-        self.app.glasses_bluetooth = bool(answer.get("bluetooth")) or bool(
-            self.app.glasses_wifi.get("bluetooth_connected")
+        bridge_down = (
+            isinstance(answer, dict)
+            and answer.get("battery") is None
+            and not answer.get("bluetooth")
+            and "ブリッジ" in str(answer.get("error") or "")
         )
+        if not bridge_down or force:
+            self.app.glasses_wifi = wifi if isinstance(wifi, dict) else {}
+            level = answer.get("battery")
+            self.app.glasses_battery = int(level) if isinstance(level, int) else None
+            charging = answer.get("charging")
+            self.app.glasses_charging = charging if isinstance(charging, bool) else None
+            # 電池と接続は別物。電池が読めなくても、グラスはそこにいる。
+            self.app.glasses_bluetooth = bool(answer.get("bluetooth")) or bool(
+                self.app.glasses_wifi.get("bluetooth_connected")
+            )
         wifi_connected = bool(self.app.glasses_wifi.get("connected"))
         self.app._refresh_tray_title()
         # Push immediately over SSE so the header strip updates right away
@@ -482,6 +489,7 @@ class LiveStatusWatcher:
         self.interval = max(1.0, float(interval))
         self.stop_event = threading.Event()
         self._last_sig: tuple = ()
+        self._offline_streak = 0
 
     def start(self) -> None:
         threading.Thread(
@@ -499,6 +507,13 @@ class LiveStatusWatcher:
             if has_subs:
                 try:
                     st = glass_bridge.live_status()
+                    if isinstance(st, dict) and st.get("status") == "offline":
+                        self._offline_streak += 1
+                        if self._offline_streak < 2 and self._last_sig:
+                            self.stop_event.wait(self.interval)
+                            continue
+                    else:
+                        self._offline_streak = 0
                     err = st.get("last_error") if isinstance(st, dict) else None
                     err_sig = (err.get("code"), err.get("message"), err.get("at")) if isinstance(err, dict) else None
                     tool = st.get("active_tool") if isinstance(st, dict) else None
