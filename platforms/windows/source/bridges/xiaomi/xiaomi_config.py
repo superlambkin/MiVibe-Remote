@@ -36,26 +36,22 @@ APPDATA = Path(os.environ.get("APPDATA", str(Path.home()))) / os.environ.get(
 CONFIG_PATH = APPDATA / "xiaomi.json"
 KEYS_CONFIG_PATH = APPDATA / "xiaomi_keys.json"
 
-APP_VERSION = "0.7.31"
+APP_VERSION = "0.7.32"
 APP_VERSION = os.environ.get("REMOTE_BRIDGE_XIAOMI_VERSION", APP_VERSION)
 MAPPING_SCHEMA_VERSION = 3
 
-CODEX_VOICE_HOTKEY = ("rightalt",)
-CODEX_VOICE_TRIGGER_MODE = "hold"
-WORKBUDDY_VOICE_HOTKEY = ("ctrl", "d")
-WORKBUDDY_VOICE_TRIGGER_MODE = "toggle"
-WECHAT_VOICE_HOTKEY = ("ctrl", "win")
-WECHAT_VOICE_TRIGGER_MODE = "hold"
-QIANWEN_VOICE_HOTKEY = ("rightctrl",)
-QIANWEN_VOICE_TRIGGER_MODE = "toggle"
-DEFAULT_VOICE_HOTKEY = CODEX_VOICE_HOTKEY
-PRESET_ORDER = ("codex", "workbuddy", "wechat", "qianwen", "obsidian")
+YOUTUBE_VOICE_HOTKEY = ("ctrl", "shift", "y")
+YOUTUBE_VOICE_TRIGGER_MODE = "hold"
+IE_VOICE_HOTKEY = ("ctrl", "shift", "e")
+IE_VOICE_TRIGGER_MODE = "hold"
+OBSIDIAN_VOICE_HOTKEY = ("rightalt",)
+OBSIDIAN_VOICE_TRIGGER_MODE = "hold"
+DEFAULT_VOICE_HOTKEY = OBSIDIAN_VOICE_HOTKEY
+PRESET_ORDER = ("youtube", "ie", "obsidian")
 # The name that the window shows for a profile of the factory.
 PRESET_NAMES = {
-    "codex": "Codex",
-    "workbuddy": "WorkBuddy",
-    "wechat": "WeChat",
-    "qianwen": "Qianwen",
+    "youtube": "YouTube",
+    "ie": "IE",
     "obsidian": "Obsidian",
 }
 # The applications that carry a profile of the factory.
@@ -268,41 +264,17 @@ DEFAULT_BUTTON_BINDINGS = {
     "tv": [{"type": "hotkey", "keys": ["alt", "esc"]}],
 }
 
-CODEX_START_COMMAND = (
-    "$app = Get-StartApps | Where-Object { $_.Name -in @('Codex', 'ChatGPT') } "
-    "| Select-Object -First 1; "
-    "if ($app) { Start-Process ('shell:AppsFolder\\' + $app.AppID) } "
-    "else { try { Start-Process 'codex:' -ErrorAction Stop } "
-    "catch { Start-Process 'codex.exe' } }"
-)
+# YouTube はブラウザでiemann。既是のブラウザで開く。
+YOUTUBE_START_COMMAND = "Start-Process 'https://www.youtube.com'"
 
-WORKBUDDY_START_COMMAND = (
-    "$app = Get-StartApps | Where-Object { $_.Name -eq 'WorkBuddy' } "
-    "| Select-Object -First 1; "
-    "if ($app) { Start-Process ('shell:AppsFolder\\' + $app.AppID) } "
-    "else { try { Start-Process 'workbuddy:' -ErrorAction Stop } "
-    "catch { Start-Process 'WorkBuddy.exe' } }"
-)
-
-WECHAT_START_COMMAND = (
-    "$app = Get-StartApps | Where-Object { $_.Name -in @('微信', 'WeChat') } "
-    "| Select-Object -First 1; "
-    "if ($app) { Start-Process ('shell:AppsFolder\\' + $app.AppID) } "
-    "else { $paths = @("
-    "(Join-Path $env:ProgramFiles 'Tencent\\WeChat\\WeChat.exe'), "
-    "(Join-Path ${env:ProgramFiles(x86)} 'Tencent\\WeChat\\WeChat.exe'), "
-    "(Join-Path $env:LOCALAPPDATA 'Tencent\\WeChat\\WeChat.exe')"
+# Internet Explorer。退休で見えないこともあるので、场所で探す。
+IE_START_COMMAND = (
+    "$paths = @("
+    "(Join-Path $env:ProgramFiles 'Internet Explorer\\iexplore.exe'), "
+    "(Join-Path ${env:ProgramFiles(x86)} 'Internet Explorer\\iexplore.exe')"
     ") | Where-Object { $_ -and (Test-Path $_) }; "
     "$exe = $paths | Select-Object -First 1; "
-    "if ($exe) { Start-Process $exe } else { Start-Process 'WeChat.exe' } }"
-)
-
-QIANWEN_START_COMMAND = (
-    "$app = Get-StartApps | Where-Object { $_.Name -in @('千问办公', 'QwenWork') } "
-    "| Select-Object -First 1; "
-    "if ($app) { Start-Process ('shell:AppsFolder\\' + $app.AppID) } "
-    "else { try { Start-Process 'qwenwork:' -ErrorAction Stop } "
-    "catch { Start-Process 'QwenWork.exe' } }"
+    "if ($exe) { Start-Process $exe } else { Start-Process 'iexplore.exe' }"
 )
 
 
@@ -319,10 +291,29 @@ OBSIDIAN_START_COMMAND = (
 )
 
 
-def codex_button_bindings() -> dict:
+def _browser_button_bindings() -> dict:
+    """The buttons of a browser.
+
+    The pages are moved with the page keys, and the way back is alt and
+    the left arrow.  The video is played with the volume keys.
+    """
+
     bindings = copy.deepcopy(DEFAULT_BUTTON_BINDINGS)
+    bindings["up"] = [{"type": "hotkey", "keys": ["pageup"]}]
+    bindings["down"] = [{"type": "hotkey", "keys": ["pagedown"]}]
+    bindings["left"] = [{"type": "hotkey", "keys": ["alt", "left"]}]
+    bindings["right"] = [{"type": "hotkey", "keys": ["alt", "right"]}]
+    bindings["back"] = [{"type": "hotkey", "keys": ["alt", "left"]}]
+    bindings["home"] = [{"type": "hotkey", "keys": ["ctrl", "home"]}]
+    bindings["menu"] = [{"type": "hotkey", "keys": ["esc"]}]
+    bindings["tv"] = [{"type": "hotkey", "keys": ["f11"]}]
+    return bindings
+
+
+def youtube_button_bindings() -> dict:
+    bindings = _browser_button_bindings()
     bindings["mic"] = [
-        {"type": "hotkey", "keys": list(CODEX_VOICE_HOTKEY)}
+        {"type": "hotkey", "keys": list(YOUTUBE_VOICE_HOTKEY)}
     ]
     bindings["power"] = [
         {
@@ -334,12 +325,37 @@ def codex_button_bindings() -> dict:
                 "-WindowStyle",
                 "Hidden",
                 "-Command",
-                CODEX_START_COMMAND,
+                YOUTUBE_START_COMMAND,
             ],
-            "label": "打开 Codex",
+            "label": "打开 YouTube",
         }
     ]
-    bindings["menu"] = [{"type": "hotkey", "keys": ["esc"]}]
+    # 视频は_media Allocで brighter。
+    bindings["volume_up"] = [{"type": "hotkey", "keys": ["volume_up"]}]
+    bindings["volume_down"] = [{"type": "hotkey", "keys": ["volume_down"]}]
+    return bindings
+
+
+def ie_button_bindings() -> dict:
+    bindings = _browser_button_bindings()
+    bindings["mic"] = [
+        {"type": "hotkey", "keys": list(IE_VOICE_HOTKEY)}
+    ]
+    bindings["power"] = [
+        {
+            "type": "command",
+            "args": [
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                IE_START_COMMAND,
+            ],
+            "label": "打开 IE",
+        }
+    ]
     return bindings
 
 

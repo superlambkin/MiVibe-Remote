@@ -505,6 +505,9 @@ def battery(fresh: bool = False, watch: bool = False) -> dict:
         return {"battery": None, "error": "the glasses did not answer", "bluetooth": False}
     return {
         "battery": answer.get("battery"),
+        "charging": answer.get("charging")
+        if isinstance(answer.get("charging"), bool)
+        else None,
         "error": str(answer.get("error") or ""),
         # 電池と接続は別物。電池が読めなくても、グラスはそこにいる。
         "bluetooth": bool(answer.get("bluetooth")),
