@@ -129,6 +129,8 @@ a = Analysis(
         "aiglasses_native",
         "aiglasses.cli",
         "aiglasses.config",
+        # The logs are kept small, so this part is needed as well.
+        "aiglasses.log_rotation",
         "aiglasses.schema",
         "aiglasses.live",
         "aiglasses.live.audio_io",

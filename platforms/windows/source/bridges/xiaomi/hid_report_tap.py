@@ -241,6 +241,13 @@ class XiaomiHidReportTap:
         folder = app_data / "MiVibeRemote" / "logs"
         try:
             folder.mkdir(parents=True, exist_ok=True)
+            # このログは際限なく増えるので、古い部分を落としてから開く。
+            try:
+                from standalone.log_rotation import trim_the_log
+
+                trim_the_log(folder / "bridge.log")
+            except Exception:  # noqa: BLE001 - the log is a bonus
+                pass
             return (folder / "bridge.log").open("a", encoding="utf-8")
         except OSError:
             return None

@@ -58,7 +58,13 @@ APP_VERSION = "0.7.28"
 
 def _log(message: str) -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    with (LOG_DIR / "host.log").open("a", encoding="utf-8") as stream:
+    path = LOG_DIR / "host.log"
+    # プログラムは数秒ごとに1行書くので、ログはそのままでは際限なく
+    # 大きくなる。だから新しい部分を残して小さくする。
+    from standalone.log_rotation import trim_the_log
+
+    trim_the_log(path)
+    with path.open("a", encoding="utf-8") as stream:
         stream.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n")
 
 
@@ -75,6 +81,10 @@ class Workers:
         from runtime_launcher import role_command
 
         LOG_DIR.mkdir(parents=True, exist_ok=True)
+        # ワーカーの出力は際限なく増えるので、古い部分を落としておく。
+        from standalone.log_rotation import trim_the_log
+
+        trim_the_log(log_path)
         stream = log_path.open("a", encoding="utf-8")
         environment = os.environ.copy()
         environment["PYTHONUTF8"] = "1"
@@ -98,6 +108,23 @@ class Workers:
         except Exception:
             process.kill()
 
+    def _keep_the_logs_small(self) -> None:
+        """Keep the logs of the workers small.
+
+        The workers write a line every few seconds, so the files would
+        grow for ever without this.
+        """
+
+        from standalone.log_rotation import trim_the_log
+
+        while True:
+            time.sleep(60.0)
+            for name in ("audio.log", "bridge.log"):
+                try:
+                    trim_the_log(LOG_DIR / name)
+                except Exception:  # noqa: BLE001 - the log is a bonus
+                    pass
+
     def start(self) -> None:
         with self._lock:
             self.stop()
@@ -110,6 +137,12 @@ class Workers:
                 LOG_DIR / "bridge.log",
             )
             _log(f"workers started audio={self.audio.pid} bridge={self.bridge.pid}")
+        thread = threading.Thread(
+            target=self._keep_the_logs_small,
+            name="mivibe-log-trim",
+            daemon=True,
+        )
+        thread.start()
 
     def stop(self) -> None:
         with self._lock:
