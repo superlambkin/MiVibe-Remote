@@ -7,15 +7,23 @@ import {
 } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, ConfirmDialog, Pill, PromptDialog, Toggle } from "../components/Primitives";
-import { IconEdit, IconX } from "../components/Icons";
+import {
+  IconArrowRight,
+  IconEdit,
+  IconPlus,
+  IconRefresh,
+  IconTrash,
+  IconX,
+} from "../components/Icons";
 import { errorWords } from "../components/errorWords";
 
 /**
- * The details of the profiles.
+ * Profile management cockpit.
  *
- * Every profile keeps the profile that the switch key activates and
- * whether the application is started after it.  The profiles of the user
- * are created, renamed and removed here.
+ * Top deck shows every built-in and custom profile with instant activation,
+ * next-switch summary, linked apps, and create/rename/delete controls.
+ * Below, a balanced 2-column workspace configures the switch-key transition
+ * matrix and automatic foreground-app tracking side by side.
  */
 export function PresetSection({
   active,
@@ -71,37 +79,44 @@ export function PresetSection({
       await load();
       onChanged();
     } catch (error) {
-      // A refused change must be shown, not swallowed.
       notify(errorWords(t, error), "error");
-      // 楽観的に変えた行を、サーバーの値に戻す。戻さないと、
-      // 断られた値がそのまま画面に残る。
       try {
         await load();
       } catch {
-        // 読み直しが失敗しても、知らせるべきことはもう知らせた。
+        // ignore reload error after notifying
       }
     } finally {
       setBusy(false);
     }
   };
 
+  const nameOf = (id: string) =>
+    names[id] ?? custom.find((item) => item.id === id)?.name ?? id;
+
+  const customById = new Map(custom.map((item) => [item.id, item]));
+  const rowByPreset = new Map(rows.map((row) => [row.preset, row]));
+  const appsByPreset = new Map<string, string[]>();
+  for (const entry of processes) {
+    const list = appsByPreset.get(entry.profile) ?? [];
+    list.push(entry.process);
+    appsByPreset.set(entry.profile, list);
+  }
+
+  const activatePreset = (presetId: string) =>
+    run(async () => {
+      await api.activatePreset(presetId);
+      notify(`${t("preset.switched")}: ${nameOf(presetId)}`, "ok");
+    });
+
   const saveTarget = (nextTarget: string, nextLaunch: boolean, preset = "") =>
     run(async () => {
       await api.setSwitchTarget(nextTarget, nextLaunch, preset);
     });
 
-  // The row changes right away, so the answer of the server does not have
-  // to arrive before the choice is visible.
   const changeRow = (preset: string, next: Partial<SwitchTargetRow>) => {
     setRows((current) =>
       current.map((row) => (row.preset === preset ? { ...row, ...next } : row))
     );
-  };
-
-  // The keys that are saved for a profile can be cleared, so the
-  // profile starts over without a key.
-  const clearKeys = (preset: string) => {
-    setPendingClearPreset(preset);
   };
 
   const executeClearKeys = async (preset: string) => {
@@ -113,34 +128,12 @@ export function PresetSection({
     });
   };
 
-  // The profiles that are in use now are kept as the ones that every
-  // new profile starts from.
   const saveAsDefaults = () =>
     run(async () => {
       const answer = await api.savePresetsAsDefaults();
-      notify(
-        `${t("preset.savedAsDefaults")} (${answer.count})`,
-        "ok"
-      );
+      notify(`${t("preset.savedAsDefaults")} (${answer.count})`, "ok");
       await load();
     });
-
-  const remove = (preset: CustomPreset) => {
-    setPendingDeletePreset(preset);
-  };
-
-  const create = () => {
-    setCreateDialogOpen(true);
-  };
-
-  const rename = (preset: CustomPreset) => {
-    setRenameTarget(preset);
-  };
-
-  // The name of a profile: the factory knows its own, and the user can
-  // name the profiles of their own.
-  const nameOf = (id: string) =>
-    names[id] ?? custom.find((item) => item.id === id)?.name ?? id;
 
   const toggleFollow = (enabled: boolean) =>
     run(async () => {
@@ -159,31 +152,172 @@ export function PresetSection({
     run(async () => {
       const result = await api.addForegroundProcess(newProfile);
       setProcesses(result.processes ?? []);
-      notify(
-        `${t("preset.processAdded")}: ${result.process}`,
-        "ok"
-      );
+      notify(`${t("preset.processAdded")}: ${result.process}`, "ok");
     });
 
   return (
-    <>
+    <div className="preset-page">
       <Card
-        title={t("preset.detailTitle")}
-        hint={t("preset.detailHint")}
-        aside={<Pill tone={active ? "ok" : "idle"}>{nameOf(active)}</Pill>}
-      >
-        <div className="switchtarget">
-          <div className="switchtarget__head">
-            <span className="field__label">{t("preset.switchTarget")}</span>
-            <span className="switchtarget__hint">
-              {t("preset.switchTargetHint")} {t("preset.switchTargetPerProfile")}
-            </span>
+        title={t("preset.overviewTitle")}
+        hint={`${t("preset.overviewHint")} ${t("preset.customTitle")}: ${custom.length} (${t("preset.customHint")})`}
+        aside={
+          <div className="preset-toolbar">
+            <button
+              type="button"
+              className="btn btn--primary btn--small inline-icon-text"
+              onClick={() => setCreateDialogOpen(true)}
+              disabled={busy}
+            >
+              <IconPlus size={13} />
+              <span>{t("preset.create")}</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn--small"
+              onClick={() => void saveAsDefaults()}
+              disabled={busy}
+              title={t("preset.saveAsDefaultsHint")}
+            >
+              {t("preset.saveAsDefaults")}
+            </button>
+            <button
+              type="button"
+              className="btn btn--small inline-icon-text"
+              onClick={() => void load()}
+              disabled={busy}
+              title={t("common.retry")}
+            >
+              <IconRefresh size={13} />
+              <span>{t("common.retry")}</span>
+            </button>
           </div>
+        }
+      >
+        <div className="preset-deck">
+          {presets.map((presetId) => {
+            const isActive = presetId === active;
+            const customItem = customById.get(presetId);
+            const row = rowByPreset.get(presetId);
+            const linkedApps = appsByPreset.get(presetId) ?? [];
+            const nextId = row?.target || presetId;
+            return (
+              <div
+                key={presetId}
+                className={`preset-card${isActive ? " preset-card--active" : ""}`}
+                data-testid={`preset-card-${presetId}`}
+              >
+                <div className="preset-card__top">
+                  <button
+                    type="button"
+                    className="preset-card__title-btn"
+                    onClick={() => {
+                      if (!isActive) void activatePreset(presetId);
+                    }}
+                    disabled={busy || isActive}
+                    title={isActive ? t("preset.active") : t("preset.usePreset")}
+                  >
+                    <span className="preset-card__name">{nameOf(presetId)}</span>
+                  </button>
+                  {isActive ? (
+                    <Pill tone="ok">{t("preset.active")}</Pill>
+                  ) : (
+                    <span className={`preset-kind${customItem ? " preset-kind--custom" : ""}`}>
+                      {customItem ? t("preset.kindCustom") : t("preset.kindBuiltin")}
+                    </span>
+                  )}
+                </div>
+
+                <div className="preset-card__meta">
+                  <span className="preset-card__flow">
+                    <span className="muted">{t("preset.targetShort")}</span>
+                    <IconArrowRight size={12} />
+                    <span className="mono">{nameOf(nextId)}</span>
+                  </span>
+                  {row?.launch ? (
+                    <span className="preset-chip">{t("preset.launchAfterShort")}</span>
+                  ) : null}
+                </div>
+
+                <div className="preset-card__apps">
+                  {linkedApps.length > 0 ? (
+                    linkedApps.map((appName) => (
+                      <span className="preset-chip preset-chip--app mono" key={appName}>
+                        {appName}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="preset-card__empty">{t("preset.noLinkedApp")}</span>
+                  )}
+                </div>
+
+                <div className="preset-card__foot">
+                  {!isActive ? (
+                    <button
+                      type="button"
+                      className="btn btn--small"
+                      onClick={() => void activatePreset(presetId)}
+                      disabled={busy}
+                    >
+                      {t("preset.usePreset")}
+                    </button>
+                  ) : (
+                    <span className="preset-card__active-note">● {t("preset.active")}</span>
+                  )}
+                  <div className="preset-card__tools">
+                    {customItem ? (
+                      <>
+                        <button
+                          type="button"
+                          className="preset__tool"
+                          onClick={() => setRenameTarget(customItem)}
+                          disabled={busy}
+                          title={t("preset.rename")}
+                          aria-label={t("preset.rename")}
+                        >
+                          <IconEdit size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="preset__tool preset__tool--danger"
+                          onClick={() => setPendingDeletePreset(customItem)}
+                          disabled={busy}
+                          title={t("preset.delete")}
+                          aria-label={t("preset.delete")}
+                        >
+                          <IconX size={13} />
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {custom.length === 0 ? (
+          <p className="muted" style={{ margin: "12px 0 0", fontSize: 12 }}>
+            {t("preset.noCustom")}
+          </p>
+        ) : null}
+      </Card>
+
+      <div className="preset-workspace">
+        <Card
+          title={t("preset.detailTitle")}
+          hint={t("preset.switchTarget")}
+          aside={<Pill tone={active ? "ok" : "idle"}>{nameOf(active)}</Pill>}
+        >
+          <p className="switchtarget__hint" style={{ marginTop: 0, marginBottom: 12 }}>
+            {t("preset.switchTargetHint")} {t("preset.switchTargetPerProfile")}
+          </p>
           {rows.length > 0 ? (
             <div className="switchrows">
               {rows.map((row) => (
-                <div className="switchrow" key={row.preset}>
+                <div className="switchrow switchrow--matrix" key={row.preset}>
                   <span className="switchrow__name">{nameOf(row.preset)}</span>
+                  <span className="switchrow__arrow" aria-hidden="true">
+                    <IconArrowRight size={13} />
+                  </span>
                   <select
                     className="input input--mono switchrow__select"
                     value={row.target || row.preset}
@@ -205,174 +339,136 @@ export function PresetSection({
                       checked={row.launch}
                       onChange={(event) => {
                         changeRow(row.preset, { launch: event.target.checked });
-                        saveTarget(
-                          row.target,
-                          event.target.checked,
-                          row.preset
-                        );
+                        saveTarget(row.target, event.target.checked, row.preset);
                       }}
                       disabled={busy}
                     />
                     <span>{t("preset.launchAfterShort")}</span>
                   </label>
                   <button
-                    className="preset__tool"
-                    onClick={() => clearKeys(row.preset)}
+                    type="button"
+                    className="preset__tool preset__tool--danger"
+                    onClick={() => setPendingClearPreset(row.preset)}
                     disabled={busy}
                     title={t("preset.clearKeys")}
+                    aria-label={t("preset.clearKeys")}
                   >
-                    ⌫
+                    <IconTrash size={13} />
                   </button>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="actions">
-              {presets.map((preset) => (
-                <button
-                  key={preset}
-                  className={`actions__button${
-                    preset === target ? " actions__button--active" : ""
-                  }`}
-                  onClick={() => saveTarget(preset, launch)}
+            <>
+              <div className="actions">
+                {presets.map((preset) => (
+                  <button
+                    type="button"
+                    key={preset}
+                    className={`actions__button${
+                      preset === target ? " actions__button--active" : ""
+                    }`}
+                    onClick={() => saveTarget(preset, launch)}
+                    disabled={busy}
+                  >
+                    {nameOf(preset)}
+                  </button>
+                ))}
+              </div>
+              <label className="picker__launch" style={{ marginTop: 12 }}>
+                <input
+                  type="checkbox"
+                  checked={launch}
+                  onChange={(event) => saveTarget(target, event.target.checked)}
                   disabled={busy}
-                >
-                  {nameOf(preset)}
-                </button>
+                />
+                <span>
+                  {t("preset.launchAfter")}{" "}
+                  <span className="muted">{t("preset.launchAfterHint")}</span>
+                </span>
+              </label>
+            </>
+          )}
+        </Card>
+
+        <Card title={t("preset.processTitle")} hint={t("preset.processHint")}>
+          <div className="preset-follow-bar">
+            <Toggle
+              checked={follow}
+              onChange={(next) => void toggleFollow(next)}
+              title={t("preset.followTitle")}
+              hint={t("preset.followHint")}
+            />
+          </div>
+
+          {processes.length > 0 ? (
+            <div className="switchrows" style={{ marginTop: 14 }}>
+              {processes.map((row) => (
+                <div className="switchrow switchrow--process" key={row.process}>
+                  <span className="switchrow__name mono">{row.process}</span>
+                  <span className="switchrow__arrow" aria-hidden="true">
+                    <IconArrowRight size={13} />
+                  </span>
+                  <select
+                    className="input input--mono switchrow__select"
+                    value={row.profile}
+                    onChange={(event) =>
+                      void changeProcess(row.process, event.target.value)
+                    }
+                    disabled={busy}
+                  >
+                    {presets.map((preset) => (
+                      <option key={preset} value={preset}>
+                        {nameOf(preset)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="preset__tool preset__tool--danger"
+                    onClick={() => void changeProcess(row.process, "")}
+                    disabled={busy}
+                    title={t("preset.processRemove")}
+                    aria-label={t("preset.processRemove")}
+                  >
+                    <IconX size={13} />
+                  </button>
+                </div>
               ))}
             </div>
-          )}
-          {rows.length === 0 ? (
-            <label className="picker__launch" style={{ marginTop: 12 }}>
-              <input
-                type="checkbox"
-                checked={launch}
-                onChange={(event) => saveTarget(target, event.target.checked)}
-                disabled={busy}
-              />
-              <span>
-                {t("preset.launchAfter")}{" "}
-                <span className="muted">{t("preset.launchAfterHint")}</span>
-              </span>
-            </label>
-          ) : null}
-        </div>
-      </Card>
-
-      <Card title={t("preset.followTitle")} hint={t("preset.followHint")}>
-        <Toggle
-          checked={follow}
-          onChange={(next) => void toggleFollow(next)}
-          title={t("preset.followTitle")}
-          hint={t("preset.followHint")}
-        />
-      </Card>
-
-      <Card title={t("preset.processTitle")} hint={t("preset.processHint")}>
-        {processes.length > 0 ? (
-          <div className="switchrows">
-            {processes.map((row) => (
-              <div className="switchrow" key={row.process}>
-                <span className="switchrow__name">{row.process}</span>
-                <select
-                  className="input input--mono switchrow__select"
-                  value={row.profile}
-                  onChange={(event) =>
-                    void changeProcess(row.process, event.target.value)
-                  }
-                  disabled={busy}
-                >
-                  {presets.map((preset) => (
-                    <option key={preset} value={preset}>
-                      {nameOf(preset)}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className="preset__tool"
-                  onClick={() => void changeProcess(row.process, "")}
-                  disabled={busy}
-                  title={t("preset.processRemove")}
-                >
-                  <IconX size={13} />
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="muted">{t("preset.processEmpty")}</p>
-        )}
-        <div className="actions" style={{ marginTop: 14 }}>
-          <select
-            className="input input--mono switchrow__select"
-            value={newProfile}
-            onChange={(event) => setNewProfile(event.target.value)}
-            disabled={busy || presets.length === 0}
-          >
-            <option value="">{t("preset.processChoose")}</option>
-            {presets.map((preset) => (
-              <option key={preset} value={preset}>
-                {nameOf(preset)}
-              </option>
-            ))}
-          </select>
-          <button
-            className="btn btn--small"
-            onClick={() => void addCurrentApp()}
-            disabled={busy || !newProfile}
-          >
-            {t("preset.addCurrent")}
-          </button>
-        </div>
-      </Card>
-
-      <Card title={t("preset.customTitle")} hint={t("preset.customHint")}>
-        <div className="actions">
-          {custom.length > 0 ? (
-            custom.map((preset) => (
-              <span className="preset__entry" key={preset.id}>
-                <span className="preset__name">{preset.name}</span>
-                <button
-                  className="preset__tool"
-                  onClick={() => rename(preset)}
-                  disabled={busy}
-                  title={t("preset.rename")}
-                >
-                  <IconEdit size={13} />
-                </button>
-                <button
-                  className="preset__tool"
-                  onClick={() => remove(preset)}
-                  disabled={busy}
-                  title={t("preset.delete")}
-                >
-                  <IconX size={13} />
-                </button>
-              </span>
-            ))
           ) : (
-            <span className="muted">{t("preset.noCustom")}</span>
+            <p className="muted" style={{ marginTop: 14 }}>
+              {t("preset.processEmpty")}
+            </p>
           )}
-          <button className="btn btn--small" onClick={create} disabled={busy}>
-            {t("preset.create")}
-          </button>
-          <button
-            className="btn btn--small"
-            onClick={() => void saveAsDefaults()}
-            disabled={busy}
-            title={t("preset.saveAsDefaultsHint")}
-          >
-            {t("preset.saveAsDefaults")}
-          </button>
-          <button
-            className="btn btn--small"
-            onClick={() => void load()}
-            disabled={busy}
-          >
-            {t("common.retry")}
-          </button>
-        </div>
-      </Card>
+
+          <div className="process-add">
+            <select
+              className="input input--mono switchrow__select"
+              value={newProfile}
+              onChange={(event) => setNewProfile(event.target.value)}
+              disabled={busy || presets.length === 0}
+            >
+              <option value="">{t("preset.processChoose")}</option>
+              {presets.map((preset) => (
+                <option key={preset} value={preset}>
+                  {nameOf(preset)}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn btn--small inline-icon-text"
+              onClick={() => void addCurrentApp()}
+              disabled={busy || !newProfile}
+            >
+              <IconPlus size={13} />
+              <span>{t("preset.addCurrent")}</span>
+            </button>
+          </div>
+        </Card>
+      </div>
+
       <ConfirmDialog
         open={pendingClearPreset !== null}
         title={t("preset.clearKeys")}
@@ -434,6 +530,6 @@ export function PresetSection({
         }}
         onCancel={() => setRenameTarget(null)}
       />
-    </>
+    </div>
   );
 }

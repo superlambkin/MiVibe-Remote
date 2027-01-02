@@ -32,6 +32,11 @@ vi.mock("../api/client", async () => {
         presets: ["codex", "obsidian"],
         count: 2,
       })),
+      activatePreset: vi.fn(async (preset: string) => ({
+        preset,
+        presets: ["codex", "obsidian"],
+        launched: "",
+      })),
     },
   };
 });
@@ -59,6 +64,18 @@ describe("the profiles of the user", () => {
 
     await waitFor(() => {
       expect(api.savePresetsAsDefaults).toHaveBeenCalled();
+    });
+  });
+
+  it("renders the overview cards and switches active preset directly", async () => {
+    renderPresets();
+
+    const obsidianCard = await screen.findByTestId("preset-card-obsidian");
+    expect(obsidianCard).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "このプリセットを使う" }));
+    await waitFor(() => {
+      expect(api.activatePreset).toHaveBeenCalledWith("obsidian");
     });
   });
 });

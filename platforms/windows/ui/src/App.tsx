@@ -4,7 +4,7 @@ import { sameConfig } from "./configChanged";
 import { I18nProvider, LANGUAGES, useI18n, type Language } from "./i18n";
 import { glassesBatteryText } from "./components/glassesStrip";
 import { Toast } from "./components/Primitives";
-import { IconBook, IconCamera, IconGlobe, IconWrench } from "./components/Icons";
+import { IconBook, IconCamera, IconGlobe, IconLoader, IconRefresh, IconWrench, IconZap } from "./components/Icons";
 import { ButtonsSection } from "./sections/ButtonsSection";
 import { SettingsSection } from "./sections/SettingsSection";
 import { DoctorSection } from "./sections/DoctorSection";
@@ -50,7 +50,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.7.27";
+const FALLBACK_VERSION = "0.7.28";
 
 function readStoredTheme(): Theme {
   try {
@@ -101,6 +101,7 @@ function Shell() {
   const [showWifiPrompt, setShowWifiPrompt] = useState(false);
   const [wifiPromptBusy, setWifiPromptBusy] = useState(false);
   const [wifiAlreadyConnected, setWifiAlreadyConnected] = useState(false);
+  const [stripBusy, setStripBusy] = useState<"glasses" | "wifi" | "live" | null>(null);
   const prevGlassesBtRef = useRef(false);
   const wifiPromptDismissedRef = useRef(false);
   // While a mapping is being edited the poll must not overwrite it.
@@ -442,12 +443,87 @@ function Shell() {
     liveTone = "off";
   }
 
+  const handleStripRefreshGlasses = useCallback(async () => {
+    if (stripBusy) return;
+    setStripBusy("glasses");
+    try {
+      const res = await api.refreshGlasses?.();
+      await loadState();
+      const bat = typeof res?.battery === "number" ? ` · ${res.battery}%` : "";
+      const bleLabel = res?.bluetooth ? t("status.connected") : t("status.notConnected");
+      notify(`${t("status.glassesRefreshed")}: ${bleLabel}${bat}`, "ok");
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    } finally {
+      setStripBusy(null);
+    }
+  }, [loadState, notify, stripBusy, t]);
+
+  const handleStripToggleWifi = useCallback(async () => {
+    if (stripBusy) return;
+    const currentlyConnected = Boolean(state?.glasses_wifi?.connected);
+    setStripBusy("wifi");
+    try {
+      const res = currentlyConnected
+        ? await api.disconnectGlassesWifi?.()
+        : await api.connectGlassesWifi?.();
+      if (res && !res.ok) {
+        notify(`${t("glass.btPromptFailed")}: ${res.error || ""}`, "error");
+      } else {
+        notify(
+          currentlyConnected
+            ? t("status.wifiDisconnectedToast")
+            : t("status.wifiConnectedToast"),
+          "ok"
+        );
+      }
+      await loadState();
+    } catch (error) {
+      notify(`${t("glass.btPromptFailed")}: ${(error as Error).message}`, "error");
+    } finally {
+      setStripBusy(null);
+    }
+  }, [loadState, notify, state?.glasses_wifi?.connected, stripBusy, t]);
+
+  const handleStripToggleLive = useCallback(async () => {
+    if (stripBusy) return;
+    const isRunning =
+      liveStatus?.status === "live" ||
+      liveStatus?.status === "starting" ||
+      liveStatus?.status === "connecting" ||
+      liveStatus?.status === "reconnecting";
+    setStripBusy("live");
+    try {
+      const res = isRunning
+        ? await api.glassLiveStop?.()
+        : await api.glassLiveStart?.("manual");
+      if (res && !res.ok) {
+        notify(`${t("common.error")}: ${res.error || ""}`, "error");
+      } else {
+        notify(
+          isRunning ? t("status.liveStoppedToast") : t("status.liveStartedToast"),
+          "ok"
+        );
+      }
+      const next = await api.glassLiveStatus?.().catch(() => null);
+      if (next) setLiveStatus(next);
+    } catch (error) {
+      notify(`${t("common.error")}: ${(error as Error).message}`, "error");
+    } finally {
+      setStripBusy(null);
+    }
+  }, [liveStatus?.status, notify, stripBusy, t]);
+
   const strip: Array<{
     label: string;
     alive: boolean;
     tone?: "ok" | "warn" | "error" | "off";
     text?: string;
     title?: string;
+    testId?: string;
+    busy?: boolean;
+    actionKind?: "refresh" | "toggle";
+    onClick?: () => void;
   }> = [
     { label: t("status.bridge"), alive: Boolean(status.bridge_alive) },
     { label: t("status.audio"), alive: Boolean(status.audio_alive) },
@@ -473,6 +549,11 @@ function Shell() {
         t("status.connected"),
         t("status.notConnected")
       ),
+      title: t("status.clickRefreshGlasses"),
+      testId: "strip-glasses-battery",
+      busy: stripBusy === "glasses",
+      actionKind: "refresh",
+      onClick: () => void handleStripRefreshGlasses(),
     },
     {
       label: t("status.glassesBle"),
@@ -482,19 +563,43 @@ function Shell() {
         : glassesBleConnected
           ? t("status.connected")
           : t("status.notConnected"),
+      title: t("status.clickRefreshGlasses"),
+      testId: "strip-glasses-ble",
+      busy: stripBusy === "glasses",
+      actionKind: "refresh",
+      onClick: () => void handleStripRefreshGlasses(),
     },
     {
       label: t("status.glassesWifi"),
       alive: glassesWifiConnected,
       text: glassesWifiConnected ? t("status.connected") : t("status.notConnected"),
-      title: glassesWifiSsid || undefined,
+      title: glassesWifiSsid
+        ? `${glassesWifiSsid} · ${glassesWifiConnected ? t("status.clickDisconnectWifi") : t("status.clickConnectWifi")}`
+        : glassesWifiConnected
+          ? t("status.clickDisconnectWifi")
+          : t("status.clickConnectWifi"),
+      testId: "strip-glasses-wifi",
+      busy: stripBusy === "wifi",
+      actionKind: "toggle",
+      onClick: () => void handleStripToggleWifi(),
     },
     {
       label: t("status.liveCall"),
       alive: liveTone === "ok" || liveTone === "warn",
       tone: liveTone,
       text: liveText,
-      title: liveTitle || undefined,
+      title: liveTitle
+        ? `${liveTitle} · ${liveStatus?.status === "live" ? t("status.clickStopLive") : t("status.clickStartLive")}`
+        : liveStatus?.status === "live" ||
+            liveStatus?.status === "starting" ||
+            liveStatus?.status === "connecting" ||
+            liveStatus?.status === "reconnecting"
+          ? t("status.clickStopLive")
+          : t("status.clickStartLive"),
+      testId: "strip-live-call",
+      busy: stripBusy === "live",
+      actionKind: "toggle",
+      onClick: () => void handleStripToggleLive(),
     },
     {
       label: t("preset.active"),
@@ -627,19 +732,53 @@ function Shell() {
                   : stateTone === "off"
                     ? " strip__value--off"
                     : "";
+            const inner = (
+              <>
+                <span className="strip__label">
+                  <span className={`strip__dot strip__dot--${stateTone}`} aria-hidden="true" />
+                  <span className="strip__label-text">{item.label}</span>
+                  {item.onClick ? (
+                    <span className="strip__action" aria-hidden="true">
+                      {item.busy ? (
+                        <IconLoader size={11} />
+                      ) : item.actionKind === "refresh" ? (
+                        <IconRefresh size={11} />
+                      ) : (
+                        <IconZap size={11} />
+                      )}
+                    </span>
+                  ) : null}
+                </span>
+                <span className={`strip__value num${toneClass}`}>
+                  {item.text ?? (item.alive ? t("status.running") : t("status.stopped"))}
+                </span>
+              </>
+            );
+            if (item.onClick) {
+              return (
+                <button
+                  type="button"
+                  key={item.label}
+                  data-testid={item.testId}
+                  className={`strip__item strip__item--${stateTone} strip__item--interactive${
+                    item.busy ? " strip__item--busy" : ""
+                  }`}
+                  title={item.title}
+                  aria-busy={item.busy || undefined}
+                  disabled={stripBusy !== null}
+                  onClick={item.onClick}
+                >
+                  {inner}
+                </button>
+              );
+            }
             return (
               <div
                 className={`strip__item strip__item--${stateTone}`}
                 key={item.label}
                 title={item.title}
               >
-                <span className="strip__label">
-                  <span className={`strip__dot strip__dot--${stateTone}`} aria-hidden="true" />
-                  <span className="strip__label-text">{item.label}</span>
-                </span>
-                <span className={`strip__value num${toneClass}`}>
-                  {item.text ?? (item.alive ? t("status.running") : t("status.stopped"))}
-                </span>
+                {inner}
               </div>
             );
           })}
