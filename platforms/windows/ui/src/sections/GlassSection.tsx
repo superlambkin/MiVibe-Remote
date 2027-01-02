@@ -456,7 +456,8 @@ export function GlassSection({
   })();
 
   return (
-    <>
+    <div className="glass-cockpit">
+      <div className="glass-cockpit__left">
       <div className="glass-hero-grid">
         <Card
           title={t("glass.wifiStateTitle")}
@@ -988,7 +989,8 @@ export function GlassSection({
           </div>
         ) : null}
       </Card>
-
+      </div>
+      <div className="glass-cockpit__right">
       <Card
         title={t("glass.capturesTitle")}
         hint={capturesDir}
@@ -1141,6 +1143,7 @@ export function GlassSection({
           <p className="muted">{t("glass.noCaptures")}</p>
         )}
       </Card>
+      </div>
 
       {opened
         ? createPortal(
@@ -1233,6 +1236,6 @@ export function GlassSection({
         onConfirm={() => void executeDeleteChosen()}
         onCancel={() => setConfirmDeleteOpen(false)}
       />
-    </>
+    </div>
   );
 }

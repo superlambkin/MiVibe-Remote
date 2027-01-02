@@ -48,11 +48,17 @@
 
 .strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
-  gap: 7px;
-  padding: 8px 22px;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px 20px;
   background: color-mix(in srgb, var(--ink-950) 42%, transparent);
   border-bottom: 1px solid var(--line-faint);
+}
+
+@media (max-width: 1080px) {
+  .strip {
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  }
 }
 
 .strip__item {
@@ -60,9 +66,9 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 7px 11px;
-  border-radius: 10px;
+  gap: 1px;
+  padding: 5px 9px;
+  border-radius: 9px;
   border: 1px solid var(--line-soft);
   background: linear-gradient(
     160deg,
@@ -157,17 +163,20 @@
 
 .preset-deck {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-  gap: 9px;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 7px;
+  max-height: clamp(110px, calc(100vh - 460px), 240px);
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .preset-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 10px;
   border: 1px solid var(--line-soft);
   background: linear-gradient(
     160deg,
@@ -413,7 +422,7 @@
 
 .strip__value {
   font-family: var(--font-display);
-  font-size: 13.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--mint);
   white-space: nowrap;
@@ -568,7 +577,7 @@
   border-radius: var(--radius);
   overflow-x: hidden;
   overflow-y: auto;
-  max-height: clamp(220px, calc(100vh - 260px), 560px);
+  max-height: clamp(180px, calc(100vh - 230px), 560px);
 }
 
 .monitor__row {
@@ -677,20 +686,20 @@
 }
 
 .guide--compact {
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 9px;
-  max-height: clamp(220px, calc(100vh - 380px), 520px);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+  max-height: clamp(145px, calc(100vh - 405px), 520px);
   overflow-y: auto;
   padding-right: 4px;
 }
 
 .guide--compact .guide__item {
-  padding: 9px 11px;
-  gap: 4px;
+  padding: 8px 10px;
+  gap: 3px;
 }
 
 .release-list {
-  max-height: clamp(220px, calc(100vh - 380px), 520px);
+  max-height: clamp(145px, calc(100vh - 405px), 520px);
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -788,8 +797,8 @@
 .switchrows {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  max-height: clamp(180px, calc(100vh - 430px), 390px);
+  gap: 6px;
+  max-height: clamp(140px, calc(100vh - 410px), 380px);
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -916,7 +925,7 @@
   border-radius: var(--radius-sm);
   overflow-x: hidden;
   overflow-y: auto;
-  max-height: clamp(160px, calc(100vh - 515px), 410px);
+  max-height: clamp(95px, calc(100vh - 605px), 410px);
 }
 
 .savedlist__row {
@@ -997,10 +1006,10 @@
 /* a hint that explains what to do with the remote itself */
 .hintbox {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: flex-start;
-  margin-top: 16px;
-  padding: 13px 15px;
+  margin-top: 10px;
+  padding: 9px 12px;
   border: 1px solid var(--line-faint);
   border-left: 3px solid var(--sky);
   border-radius: var(--radius-sm);
@@ -1038,16 +1047,47 @@
 
 /* ------------------------------------------------------- the AI glasses */
 
+.glass-cockpit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(300px, 0.92fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+
+.glass-cockpit__left,
+.glass-cockpit__right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.glass-cockpit__right .card {
+  margin-bottom: 0;
+}
+
+.glass-cockpit__left .card:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 1120px) {
+  .glass-cockpit {
+    grid-template-columns: 1fr;
+  }
+}
+
 .glass-hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-  gap: 18px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 10px;
   align-items: stretch;
 }
 
 .glass-hero-grid > .card {
   display: flex;
   flex-direction: column;
+  padding: 10px 14px;
+  margin-bottom: 10px;
 }
 
 @media (max-width: 1080px) {
@@ -1181,11 +1221,11 @@
 
 .glassgroup__fields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 10px;
-  margin-top: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin-top: 4px;
   min-width: 0;
-  max-height: clamp(200px, calc(100vh - 410px), 470px);
+  max-height: clamp(160px, calc(100vh - 445px), 520px);
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -1351,10 +1391,10 @@
 
 .gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
-  gap: 10px;
-  margin-top: 8px;
-  max-height: clamp(220px, calc(100vh - 320px), 520px);
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+  max-height: clamp(150px, calc(100vh - 405px), 640px);
   overflow-y: auto;
   padding-right: 4px;
 }
