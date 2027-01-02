@@ -185,11 +185,14 @@ export function ChatSection({
       .then((st) => {
         if (!alive || !st) return;
         setLiveStatus(st);
-        setLiveActive(
+        const isUp =
           st.status === "live" ||
-            st.status === "connecting" ||
-            st.status === "reconnecting"
-        );
+          st.status === "connecting" ||
+          st.status === "reconnecting";
+        setLiveActive(isUp);
+        if (st.status === "live") {
+          setActivity((cur) => (cur === "idle" ? "listening" : cur));
+        }
       })
       .catch(() => undefined);
     void api
@@ -247,7 +250,11 @@ export function ChatSection({
         st.status === "connecting" ||
         st.status === "reconnecting";
       setLiveActive(isUp);
-      if (!isUp) {
+      if (isUp) {
+        if (st.status === "live") {
+          setActivity((cur) => (cur === "idle" ? "listening" : cur));
+        }
+      } else {
         clearCaptureTimer();
         setActivity("idle");
         setStreamingText("");
