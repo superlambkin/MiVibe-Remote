@@ -105,9 +105,14 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   align-items: start;
-  max-height: clamp(140px, calc(100vh - 360px), 560px);
+  max-height: clamp(140px, calc(100vh - 340px), 620px);
   overflow-y: auto;
   padding-right: 2px;
+}
+
+.logs-grid > .card:has(details[open]) {
+  grid-column: 1 / -1;
+  order: 1;
 }
 
 /* 2-column viewport-fit Settings cockpit */
