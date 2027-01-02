@@ -405,26 +405,47 @@ export function GlassSection({
     });
   };
 
+  const [tryStatus, setTryStatus] = useState<{
+    tone: "idle" | "ok" | "error";
+    text: string;
+  } | null>(null);
+
   // The three things of the glasses are tried from here, so the user
   // can see that they work without leaving the screen.
   const tryGlass = (way: "ble" | "wifi" | "agent") =>
     run(async () => {
-      const question = way === "agent" ? t("glass.tryQuestion") : "";
-      const answer = await api.tryGlass(way, question);
-      if (answer.error || !answer.ok) {
-        notify(
-          `${t("glass.tryFailed")}: ${answer.error || t("glass.tryNothing")}`,
-          "error"
-        );
-        return;
+      const label =
+        way === "ble"
+          ? t("glass.tryBle")
+          : way === "wifi"
+            ? t("glass.tryWifi")
+            : t("glass.tryAgent");
+      setTryStatus({ tone: "idle", text: `${label}…` });
+      try {
+        const question = way === "agent" ? t("glass.tryQuestion") : "";
+        const answer = await api.tryGlass(way, question);
+        if (answer.error || !answer.ok) {
+          const msg = `${t("glass.tryFailed")}: ${answer.error || t("glass.tryNothing")}`;
+          setTryStatus({ tone: "error", text: msg });
+          notify(msg, "error");
+          return;
+        }
+        if (way === "agent") {
+          const msg = `${t("glass.tryAgentOk")}: ${answer.answer}`;
+          setTryStatus({ tone: "ok", text: msg });
+          notify(msg, "ok");
+          return;
+        }
+        const msg = `${t("glass.tryPhotoOk")}: ${answer.name}`;
+        setTryStatus({ tone: "ok", text: msg });
+        notify(msg, "ok");
+        // The picture that was just taken is shown right away.
+        await load();
+      } catch (err) {
+        const msg = `${t("glass.tryFailed")}: ${errorWords(t, err)}`;
+        setTryStatus({ tone: "error", text: msg });
+        notify(msg, "error");
       }
-      if (way === "agent") {
-        notify(`${t("glass.tryAgentOk")}: ${answer.answer}`, "ok");
-        return;
-      }
-      notify(`${t("glass.tryPhotoOk")}: ${answer.name}`, "ok");
-      // The picture that was just taken is shown right away.
-      await load();
     });
 
   const testAgent = async () => {
@@ -597,6 +618,19 @@ export function GlassSection({
               <span>{t("glass.tryAgent")}</span>
             </button>
           </div>
+          {tryStatus ? (
+            <div
+              role={tryStatus.tone === "error" ? "alert" : "status"}
+              className={
+                tryStatus.tone === "error"
+                  ? "logline logline--error"
+                  : "muted"
+              }
+              style={{ marginTop: 8, fontSize: 12 }}
+            >
+              {tryStatus.text}
+            </div>
+          ) : null}
         </Card>
       </div>
 
