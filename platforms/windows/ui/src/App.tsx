@@ -4,6 +4,7 @@ import { sameConfig } from "./configChanged";
 import { I18nProvider, LANGUAGES, useI18n, type Language } from "./i18n";
 import { glassesBatteryText } from "./components/glassesStrip";
 import { Toast } from "./components/Primitives";
+import { IconBook, IconCamera, IconGlobe, IconWrench } from "./components/Icons";
 import { ButtonsSection } from "./sections/ButtonsSection";
 import { SettingsSection } from "./sections/SettingsSection";
 import { DoctorSection } from "./sections/DoctorSection";
@@ -49,7 +50,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.7.25";
+const FALLBACK_VERSION = "0.7.26";
 
 function readStoredTheme(): Theme {
   try {
@@ -728,7 +729,15 @@ function Shell() {
           tool.name === "capture_ble_photo" ||
           tool.name === "capture_wifi_photo" ||
           tool.name === "vision_image";
-        const icon = isObsidian ? "📚" : isWeb ? "🌐" : isPhoto ? "📷" : "🔧";
+        const icon = isObsidian ? (
+          <IconBook size={18} />
+        ) : isWeb ? (
+          <IconGlobe size={18} />
+        ) : isPhoto ? (
+          <IconCamera size={18} />
+        ) : (
+          <IconWrench size={18} />
+        );
         const base = isObsidian
           ? "Obsidian"
           : isWeb

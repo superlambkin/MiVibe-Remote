@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n";
 import { Card, ConfirmDialog, Pill } from "../components/Primitives";
+import { IconLoader, IconRefresh, IconX } from "../components/Icons";
 import { copyText } from "../components/clipboard";
 import { api, type AppState, type GlassLiveStatus } from "../api/client";
 import { errorWords } from "../components/errorWords";
@@ -210,7 +211,15 @@ export function StatusSection({
             title={t("status.systemResetHint")}
             data-testid="system-reset-button"
           >
-            {resetting ? `⏳ ${t("status.systemResetting")}` : `🔄 ${t("status.systemReset")}`}
+            {resetting ? (
+              <span className="inline-icon-text">
+                <IconLoader size={14} /> {t("status.systemResetting")}
+              </span>
+            ) : (
+              <span className="inline-icon-text">
+                <IconRefresh size={14} /> {t("status.systemReset")}
+              </span>
+            )}
           </button>
         }
       >
@@ -358,7 +367,9 @@ export function StatusSection({
                   onClick={() => void clear(entry.name)}
                   title={t("status.clearHint")}
                 >
-                  ✕ {t("status.clear")}
+                  <span className="inline-icon-text">
+                    <IconX size={12} /> {t("status.clear")}
+                  </span>
                 </button>
               </span>
             }

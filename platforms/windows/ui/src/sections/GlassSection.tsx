@@ -10,6 +10,7 @@ import {
 } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, ConfirmDialog, Pill, Toggle } from "../components/Primitives";
+import { IconX } from "../components/Icons";
 import {
   checkGlassHotkey,
   toGlassHotkey,
@@ -1062,7 +1063,7 @@ export function GlassSection({
                   disabled={busy}
                   title={t("glass.delete")}
                 >
-                  ✕
+                  <IconX size={13} />
                 </button>
               </figure>
             ))}

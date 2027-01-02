@@ -7,6 +7,7 @@ import {
 } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, ConfirmDialog, Pill, PromptDialog, Toggle } from "../components/Primitives";
+import { IconEdit, IconX } from "../components/Icons";
 import { errorWords } from "../components/errorWords";
 
 /**
@@ -293,7 +294,7 @@ export function PresetSection({
                   disabled={busy}
                   title={t("preset.processRemove")}
                 >
-                  ✕
+                  <IconX size={13} />
                 </button>
               </div>
             ))}
@@ -337,7 +338,7 @@ export function PresetSection({
                   disabled={busy}
                   title={t("preset.rename")}
                 >
-                  ✎
+                  <IconEdit size={13} />
                 </button>
                 <button
                   className="preset__tool"
@@ -345,7 +346,7 @@ export function PresetSection({
                   disabled={busy}
                   title={t("preset.delete")}
                 >
-                  ✕
+                  <IconX size={13} />
                 </button>
               </span>
             ))

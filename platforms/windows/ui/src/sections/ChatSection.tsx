@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import type { MessageKey } from "../i18n/messages";
 import { Card } from "../components/Primitives";
+import { IconBook, IconCamera, IconGlobe, IconMic, IconSpark, IconVolume } from "../components/Icons";
 import {
   api,
   type GlassLiveAudioDevices,
@@ -260,7 +261,7 @@ export function ChatSection({
         notify(reason, "error");
         setMessages((current) => [
           ...current,
-          { role: "assistant", text: `⚠️ カメラ撮影に失敗しました: ${reason}`, mode: "vision" },
+          { role: "assistant", text: `カメラ撮影に失敗しました: ${reason}`, mode: "vision" },
         ]);
         return;
       }
@@ -271,7 +272,7 @@ export function ChatSection({
       notify(reason, "error");
       setMessages((current) => [
         ...current,
-        { role: "assistant", text: `⚠️ カメラ撮影に失敗しました: ${reason}`, mode: "vision" },
+        { role: "assistant", text: `カメラ撮影に失敗しました: ${reason}`, mode: "vision" },
       ]);
     } finally {
       setBusy(false);
@@ -461,13 +462,13 @@ export function ChatSection({
               } else if (isObsidian) {
                 setActivity("searching_obsidian");
                 notify(
-                  toolQuery ? `📚 Obsidian 検索中: ${toolQuery}` : "📚 Obsidian を検索・確認しています…",
+                  toolQuery ? `Obsidian 検索中: ${toolQuery}` : "Obsidian を検索・確認しています…",
                   "ok"
                 );
               } else if (isWebSearch) {
                 setActivity("searching_web");
                 notify(
-                  toolQuery ? `🌐 Web 検索中: ${toolQuery}` : "🌐 Web を検索しています…",
+                  toolQuery ? `Web 検索中: ${toolQuery}` : "Web を検索しています…",
                   "ok"
                 );
               }
@@ -491,16 +492,16 @@ export function ChatSection({
               clearCaptureTimer();
               const errMsg = String(data.error || data.error_code || "処理に失敗しました");
               if (isObsidian) {
-                notify(`⚠️ Obsidian 連携エラー: ${errMsg}`, "error");
+                notify(`Obsidian 連携エラー: ${errMsg}`, "error");
               } else if (isWebSearch) {
-                notify(`⚠️ Web 検索エラー: ${errMsg}`, "error");
+                notify(`Web 検索エラー: ${errMsg}`, "error");
               } else {
                 notify(`カメラ撮影エラー: ${errMsg}`, "error");
                 setMessages((cur) => [
                   ...cur,
                   {
                     role: "assistant",
-                    text: `⚠️ カメラ撮影に失敗しました: ${errMsg}（メガネ接続を確認して再試行できます）`,
+                    text: `カメラ撮影に失敗しました: ${errMsg}（メガネ接続を確認して再試行できます）`,
                     mode: "vision",
                   },
                 ]);
@@ -510,7 +511,7 @@ export function ChatSection({
               clearCaptureTimer();
               if (isWebSearch) {
                 notify(
-                  toolQuery ? `🌐 Web 検索結果を取得: ${toolQuery}` : "🌐 Web 検索結果を参照しました",
+                  toolQuery ? `Web 検索結果を取得: ${toolQuery}` : "Web 検索結果を参照しました",
                   "ok"
                 );
               }
@@ -714,19 +715,19 @@ export function ChatSection({
   ];
 
   const activityLabel =
-    activity === "capturing"
-      ? "📷 撮影中…"
-      : activity === "searching_obsidian"
-        ? "📚 Obsidian 検索中…"
-        : activity === "searching_web"
-          ? "🌐 Web 検索中…"
-          : activity === "speaking"
-            ? "🔊 話中"
-            : activity === "thinking"
-              ? "🤔 思考中"
-              : activity === "listening"
-                ? "👂 聞き取り中"
-                : "";
+    activity === "capturing" ? (
+      <span className="inline-icon-text"><IconCamera size={13} /> 撮影中…</span>
+    ) : activity === "searching_obsidian" ? (
+      <span className="inline-icon-text"><IconBook size={13} /> Obsidian 検索中…</span>
+    ) : activity === "searching_web" ? (
+      <span className="inline-icon-text"><IconGlobe size={13} /> Web 検索中…</span>
+    ) : activity === "speaking" ? (
+      <span className="inline-icon-text"><IconVolume size={13} /> 話中</span>
+    ) : activity === "thinking" ? (
+      <span className="inline-icon-text"><IconSpark size={13} /> 思考中</span>
+    ) : activity === "listening" ? (
+      <span className="inline-icon-text"><IconMic size={13} /> 聞き取り中</span>
+    ) : null;
 
   const voicePresets = [
     { value: "Puck", ja: "Puck（男性・明るい／70+言語・日本語）", zh: "Puck（男声・明快／70+语言）", en: "Puck (Male · Upbeat · 70+ langs)" },
