@@ -1212,6 +1212,22 @@
   border-color: color-mix(in srgb, var(--accent) 30%, var(--line-soft));
 }
 
+.glassfield--dirty {
+  border-color: color-mix(in srgb, var(--amber) 68%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--amber) 18%, transparent);
+}
+
+.unsaved-pill {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--amber);
+  background: var(--amber-soft);
+  border: 1px solid color-mix(in srgb, var(--amber) 38%, transparent);
+}
+
 .glassfield__head {
   display: flex;
   align-items: center;

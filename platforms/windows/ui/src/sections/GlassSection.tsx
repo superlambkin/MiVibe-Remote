@@ -658,8 +658,25 @@ export function GlassSection({
                 : t("glass.readonlyUnused")
               : "";
             const isBool = field.kind === "bool";
+            const savedText =
+              field.kind === "list"
+                ? Array.isArray(value)
+                  ? value.join(", ")
+                  : ""
+                : value === undefined || value === null
+                  ? ""
+                  : String(value);
+            const hasDraft = Object.prototype.hasOwnProperty.call(drafts, name);
+            const isFieldDirty =
+              !isBool &&
+              hasDraft &&
+              (field.kind === "password"
+                ? drafts[name].trim() !== "" && drafts[name].trim() !== "********"
+                : drafts[name] !== savedText);
             const common = {
-              className: `glassfield${isBool ? " glassfield--bool" : ""}`,
+              className: `glassfield${isBool ? " glassfield--bool" : ""}${
+                isFieldDirty ? " glassfield--dirty" : ""
+              }`,
             };
             const body = () => {
               if (field.kind === "bool") {
@@ -705,12 +722,13 @@ export function GlassSection({
                 const saveNumber = () => {
                   const text = drafts[name] ?? (value === undefined ? "" : String(value));
                   if (text === "") {
-                    // 空にしてぼかしたら、下書きを捨てて保存の値に戻す。
                     clearDraft(name);
                     return;
                   }
+                  const nextVal = Number(text);
                   clearDraft(name);
-                  void save(tab, field, Number(text));
+                  if (value !== undefined && Number(value) === nextVal) return;
+                  void save(tab, field, nextVal);
                 };
                 return (
                   <span className="glassfield__record">
@@ -724,8 +742,6 @@ export function GlassSection({
                       step={field.step ?? undefined}
                       onChange={(event) => setDraft(name, event.target.value)}
                       onBlur={() => saveNumber()}
-                      // Enter でも保存する。数字を打って Enter を押すと
-                      // 保存したつもりになるから。
                       onKeyDown={(event) => {
                         if (event.key === "Enter") {
                           event.preventDefault();
@@ -735,7 +751,7 @@ export function GlassSection({
                     />
                     <button
                       type="button"
-                      className="btn btn--small"
+                      className={`btn btn--small${isFieldDirty ? " btn--primary" : ""}`}
                       onClick={() => saveNumber()}
                       disabled={field.readonly}
                       title={t("glass.saveHint")}
@@ -747,15 +763,19 @@ export function GlassSection({
               }
               if (field.kind === "list") {
                 const saveList = (text: string) => {
+                  const nextItems = text
+                    .split(",")
+                    .map((item) => item.trim())
+                    .filter(Boolean);
+                  const prevItems = Array.isArray(value) ? value : [];
                   clearDraft(name);
-                  void save(
-                    tab,
-                    field,
-                    text
-                      .split(",")
-                      .map((item) => item.trim())
-                      .filter(Boolean)
-                  );
+                  if (
+                    nextItems.length === prevItems.length &&
+                    nextItems.every((item, idx) => item === prevItems[idx])
+                  ) {
+                    return;
+                  }
+                  void save(tab, field, nextItems);
                 };
                 return (
                   <input
@@ -839,6 +859,7 @@ export function GlassSection({
                   return;
                 }
                 clearDraft(name);
+                if (String(value ?? "") === text) return;
                 void save(tab, field, text);
               };
               return (
@@ -867,6 +888,9 @@ export function GlassSection({
                 {isBool ? null : (
                   <div className="glassfield__head">
                     <span className="glassfield__name">{label}</span>
+                    {isFieldDirty ? (
+                      <span className="unsaved-pill">未保存</span>
+                    ) : null}
                   </div>
                 )}
                 {body()}

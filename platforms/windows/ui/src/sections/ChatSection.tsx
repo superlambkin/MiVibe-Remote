@@ -1012,6 +1012,17 @@ export function ChatSection({
                 }
               }}
             />
+            {systemInstruction !== savedSystemInstructionRef.current ? (
+              <button
+                type="button"
+                className="btn btn--primary btn--small"
+                onClick={() =>
+                  void saveLiveOption({ system_instruction: systemInstruction })
+                }
+              >
+                未保存 · {t("buttons.save")}
+              </button>
+            ) : null}
           </div>
             </div>
           </details>

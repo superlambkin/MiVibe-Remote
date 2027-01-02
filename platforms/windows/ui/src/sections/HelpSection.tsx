@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, type AppConfig } from "../api/client";
 import { useI18n } from "../i18n";
 import { useApiCall } from "../components/useApiCall";
-import { Card, Field } from "../components/Primitives";
+import { Card, Field, Pill } from "../components/Primitives";
 import { RELEASE_HISTORY } from "../releaseHistory";
 
 interface HelpSectionProps {
@@ -29,6 +29,15 @@ export function HelpSection({
   }, [config]);
 
   const current = config ?? {};
+  const dirty =
+    Number(draft.gain_db ?? 10) !== Number(current.gain_db ?? 10) ||
+    String(draft.active_preset ?? "codex") !== String(current.active_preset ?? "codex") ||
+    String(draft.address ?? "") !== String(current.address ?? "");
+
+  const discard = () => {
+    edited.current = false;
+    setDraft(current);
+  };
 
   const save = async () => {
     await run(async () => {
@@ -69,7 +78,11 @@ export function HelpSection({
           </p>
         </Card>
 
-        <Card title={t("help.edit")} hint={t("help.editHint")}>
+        <Card
+          title={t("help.edit")}
+          hint={t("help.editHint")}
+          aside={dirty ? <Pill tone="warn">未保存</Pill> : undefined}
+        >
           <div className="row">
             <Field label={t("settings.gain")}>
               <input
@@ -106,13 +119,24 @@ export function HelpSection({
             </Field>
           </div>
           <div className="actions" style={{ marginTop: 12 }}>
-            <button
-              className="btn btn--primary btn--small"
-              onClick={save}
-              disabled={busy}
-            >
-              {t("buttons.save")}
-            </button>
+            {dirty ? (
+              <>
+                <button
+                  className="btn btn--primary btn--small"
+                  onClick={save}
+                  disabled={busy}
+                >
+                  {t("buttons.save")}
+                </button>
+                <button
+                  className="btn btn--small"
+                  onClick={discard}
+                  disabled={busy}
+                >
+                  {t("common.discard")}
+                </button>
+              </>
+            ) : null}
             <button className="btn btn--small" onClick={restartBridge} disabled={busy}>
               {t("settings.restartBridge")}
             </button>

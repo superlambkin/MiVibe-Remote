@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type KeyBindings, type MappingAction } from "../api/client";
 import { useI18n } from "../i18n";
-import { Card, Pill } from "../components/Primitives";
+import { Card, Pill, StickySaveBar } from "../components/Primitives";
 import { REMOTE_BUTTONS, RemoteMap } from "../components/RemoteMap";
 import { describeTokens } from "../components/keyRecorder";
 import { useKeyRecorder } from "../components/useKeyRecorder";
@@ -387,6 +387,17 @@ export function ButtonsSection({
     });
   };
 
+  const discardChanges = async () => {
+    try {
+      const fresh = await api.state();
+      onBindingsChange(fresh.bindings ?? {});
+      setDirty(false);
+      setPointTexts({});
+    } catch (error) {
+      notify(errorWords(t, error), "error");
+    }
+  };
+
   return (
     <div>
       <div className="grid grid--two">
@@ -679,7 +690,7 @@ export function ButtonsSection({
             {t("buttons.test")}
           </button>
           <button
-            className="btn btn--primary"
+            className={`btn${dirty ? " btn--primary" : ""}`}
             onClick={save}
             disabled={busy || !dirty}
           >
@@ -842,6 +853,14 @@ export function ButtonsSection({
         </div>
       </Card>
       </div>
+      <StickySaveBar
+        dirty={dirty}
+        busy={busy}
+        saveLabel={t("buttons.save")}
+        discardLabel={t("common.discard")}
+        onSave={() => void save()}
+        onDiscard={() => void discardChanges()}
+      />
     </div>
   );
 }
