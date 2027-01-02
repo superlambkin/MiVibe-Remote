@@ -48,7 +48,10 @@ export function SettingsSection({
       .then((answer) => {
         if (!alive) return;
         const custom = (answer.custom ?? []).map((item) => item.id);
-        setPresets([...answer.presets, ...custom]);
+        // The list of the presets already holds the custom ones, and they
+        // are given again.  So the same profile is shown twice without
+        // this.
+        setPresets([...new Set([...answer.presets, ...custom])]);
         setPresetNames(answer.names ?? {});
       })
       .catch(() => {
