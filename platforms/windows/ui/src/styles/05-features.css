@@ -157,17 +157,17 @@
 
 .preset-deck {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(218px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 9px;
 }
 
 .preset-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 15px;
-  border-radius: 14px;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 12px;
   border: 1px solid var(--line-soft);
   background: linear-gradient(
     160deg,
@@ -566,7 +566,9 @@
   flex-direction: column;
   border: 1px solid var(--line-faint);
   border-radius: var(--radius);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  max-height: clamp(220px, calc(100vh - 260px), 560px);
 }
 
 .monitor__row {
@@ -659,6 +661,47 @@
   color: var(--text-faint);
 }
 
+/* Help viewport-fit layout */
+.help-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.45fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.help-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.guide--compact {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 9px;
+  max-height: clamp(220px, calc(100vh - 380px), 520px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.guide--compact .guide__item {
+  padding: 9px 11px;
+  gap: 4px;
+}
+
+.release-list {
+  max-height: clamp(220px, calc(100vh - 380px), 520px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+@media (max-width: 1080px) {
+  .help-top-grid,
+  .help-split {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* the guide of the screens */
 .guide {
   display: grid;
@@ -745,7 +788,10 @@
 .switchrows {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
+  max-height: clamp(180px, calc(100vh - 430px), 390px);
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .switchrow {
@@ -1135,10 +1181,13 @@
 
 .glassgroup__fields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
   margin-top: 6px;
   min-width: 0;
+  max-height: clamp(200px, calc(100vh - 410px), 470px);
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .glassfield {
@@ -1286,9 +1335,12 @@
 
 .gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 14px;
-  margin-top: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+  max-height: clamp(220px, calc(100vh - 320px), 520px);
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .gallery__item {

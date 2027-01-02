@@ -78,31 +78,33 @@ export function DoctorSection() {
     >
       {report ? (
         <>
-          {report.items.map((item) => (
-            <div className="doctor__row" key={item.name}>
-              <div>
-                <Pill tone={toneOf(item.status)}>
-                  {item.status === "ok"
-                    ? t("doctor.ok")
-                    : item.status === "warn"
-                    ? t("doctor.warn")
-                    : t("doctor.fail")}
-                </Pill>
-                <div className="doctor__name" style={{ marginTop: 7 }}>
-                  {t(
-                    `doctor.${item.key}` as Parameters<typeof t>[0]
-                  ) ?? item.name}
+          <div className="doctor-grid">
+            {report.items.map((item) => (
+              <div className="doctor__row doctor__row--tile" key={item.name}>
+                <div>
+                  <Pill tone={toneOf(item.status)}>
+                    {item.status === "ok"
+                      ? t("doctor.ok")
+                      : item.status === "warn"
+                      ? t("doctor.warn")
+                      : t("doctor.fail")}
+                  </Pill>
+                  <div className="doctor__name" style={{ marginTop: 6 }}>
+                    {t(
+                      `doctor.${item.key}` as Parameters<typeof t>[0]
+                    ) ?? item.name}
+                  </div>
+                </div>
+                <div>
+                  <div className="doctor__detail">{detailOf(item)}</div>
+                  {item.hint ? (
+                    <div className="doctor__hint">{hintOf(item)}</div>
+                  ) : null}
                 </div>
               </div>
-              <div>
-                <div className="doctor__detail">{detailOf(item)}</div>
-                {item.hint ? (
-                  <div className="doctor__hint">{hintOf(item)}</div>
-                ) : null}
-              </div>
-            </div>
-          ))}
-          <div className="actions" style={{ marginTop: 16 }}>
+            ))}
+          </div>
+          <div className="actions" style={{ marginTop: 12 }}>
             <Pill tone="ok">ok {report.ok}</Pill>
             <Pill tone="warn">warn {report.warn}</Pill>
             <Pill tone="fail">fail {report.fail}</Pill>

@@ -335,6 +335,7 @@ export function StatusSection({
         ) : null}
       </Card>
 
+      <div className="logs-grid">
       {state?.logs?.map((entry) => {
         const text = entry.lines.join("\n");
         const errorCount = entry.lines.filter(
@@ -389,6 +390,7 @@ export function StatusSection({
           </Card>
         );
       })}
+      </div>
       <ConfirmDialog
         open={confirmResetOpen}
         title={t("status.systemReset")}

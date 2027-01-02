@@ -47,142 +47,142 @@ export function HelpSection({
   };
 
   return (
-    <div>
-      <Card title={t("about.title")}>
-        <div className="statgrid">
-          <div className="stat">
-            <div className="stat__label">{t("about.version")}</div>
-            <div className="stat__value mono">
-              {current.version ?? "0.1.21"}
-            </div>
-          </div>
-          <div className="stat">
-            <div className="stat__label">{t("settings.address")}</div>
-            <div className="stat__value mono" style={{ fontSize: 13 }}>
-              {current.address ?? "—"}
-            </div>
-          </div>
-        </div>
-        <p className="muted" style={{ marginTop: 18 }}>
-          {t("about.note")}
-        </p>
-      </Card>
-
-      <Card title={t("help.guide")} hint={t("help.guideHint")}>
-        <div className="guide">
-          {(
-            [
-              ["buttons", t("help.guide.buttons"), t("help.guide.buttonsText")],
-              ["presets", t("help.guide.presets"), t("help.guide.presetsText")],
-              ["glass", t("help.guide.glass"), t("help.guide.glassText")],
-              ["settings", t("help.guide.settings"), t("help.guide.settingsText")],
-              ["doctor", t("help.guide.doctor"), t("help.guide.doctorText")],
-              ["monitor", t("help.guide.monitor"), t("help.guide.monitorText")],
-              ["status", t("help.guide.status"), t("help.guide.statusText")],
-              ["tray", t("help.guide.tray"), t("help.guide.trayText")],
-              ["power", t("help.guide.power"), t("help.guide.powerText")],
-            ] as [string, string, string][]
-          ).map(([id, title, text]) => (
-            <div className="guide__item" key={id}>
-              <span className="guide__title">{title}</span>
-              <span className="guide__text">{text}</span>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      <Card title={t("help.history")} hint={t("help.historyHint")}>
-        {RELEASE_HISTORY.map((note) => (
-          <div className="release" key={note.version}>
-            <div className="release__head">
-              <span className="release__version mono">{note.version}</span>
-              <span className="release__date mono">{note.date}</span>
-            </div>
-            <div className="release__groups">
-              <div className="release__group">
-                <span className="release__label">{t("help.added")}</span>
-                <ul>
-                  {note.added.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
+    <div className="help-page">
+      <div className="help-top-grid">
+        <Card title={t("about.title")}>
+          <div className="statgrid">
+            <div className="stat">
+              <div className="stat__label">{t("about.version")}</div>
+              <div className="stat__value mono">
+                {current.version ?? "0.1.21"}
               </div>
-              <div className="release__group">
-                <span className="release__label">{t("help.improved")}</span>
-                <ul>
-                  {note.improved.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-              <div className="release__group">
-                <span className="release__label">{t("help.fixed")}</span>
-                <ul>
-                  {note.fixed.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
+            </div>
+            <div className="stat">
+              <div className="stat__label">{t("settings.address")}</div>
+              <div className="stat__value mono" style={{ fontSize: 13 }}>
+                {current.address ?? "—"}
               </div>
             </div>
           </div>
-        ))}
-      </Card>
+          <p className="muted" style={{ marginTop: 10, marginBottom: 0, fontSize: 12.5 }}>
+            {t("about.note")}
+          </p>
+        </Card>
 
-      <Card title={t("help.edit")} hint={t("help.editHint")}>
-        <div className="row">
-          <Field label={t("settings.gain")}>
-            <input
-              className="input"
-              type="number"
-              step="0.5"
-              value={draft.gain_db ?? 10}
-              onChange={(event) =>
-                {
+        <Card title={t("help.edit")} hint={t("help.editHint")}>
+          <div className="row">
+            <Field label={t("settings.gain")}>
+              <input
+                className="input"
+                type="number"
+                step="0.5"
+                value={draft.gain_db ?? 10}
+                onChange={(event) => {
                   if (event.target.value === "") return;
                   edited.current = true;
                   setDraft({ ...draft, gain_db: Number(event.target.value) });
-                }
-              }
-            />
-          </Field>
-          <Field label={t("settings.preset")}>
-            <input
-              className="input"
-              value={draft.active_preset ?? "codex"}
-              onChange={(event) =>
-                {
+                }}
+              />
+            </Field>
+            <Field label={t("settings.preset")}>
+              <input
+                className="input"
+                value={draft.active_preset ?? "codex"}
+                onChange={(event) => {
                   edited.current = true;
                   setDraft({ ...draft, active_preset: event.target.value });
-                }
-              }
-            />
-          </Field>
-          <Field label={t("settings.address")}>
-            <input
-              className="input input--mono"
-              value={draft.address ?? ""}
-              onChange={(event) =>
-                {
+                }}
+              />
+            </Field>
+            <Field label={t("settings.address")}>
+              <input
+                className="input input--mono"
+                value={draft.address ?? ""}
+                onChange={(event) => {
                   edited.current = true;
                   setDraft({ ...draft, address: event.target.value });
-                }
-              }
-            />
-          </Field>
-        </div>
-        <div className="actions" style={{ marginTop: 18 }}>
-          <button
-            className="btn btn--primary"
-            onClick={save}
-            disabled={busy}
-          >
-            {t("buttons.save")}
-          </button>
-          <button className="btn" onClick={restartBridge} disabled={busy}>
-            {t("settings.restartBridge")}
-          </button>
-        </div>
-      </Card>
+                }}
+              />
+            </Field>
+          </div>
+          <div className="actions" style={{ marginTop: 12 }}>
+            <button
+              className="btn btn--primary btn--small"
+              onClick={save}
+              disabled={busy}
+            >
+              {t("buttons.save")}
+            </button>
+            <button className="btn btn--small" onClick={restartBridge} disabled={busy}>
+              {t("settings.restartBridge")}
+            </button>
+          </div>
+        </Card>
+      </div>
+
+      <div className="help-split">
+        <Card title={t("help.guide")} hint={t("help.guideHint")}>
+          <div className="guide guide--compact">
+            {(
+              [
+                ["buttons", t("help.guide.buttons"), t("help.guide.buttonsText")],
+                ["presets", t("help.guide.presets"), t("help.guide.presetsText")],
+                ["glass", t("help.guide.glass"), t("help.guide.glassText")],
+                ["settings", t("help.guide.settings"), t("help.guide.settingsText")],
+                ["doctor", t("help.guide.doctor"), t("help.guide.doctorText")],
+                ["monitor", t("help.guide.monitor"), t("help.guide.monitorText")],
+                ["status", t("help.guide.status"), t("help.guide.statusText")],
+                ["tray", t("help.guide.tray"), t("help.guide.trayText")],
+                ["power", t("help.guide.power"), t("help.guide.powerText")],
+              ] as [string, string, string][]
+            ).map(([id, title, text]) => (
+              <div className="guide__item" key={id}>
+                <span className="guide__title">{title}</span>
+                <span className="guide__text">{text}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <Card title={t("help.history")} hint={t("help.historyHint")}>
+          <div className="release-list">
+            {RELEASE_HISTORY.map((note) => (
+              <div className="release" key={note.version}>
+                <div className="release__head">
+                  <span className="release__version mono">{note.version}</span>
+                  <span className="release__date mono">{note.date}</span>
+                </div>
+                <div className="release__groups">
+                  <div className="release__group">
+                    <span className="release__label">{t("help.added")}</span>
+                    <ul>
+                      {note.added.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="release__group">
+                    <span className="release__label">{t("help.improved")}</span>
+                    <ul>
+                      {note.improved.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="release__group">
+                    <span className="release__label">{t("help.fixed")}</span>
+                    <ul>
+                      {note.fixed.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

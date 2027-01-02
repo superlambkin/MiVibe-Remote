@@ -103,7 +103,9 @@ export function SettingsSection({
   };
 
   return (
-    <div>
+    <div className="settings-page">
+      <div className="settings-grid">
+        <div className="settings-col">
       <Card title={t("settings.general")}>
         <div className="row">
           <Field label={t("settings.gain")}>
@@ -175,6 +177,38 @@ export function SettingsSection({
         </div>
       </Card>
 
+      <Card title={t("settings.connection")} aside={<RestartBadge />}>
+        <Field label={t("settings.address")}>
+          <input
+            className="input input--mono"
+            value={config.address ?? ""}
+            onChange={(event) =>
+              onConfigChange({ ...config, address: event.target.value })
+            }
+          />
+        </Field>
+        <div className="actions">
+          <button className="btn" onClick={restartBridge} disabled={busy}>
+            {t("settings.restartBridge")}
+          </button>
+        </div>
+      </Card>
+
+      <Card title={t("settings.system")}>
+        <Toggle
+          checked={autostart.enabled}
+          onChange={toggleAutostart}
+          title={t("settings.autostart")}
+          hint={t("settings.autostartHint")}
+        />
+        {autostart.command ? (
+          <div className="mapping__path" style={{ marginTop: 10 }}>
+            {autostart.command}
+          </div>
+        ) : null}
+      </Card>
+        </div>
+        <div className="settings-col">
       <Card title={t("settings.voice")} aside={<RestartBadge />}>
         <Toggle
           checked={Boolean(voice.text_mode)}
@@ -379,37 +413,8 @@ export function SettingsSection({
           </span>
         </div>
       </Card>
-
-      <Card title={t("settings.connection")} aside={<RestartBadge />}>
-        <Field label={t("settings.address")}>
-          <input
-            className="input input--mono"
-            value={config.address ?? ""}
-            onChange={(event) =>
-              onConfigChange({ ...config, address: event.target.value })
-            }
-          />
-        </Field>
-        <div className="actions">
-          <button className="btn" onClick={restartBridge} disabled={busy}>
-            {t("settings.restartBridge")}
-          </button>
         </div>
-      </Card>
-
-      <Card title={t("settings.system")}>
-        <Toggle
-          checked={autostart.enabled}
-          onChange={toggleAutostart}
-          title={t("settings.autostart")}
-          hint={t("settings.autostartHint")}
-        />
-        {autostart.command ? (
-          <div className="mapping__path" style={{ marginTop: 14 }}>
-            {autostart.command}
-          </div>
-        ) : null}
-      </Card>
+      </div>
 
       <StickySaveBar
         dirty={dirty}
