@@ -20,6 +20,21 @@ export interface ReleaseNote {
 
 export const RELEASE_HISTORY: ReleaseNote[] = [
   {
+    version: "0.7.24",
+    date: "2027-01-02",
+    added: [
+      "AI グラスの Wi-Fi が開いているときも Bluetooth が使えるようになった",
+    ],
+    improved: [
+      "AI グラスの設定の上に「エラーが起きた時の状態」を出せて、コピーできるようになった",
+      "Live 通話の撮影が「他の処理中使用中」で失敗しにくくなった",
+    ],
+    fixed: [
+      "AI グラスの Wi-Fi が開いている間は Bluetooth の命令が通らず、撮影も電池の読みも失敗していた",
+      "上部の「AI グラスの電池」が「接続中」と出て、隣の Bluetooth と矛盾していた",
+    ],
+  },
+  {
     version: "0.7.0",
     date: "2027-01-01",
     added: [
