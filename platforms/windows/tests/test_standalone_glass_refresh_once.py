@@ -30,7 +30,7 @@ class RefreshOnceTests(unittest.TestCase):
             calls.append(f"wifi:{force}")
             return {"connected": False, "ssid": "", "interface": ""}
 
-        def fake_battery(fresh: bool = False) -> dict:
+        def fake_battery(fresh: bool = False, watch: bool = False) -> dict:
             calls.append(f"battery:{fresh}")
             return {"battery": 42, "error": "", "bluetooth": True}
 
@@ -65,7 +65,8 @@ class RefreshOnceTests(unittest.TestCase):
             seen["watch"] = watch
             return {"connected": False, "ssid": "", "interface": ""}
 
-        def fake_battery(fresh: bool = False) -> dict:
+        def fake_battery(fresh: bool = False, watch: bool = False) -> dict:
+            seen["battery_watch"] = watch
             return {"battery": None, "error": "", "bluetooth": False}
 
         app = web_main.WebApp()
@@ -80,6 +81,7 @@ class RefreshOnceTests(unittest.TestCase):
 
         self.assertIs(seen["watch"], True)
         self.assertIs(seen["force"], False)
+        self.assertIs(seen["battery_watch"], True)
 
 
 if __name__ == "__main__":

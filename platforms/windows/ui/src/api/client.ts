@@ -88,6 +88,8 @@ export interface AppState {
     interface?: string;
     /** Whether the glasses answer over Bluetooth. */
     bluetooth_connected?: boolean;
+    /** Whether BLE hold is active to keep the Wi-Fi AP awake. */
+    ble_held?: boolean;
   };
   autostart: AutostartState;
   logs: LogEntry[];

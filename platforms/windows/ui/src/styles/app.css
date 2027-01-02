@@ -1140,6 +1140,7 @@
 
 .strip {
   display: flex;
+  flex-wrap: wrap;
   gap: 1px;
   background: var(--line-faint);
   border-bottom: 1px solid var(--line-faint);
@@ -1177,6 +1178,14 @@
 
 .strip__value--off {
   color: var(--text-faint);
+}
+
+.strip__value--warn {
+  color: var(--amber, #f5b942);
+}
+
+.strip__value--error {
+  color: var(--coral, #ff7b7b);
 }
 
 /* --------------------------------------------------------- picker window */

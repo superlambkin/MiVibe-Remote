@@ -41,7 +41,7 @@ from bridges.xiaomi.xiaomi_config import (
 
 LOG_DIR = APPDATA / "logs"
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.7.18"
+APP_VERSION = "0.7.19"
 
 
 def _log(message: str) -> None:
@@ -346,6 +346,8 @@ class BatteryWatcher:
             wait_sec = self.interval
             if self.app.glasses_bluetooth:
                 self._startup_fast_tries = 0
+                # Keep battery, BLE, and Wi-Fi fresh in real time while connected.
+                wait_sec = min(15.0, self.interval)
             elif wifi.get("pc_bluetooth_present") or wifi.get("error"):
                 if self._startup_fast_tries < 6:
                     self._startup_fast_tries += 1
@@ -371,13 +373,14 @@ class BatteryWatcher:
         # 「未接続」のままになる。
         wifi = glass_bridge.wifi_state(force=force, watch=not force)
         self.app.glasses_wifi = wifi if isinstance(wifi, dict) else {}
-        answer = glass_bridge.battery(fresh=False)
+        answer = glass_bridge.battery(fresh=False, watch=not force)
         level = answer.get("battery")
         self.app.glasses_battery = int(level) if isinstance(level, int) else None
         # 電池と接続は別物。電池が読めなくても、グラスはそこにいる。
         self.app.glasses_bluetooth = bool(answer.get("bluetooth")) or bool(
             self.app.glasses_wifi.get("bluetooth_connected")
         )
+        wifi_connected = bool(self.app.glasses_wifi.get("connected"))
         self.app._refresh_tray_title()
         # Push immediately over SSE so the header strip updates right away
         # instead of waiting for the next 5-second UI poll.
@@ -387,6 +390,7 @@ class BatteryWatcher:
                     "type": "glasses",
                     "battery": self.app.glasses_battery,
                     "bluetooth": self.app.glasses_bluetooth,
+                    "wifi_connected": wifi_connected,
                 }
             )
         except Exception:  # noqa: BLE001 - event push is best-effort
@@ -429,6 +433,7 @@ class LiveStatusWatcher:
                         bool(st.get("ws_running")),
                         str(st.get("status") or ""),
                         bool(st.get("wakeup_enabled")),
+                        bool(st.get("remote_voice_active")),
                         err_sig,
                     )
                     if sig != self._last_sig:

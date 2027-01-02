@@ -456,7 +456,7 @@ def _wait_for_the_bridge() -> None:
             continue
 
 
-def battery(fresh: bool = False) -> dict:
+def battery(fresh: bool = False, watch: bool = False) -> dict:
     """The battery of the glasses, in percent.
 
     The glasses are asked over Bluetooth through their bridge, so it
@@ -464,10 +464,17 @@ def battery(fresh: bool = False) -> dict:
 
     A fresh reading asks the glasses even when the bridge has the
     answer already, so the user can ask for a new one with a click.
+    When ``watch`` is true, the bridge returns its cached value
+    immediately and refreshes in the background if older than ~20s.
     """
 
-    path = "/battery?fresh=1" if fresh else "/battery"
-    answer = _ask_json(path, timeout=20.0)
+    if fresh:
+        path = "/battery?fresh=1"
+    elif watch:
+        path = "/battery?watch=1"
+    else:
+        path = "/battery"
+    answer = _ask_json(path, timeout=20.0, ignore_the_cache=(fresh or watch))
     if answer is None and _may_start_the_bridge():
         # The bridge of the glasses was not there, so it is started and
         # the answer is asked again.  The user does not have to start it

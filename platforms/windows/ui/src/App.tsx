@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type AppConfig, type AppState, type KeyBindings } from "./api/client";
+import { api, type AppConfig, type AppState, type GlassLiveStatus, type KeyBindings } from "./api/client";
 import { sameConfig } from "./configChanged";
 import { I18nProvider, LANGUAGES, useI18n, type Language } from "./i18n";
 import { Toast } from "./components/Primitives";
@@ -48,7 +48,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.7.18";
+const FALLBACK_VERSION = "0.7.19";
 
 function readStoredTheme(): Theme {
   try {
@@ -92,6 +92,7 @@ function Shell() {
   const [section, setSection] = useState<SectionId>(sectionFromHash);
   const [theme, setTheme] = useState<Theme>(readStoredTheme);
   const [state, setState] = useState<AppState | null>(null);
+  const [liveStatus, setLiveStatus] = useState<GlassLiveStatus | null>(null);
   const [bindings, setBindings] = useState<KeyBindings>({});
   const [toast, setToast] = useState<ToastState | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -174,6 +175,25 @@ function Shell() {
   }, []);
 
   const glassesBtConnected = state?.glasses_bluetooth === true;
+
+  useEffect(() => {
+    let alive = true;
+    void api
+      .glassLiveStatus?.()
+      .then((st) => {
+        if (alive && st) setLiveStatus(st);
+      })
+      .catch(() => undefined);
+    const onLiveEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<GlassLiveStatus>).detail;
+      if (alive && detail) setLiveStatus(detail);
+    };
+    window.addEventListener("mivibe:live", onLiveEvent);
+    return () => {
+      alive = false;
+      window.removeEventListener("mivibe:live", onLiveEvent);
+    };
+  }, []);
 
   // When PC Bluetooth connects to HS600-0A9F, automatically activate AI glasses
   // state and ask once whether to join the glasses Wi-Fi AP as well.
@@ -356,8 +376,50 @@ function Shell() {
   const battery = state?.battery ?? {};
   const remoteBattery = battery.remote;
   const glassesBattery = battery.glasses;
+  const glassesWifi = state?.glasses_wifi;
+  const glassesBleHeld = Boolean(glassesWifi?.ble_held);
+  const glassesBleConnected =
+    state?.glasses_bluetooth === true ||
+    glassesWifi?.bluetooth_connected === true ||
+    glassesBleHeld;
+  const glassesWifiConnected = Boolean(glassesWifi?.connected);
+  const glassesWifiSsid = String(glassesWifi?.ssid || "");
 
-  const strip = [
+  let liveText = t("status.liveOffline");
+  let liveTone: "ok" | "warn" | "error" | "off" = "off";
+  let liveTitle = "";
+  if (liveStatus?.last_error) {
+    liveText = t("status.liveError");
+    liveTone = "error";
+    liveTitle = `[${liveStatus.last_error.at}] ${liveStatus.last_error.message}`;
+  } else if (liveStatus?.remote_voice_active) {
+    liveText = t("status.liveRemoteMic");
+    liveTone = "warn";
+  } else if (liveStatus?.status === "live") {
+    liveText = t("status.liveActive");
+    liveTone = "ok";
+  } else if (
+    liveStatus?.status === "starting" ||
+    liveStatus?.status === "connecting" ||
+    liveStatus?.status === "reconnecting"
+  ) {
+    liveText = t("status.liveConnecting");
+    liveTone = "warn";
+  } else if (liveStatus?.wakeup_enabled || liveStatus?.status === "wakeup") {
+    liveText = t("status.liveStandby");
+    liveTone = "ok";
+  } else if (liveStatus?.ws_running) {
+    liveText = t("status.liveOff");
+    liveTone = "off";
+  }
+
+  const strip: Array<{
+    label: string;
+    alive: boolean;
+    tone?: "ok" | "warn" | "error" | "off";
+    text?: string;
+    title?: string;
+  }> = [
     { label: t("status.bridge"), alive: Boolean(status.bridge_alive) },
     { label: t("status.audio"), alive: Boolean(status.audio_alive) },
     { label: t("status.tap"), alive: true },
@@ -374,14 +436,35 @@ function Shell() {
       // The battery is one thing and the connection is another: the
       // glasses can answer over Bluetooth and still have no battery to
       // tell.
-      alive:
-        state?.glasses_bluetooth === true || typeof glassesBattery === "number",
+      alive: glassesBleConnected || typeof glassesBattery === "number",
       text:
         typeof glassesBattery === "number"
           ? `${t("status.connected")} · ${glassesBattery}%`
-          : state?.glasses_bluetooth === true
+          : glassesBleConnected
             ? t("status.connected")
             : t("status.notConnected"),
+    },
+    {
+      label: t("status.glassesBle"),
+      alive: glassesBleConnected,
+      text: glassesBleHeld
+        ? t("status.bleHeld")
+        : glassesBleConnected
+          ? t("status.connected")
+          : t("status.notConnected"),
+    },
+    {
+      label: t("status.glassesWifi"),
+      alive: glassesWifiConnected,
+      text: glassesWifiConnected ? t("status.connected") : t("status.notConnected"),
+      title: glassesWifiSsid || undefined,
+    },
+    {
+      label: t("status.liveCall"),
+      alive: liveTone === "ok" || liveTone === "warn",
+      tone: liveTone,
+      text: liveText,
+      title: liveTitle || undefined,
     },
     {
       label: t("preset.active"),
@@ -479,14 +562,24 @@ function Shell() {
         </header>
 
         <div className="strip">
-          {strip.map((item) => (
-            <div className="strip__item" key={item.label}>
-              <span className="strip__label">{item.label}</span>
-              <span className={`strip__value${item.alive ? "" : " strip__value--off"}`}>
-                {item.text ?? (item.alive ? t("status.running") : t("status.stopped"))}
-              </span>
-            </div>
-          ))}
+          {strip.map((item) => {
+            const toneClass =
+              item.tone === "error"
+                ? " strip__value--error"
+                : item.tone === "warn"
+                  ? " strip__value--warn"
+                  : item.tone === "off" || (!item.tone && !item.alive)
+                    ? " strip__value--off"
+                    : "";
+            return (
+              <div className="strip__item" key={item.label} title={item.title}>
+                <span className="strip__label">{item.label}</span>
+                <span className={`strip__value${toneClass}`}>
+                  {item.text ?? (item.alive ? t("status.running") : t("status.stopped"))}
+                </span>
+              </div>
+            );
+          })}
         </div>
 
         <div className="content">
