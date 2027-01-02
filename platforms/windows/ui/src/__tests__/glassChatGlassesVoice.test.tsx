@@ -73,9 +73,9 @@ describe("the voice of the glasses", () => {
 
   it("speaks the answer when the voice toggle is on", async () => {
     // The voice path must pass the speak flag on, like the text path does.
+    window.localStorage.removeItem("mivibe.chat.speak");
     renderChat();
 
-    fireEvent.click(screen.getByText("声で返す"));
     fireEvent.click(screen.getByText("グラスの声で聞く"));
 
     await waitFor(() => {

@@ -53,7 +53,14 @@ export function ChatSection({
   const [text, setText] = useState("");
   const [image, setImage] = useState("");
   const [visionMode, setVisionMode] = useState<"auto" | "ble" | "wifi">("auto");
-  const [speak, setSpeak] = useState(false);
+  const [speak, setSpeak] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem("mivibe.chat.speak");
+      return saved === null ? true : saved === "1";
+    } catch {
+      return true;
+    }
+  });
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [liveStatus, setLiveStatus] = useState<GlassLiveStatus | null>(null);
@@ -98,6 +105,14 @@ export function ChatSection({
   const pendingSaveRef = useRef<Promise<void>>(Promise.resolve());
   const savedSystemInstructionRef = useRef("");
   const [reconnecting, setReconnecting] = useState(false);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("mivibe.chat.speak", speak ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  }, [speak]);
 
   useEffect(() => {
     try {

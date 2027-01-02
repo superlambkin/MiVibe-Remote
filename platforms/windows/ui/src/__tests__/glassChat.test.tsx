@@ -82,10 +82,9 @@ describe("the talk with the agent", () => {
     expect(call[1]).toBe("ble_20261231_120000.jpg");
   });
 
-  it("asks for the answer to be spoken", async () => {
+  it("asks for the answer to be spoken by default and allows muting", async () => {
+    window.localStorage.removeItem("mivibe.chat.speak");
     renderChat();
-
-    fireEvent.click(screen.getByText("声で返す"));
 
     const box = screen.getByPlaceholderText("メッセージを入力");
     fireEvent.change(box, { target: { value: "こんにちは" } });
@@ -96,5 +95,8 @@ describe("the talk with the agent", () => {
     });
     const call = glassChat.mock.calls[0] as unknown as [string, string, boolean];
     expect(call[2]).toBe(true);
+
+    fireEvent.click(screen.getByText("声で返す"));
+    expect(window.localStorage.getItem("mivibe.chat.speak")).toBe("0");
   });
 });
