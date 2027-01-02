@@ -30,7 +30,7 @@ class ProfileDefaultsTests(unittest.TestCase):
     def test_the_profiles_in_use_are_kept_as_the_defaults(self) -> None:
         keys = {
             "preset_bindings": {
-                "codex": {"power": [{"type": "hotkey", "keys": ["a"]}]},
+                "youtube": {"power": [{"type": "hotkey", "keys": ["a"]}]},
                 "obsidian": {"power": [{"type": "hotkey", "keys": ["b"]}]},
             }
         }
@@ -39,7 +39,7 @@ class ProfileDefaultsTests(unittest.TestCase):
 
         defaults = default_profile_bindings(keys)
         self.assertEqual(
-            defaults["codex"]["power"], [{"type": "hotkey", "keys": ["a"]}]
+            defaults["youtube"]["power"], [{"type": "hotkey", "keys": ["a"]}]
         )
         self.assertEqual(
             defaults["obsidian"]["power"], [{"type": "hotkey", "keys": ["b"]}]
@@ -48,7 +48,7 @@ class ProfileDefaultsTests(unittest.TestCase):
     def test_a_profile_without_changes_keeps_the_one_of_the_factory(self) -> None:
         keys = {
             "preset_bindings": {
-                "codex": {"power": [{"type": "hotkey", "keys": ["a"]}]},
+                "youtube": {"power": [{"type": "hotkey", "keys": ["a"]}]},
             }
         }
 
@@ -56,19 +56,19 @@ class ProfileDefaultsTests(unittest.TestCase):
 
         # The profile of the factory is still there when the user did
         # not change it.
-        self.assertIn("workbuddy", default_profile_bindings(keys))
+        self.assertIn("ie", default_profile_bindings(keys))
 
     def test_the_defaults_are_used_when_a_profile_is_chosen(self) -> None:
         keys = {
             "preset_bindings": {
-                "codex": {"power": [{"type": "hotkey", "keys": ["a"]}]},
+                "youtube": {"power": [{"type": "hotkey", "keys": ["a"]}]},
             },
             "default_preset_bindings": {
-                "codex": {"power": [{"type": "hotkey", "keys": ["z"]}]},
+                "youtube": {"power": [{"type": "hotkey", "keys": ["z"]}]},
             },
         }
 
-        bindings = saved_preset_button_bindings(keys, "codex")
+        bindings = saved_preset_button_bindings(keys, "youtube")
 
         # The saved profile of the profile wins, because it is the one
         # the user uses now.
@@ -78,11 +78,11 @@ class ProfileDefaultsTests(unittest.TestCase):
         keys = {
             "preset_bindings": {},
             "default_preset_bindings": {
-                "codex": {"power": [{"type": "hotkey", "keys": ["z"]}]},
+                "youtube": {"power": [{"type": "hotkey", "keys": ["z"]}]},
             },
         }
 
-        bindings = saved_preset_button_bindings(keys, "codex")
+        bindings = saved_preset_button_bindings(keys, "youtube")
 
         self.assertEqual(bindings["power"], [{"type": "hotkey", "keys": ["z"]}])
 

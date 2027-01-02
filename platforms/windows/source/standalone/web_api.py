@@ -1285,7 +1285,9 @@ def _delete_preset(context: ApiContext, preset: str) -> dict:
         profiles.pop(preset, None)
     config = _read_json(context.config_path)
     if str(config.get("active_preset", "")) == preset:
-        config["active_preset"] = "codex"
+        # The deleted preset was in use, so the program goes back to
+        # the one that is always there.
+        config["active_preset"] = "obsidian"
         _write_json(context.config_path, config)
     _write_json(context.keys_path, keys)
     return {"id": preset, "presets": _custom_preset_payload(keys)}

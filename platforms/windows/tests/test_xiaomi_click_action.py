@@ -215,17 +215,21 @@ class XiaomiClickActionTests(unittest.TestCase):
         self.assertEqual(bindings["power"][0]["type"], "hotkey")
         self.assertEqual(bindings["menu"][0]["type"], "hotkey")
 
-    def test_every_preset_keeps_the_click_defaults(self) -> None:
+    def test_every_preset_keeps_its_own_navigation(self) -> None:
+        # Obsidian は 窓の位置が決まっているので、クリックのままだ。
+        obsidian = xiaomi_config.obsidian_button_bindings()
+        self.assertEqual(obsidian["right"][0]["type"], "click")
+        self.assertEqual(obsidian["right"][0]["x"], 1696)
+        self.assertEqual(obsidian["down"][0]["type"], "click")
+
+        # ブラウザは ページ厌倦で動くので、キーにする。
         for bindings in (
-            xiaomi_config.codex_button_bindings(),
-            xiaomi_config.workbuddy_button_bindings(),
-            xiaomi_config.wechat_button_bindings(),
-            xiaomi_config.qianwen_button_bindings(),
+            xiaomi_config.youtube_button_bindings(),
+            xiaomi_config.ie_button_bindings(),
         ):
             with self.subTest(preset=bindings["mic"][0]["keys"]):
-                self.assertEqual(bindings["right"][0]["type"], "click")
-                self.assertEqual(bindings["right"][0]["x"], 1696)
-                self.assertEqual(bindings["down"][0]["type"], "click")
+                self.assertEqual(bindings["right"][0]["keys"], ["alt", "right"])
+                self.assertEqual(bindings["down"][0]["keys"], ["pagedown"])
 
     def test_click_mapping_survives_reload(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -241,7 +245,7 @@ class XiaomiClickActionTests(unittest.TestCase):
                 }
             ]
             xiaomi_config.save_preset_button_bindings(
-                keys, "codex", keys["button_bindings"]
+                keys, "obsidian", keys["button_bindings"]
             )
             xiaomi_config.save_keys_config(keys, keys_path)
 
@@ -258,7 +262,7 @@ class XiaomiClickActionTests(unittest.TestCase):
                 },
             )
             self.assertEqual(
-                loaded["preset_bindings"]["codex"]["right"][0]["x"],
+                loaded["preset_bindings"]["obsidian"]["right"][0]["x"],
                 1696,
             )
 

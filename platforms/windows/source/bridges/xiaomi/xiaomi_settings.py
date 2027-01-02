@@ -19,19 +19,18 @@ from .action_runner import app_path_of, run_action
 from .xiaomi_config import (
     APP_VERSION,
     BUTTONS,
-    CODEX_VOICE_TRIGGER_MODE,
+    IE_VOICE_TRIGGER_MODE,
+    OBSIDIAN_VOICE_TRIGGER_MODE,
+    YOUTUBE_VOICE_TRIGGER_MODE,
     CONFIG_PATH,
     DEFAULT_VOICE_HOTKEY,
     KEYS_CONFIG_PATH,
     MAPPING_SCHEMA_VERSION,
     PRESET_ORDER,
-    QIANWEN_VOICE_TRIGGER_MODE,
-    WORKBUDDY_VOICE_TRIGGER_MODE,
-    WECHAT_VOICE_TRIGGER_MODE,
     apply_remote_identity,
     apply_voice_text_settings,
     build_open_app_action,
-    codex_button_bindings,
+    ie_button_bindings,
     custom_preset_definitions,
     hotkey_injection_method,
     hotkey_tokens,
@@ -40,14 +39,13 @@ from .xiaomi_config import (
     migrate_config,
     migrate_keys_config,
     resolve_hotkey_virtual_keys,
-    qianwen_button_bindings,
+    obsidian_button_bindings,
     save_config,
     save_keys_config,
     save_preset_button_bindings,
     saved_preset_button_bindings,
     voice_hotkey_from_configs,
-    wechat_button_bindings,
-    workbuddy_button_bindings,
+    youtube_button_bindings,
 )
 
 
@@ -685,11 +683,11 @@ class XiaomiSettingsWindow:
         self.working_custom_presets = copy.deepcopy(
             custom_preset_definitions(self.keys_config)
         )
-        self.working_preset = str(self.config.get("active_preset", "codex"))
+        self.working_preset = str(self.config.get("active_preset", "obsidian"))
         if self.working_preset not in set(PRESET_ORDER) | set(
             self.working_custom_presets
         ):
-            self.working_preset = "codex"
+            self.working_preset = "obsidian"
         self.working_profiles = copy.deepcopy(
             self.keys_config.get("preset_bindings", {})
         )
@@ -1422,10 +1420,9 @@ class XiaomiSettingsWindow:
             font=("Microsoft YaHei UI", 9, "bold"),
         ).pack(side="left", padx=(0, 10))
         for preset_id, label, command in (
-            ("codex", "Codex", self.apply_codex_preset),
-            ("workbuddy", "WorkBuddy", self.apply_workbuddy_preset),
-            ("wechat", "微信输入", self.apply_wechat_preset),
-            ("qianwen", "千问办公", self.apply_qianwen_preset),
+            ("youtube", "YouTube", self.apply_youtube_preset),
+            ("ie", "IE", self.apply_ie_preset),
+            ("obsidian", "Obsidian", self.apply_obsidian_preset),
         ):
             button = ttk.Button(
                 preset_area,
@@ -1489,10 +1486,9 @@ class XiaomiSettingsWindow:
 
     def _refresh_preset_styles(self) -> None:
         labels = {
-            "codex": "Codex 模式",
-            "workbuddy": "WorkBuddy 模式",
-            "wechat": "微信输入模式",
-            "qianwen": "千问办公模式",
+            "youtube": "YouTube 模式",
+            "ie": "IE 模式",
+            "obsidian": "Obsidian 模式",
         }
         custom = self.working_custom_presets.get(self.working_preset, {})
         self.preset_name_var.set(
@@ -2137,10 +2133,9 @@ class XiaomiSettingsWindow:
 
     def restore_selected(self) -> None:
         defaults = {
-            "codex": codex_button_bindings,
-            "workbuddy": workbuddy_button_bindings,
-            "wechat": wechat_button_bindings,
-            "qianwen": qianwen_button_bindings,
+            "youtube": youtube_button_bindings,
+            "ie": ie_button_bindings,
+            "obsidian": obsidian_button_bindings,
         }
         if self.working_preset in defaults:
             default_bindings = defaults[self.working_preset]()
@@ -2159,13 +2154,12 @@ class XiaomiSettingsWindow:
     def restore_all(self) -> None:
         if not messagebox.askyesno(APP_NAME, "恢复所有按键的默认映射？"):
             return
-        self.working_preset = "codex"
-        self.working_bindings = codex_button_bindings()
+        self.working_preset = "obsidian"
+        self.working_bindings = obsidian_button_bindings()
         self.working_profiles = {
-            "codex": codex_button_bindings(),
-            "workbuddy": workbuddy_button_bindings(),
-            "wechat": wechat_button_bindings(),
-            "qianwen": qianwen_button_bindings(),
+            "youtube": youtube_button_bindings(),
+            "ie": ie_button_bindings(),
+            "obsidian": obsidian_button_bindings(),
             **{
                 preset: copy.deepcopy(bindings)
                 for preset, bindings in self.working_profiles.items()
@@ -2180,46 +2174,35 @@ class XiaomiSettingsWindow:
         self._refresh_preset_styles()
         self.select_button(self.selected_id)
 
-    def apply_codex_preset(self) -> None:
-        self._switch_preset("codex")
+    def apply_youtube_preset(self) -> None:
+        self._switch_preset("youtube")
         self.voice_enabled.set(True)
         self.voice_trigger_mode.set(
-            "按住型" if CODEX_VOICE_TRIGGER_MODE == "hold" else "开关型"
+            "按住型" if YOUTUBE_VOICE_TRIGGER_MODE == "hold" else "开关型"
         )
-        self.save_status_var.set("已载入 Codex 预设，点击“保存并应用”后生效")
+        self.save_status_var.set("已载入 YouTube 预设，点击“保存并应用”后生效")
         self._refresh_preset_styles()
         self.selected_id = "power"
         self.select_button(self.selected_id)
 
-    def apply_workbuddy_preset(self) -> None:
-        self._switch_preset("workbuddy")
+    def apply_ie_preset(self) -> None:
+        self._switch_preset("ie")
         self.voice_enabled.set(True)
         self.voice_trigger_mode.set(
-            "按住型" if WORKBUDDY_VOICE_TRIGGER_MODE == "hold" else "开关型"
+            "按住型" if IE_VOICE_TRIGGER_MODE == "hold" else "开关型"
         )
-        self.save_status_var.set("已载入 WorkBuddy 预设，点击“保存并应用”后生效")
+        self.save_status_var.set("已载入 IE 预设，点击“保存并应用”后生效")
         self._refresh_preset_styles()
         self.selected_id = "power"
         self.select_button(self.selected_id)
 
-    def apply_wechat_preset(self) -> None:
-        self._switch_preset("wechat")
+    def apply_obsidian_preset(self) -> None:
+        self._switch_preset("obsidian")
         self.voice_enabled.set(True)
         self.voice_trigger_mode.set(
-            "按住型" if WECHAT_VOICE_TRIGGER_MODE == "hold" else "开关型"
+            "按住型" if OBSIDIAN_VOICE_TRIGGER_MODE == "hold" else "开关型"
         )
-        self.save_status_var.set("已载入微信预设，点击“保存并应用”后生效")
-        self._refresh_preset_styles()
-        self.selected_id = "power"
-        self.select_button(self.selected_id)
-
-    def apply_qianwen_preset(self) -> None:
-        self._switch_preset("qianwen")
-        self.voice_enabled.set(True)
-        self.voice_trigger_mode.set(
-            "按住型" if QIANWEN_VOICE_TRIGGER_MODE == "hold" else "开关型"
-        )
-        self.save_status_var.set("已载入千问办公预设，点击“保存并应用”后生效")
+        self.save_status_var.set("已载入 Obsidian 预设，点击“保存并应用”后生效")
         self._refresh_preset_styles()
         self.selected_id = "power"
         self.select_button(self.selected_id)
@@ -2320,17 +2303,16 @@ class XiaomiSettingsWindow:
         self._remember_working_preset()
         self.working_preset = preset
         defaults = {
-            "codex": codex_button_bindings,
-            "workbuddy": workbuddy_button_bindings,
-            "wechat": wechat_button_bindings,
-            "qianwen": qianwen_button_bindings,
+            "youtube": youtube_button_bindings,
+            "ie": ie_button_bindings,
+            "obsidian": obsidian_button_bindings,
         }
         self.working_bindings = copy.deepcopy(
             self.working_profiles.get(preset)
             or (
                 defaults[preset]()
                 if preset in defaults
-                else codex_button_bindings()
+                else obsidian_button_bindings()
             )
         )
         self.working_bindings.update(cycle_bindings)

@@ -82,15 +82,15 @@ class StartupProfileTests(unittest.TestCase):
         # It is empty until the user picks one, so the profile that was
         # in use the last time is the one that is used.
         self.assertEqual(config.get("startup_profile"), "")
-        self.assertEqual(config.get("active_preset"), "codex")
+        self.assertEqual(config.get("active_preset"), "obsidian")
 
     def test_the_startup_profile_is_kept_when_the_profile_changes(self) -> None:
         config = default_config()
-        config["startup_profile"] = "codex"
+        config["startup_profile"] = "youtube"
         keys = {}
-        apply_preset_configuration(config, keys, "wechat")
-        self.assertEqual(config.get("startup_profile"), "codex")
-        self.assertEqual(config.get("active_preset"), "wechat")
+        apply_preset_configuration(config, keys, "obsidian")
+        self.assertEqual(config.get("startup_profile"), "youtube")
+        self.assertEqual(config.get("active_preset"), "obsidian")
 
     def test_the_start_does_not_ask_for_a_profile(self) -> None:
         root = Path(__file__).resolve().parents[3]

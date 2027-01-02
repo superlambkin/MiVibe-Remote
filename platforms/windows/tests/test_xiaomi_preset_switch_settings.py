@@ -55,39 +55,39 @@ class PresetSwitchSettingTests(unittest.TestCase):
     """The setting of one profile is read and written on its own."""
 
     def test_a_profile_without_a_setting_follows_the_configuration(self) -> None:
-        config = {"switch_target": "wechat", "switch_launch": True}
+        config = {"switch_target": "obsidian", "switch_launch": True}
 
-        setting = preset_switch_setting(config, "codex")
+        setting = preset_switch_setting(config, "youtube")
 
-        self.assertEqual(setting["target"], "wechat")
+        self.assertEqual(setting["target"], "obsidian")
         self.assertTrue(setting["launch"])
 
     def test_every_profile_keeps_its_own_setting(self) -> None:
-        config = {"active_preset": "codex"}
+        config = {"active_preset": "youtube"}
 
-        apply_preset_switch_setting(config, "codex", "workbuddy", True)
-        apply_preset_switch_setting(config, "wechat", "qianwen", False)
+        apply_preset_switch_setting(config, "youtube", "ie", True)
+        apply_preset_switch_setting(config, "obsidian", "youtube", False)
 
-        codex = preset_switch_setting(config, "codex")
-        wechat = preset_switch_setting(config, "wechat")
+        youtube = preset_switch_setting(config, "youtube")
+        obsidian = preset_switch_setting(config, "obsidian")
 
-        self.assertEqual(codex["target"], "workbuddy")
-        self.assertTrue(codex["launch"])
-        self.assertEqual(wechat["target"], "qianwen")
-        self.assertFalse(wechat["launch"])
+        self.assertEqual(youtube["target"], "ie")
+        self.assertTrue(youtube["launch"])
+        self.assertEqual(obsidian["target"], "youtube")
+        self.assertFalse(obsidian["launch"])
 
     def test_a_setting_of_another_profile_is_not_touched(self) -> None:
-        config = {"active_preset": "codex"}
-        apply_preset_switch_setting(config, "codex", "workbuddy", True)
+        config = {"active_preset": "youtube"}
+        apply_preset_switch_setting(config, "youtube", "ie", True)
 
-        apply_preset_switch_setting(config, "wechat", "qianwen", False)
+        apply_preset_switch_setting(config, "obsidian", "youtube", False)
 
-        codex = preset_switch_setting(config, "codex")
-        self.assertEqual(codex["target"], "workbuddy")
+        youtube = preset_switch_setting(config, "youtube")
+        self.assertEqual(youtube["target"], "ie")
 
     def test_a_profile_without_a_name_is_refused(self) -> None:
         with self.assertRaises(ValueError):
-            apply_preset_switch_setting({}, "", "wechat", False)
+            apply_preset_switch_setting({}, "", "obsidian", False)
 
 
 class SwitchTargetApiTests(unittest.TestCase):
@@ -100,7 +100,7 @@ class SwitchTargetApiTests(unittest.TestCase):
         self.config_path = root / "xiaomi.json"
         self.keys_path = root / "xiaomi_keys.json"
         self.config_path.write_text(
-            json.dumps({"active_preset": "codex"}), encoding="utf-8"
+            json.dumps({"active_preset": "youtube"}), encoding="utf-8"
         )
         self.keys_path.write_text(
             json.dumps({"custom_presets": {}}), encoding="utf-8"
@@ -117,37 +117,37 @@ class SwitchTargetApiTests(unittest.TestCase):
 
     def test_the_setting_of_a_profile_is_stored(self) -> None:
         body = json.dumps(
-            {"preset": "codex", "target": "workbuddy", "launch": True}
+            {"preset": "youtube", "target": "ie", "launch": True}
         ).encode("utf-8")
 
         status, payload = self._call("POST", "/api/switch-target", body)
 
         self.assertEqual(status, 200)
-        self.assertEqual(payload["data"]["target"], "workbuddy")
+        self.assertEqual(payload["data"]["target"], "ie")
         self.assertTrue(payload["data"]["launch"])
         stored = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertEqual(stored["switch_targets"]["codex"]["target"], "workbuddy")
+        self.assertEqual(stored["switch_targets"]["youtube"]["target"], "ie")
 
     def test_the_list_carries_every_profile(self) -> None:
         status, payload = self._call("GET", "/api/switch-target")
 
         self.assertEqual(status, 200)
         names = [item["preset"] for item in payload["data"]["presets"]]
-        self.assertIn("codex", names)
-        self.assertIn("workbuddy", names)
+        self.assertIn("youtube", names)
+        self.assertIn("ie", names)
 
     def test_the_setting_of_the_profile_in_use_is_reported(self) -> None:
         body = json.dumps(
-            {"preset": "wechat", "target": "qianwen", "launch": False}
+            {"preset": "obsidian", "target": "youtube", "launch": False}
         ).encode("utf-8")
         self._call("POST", "/api/switch-target", body)
 
         _status, payload = self._call("GET", "/api/switch-target")
 
-        self.assertEqual(payload["data"]["preset"], "codex")
+        self.assertEqual(payload["data"]["preset"], "youtube")
         rows = {item["preset"]: item for item in payload["data"]["presets"]}
-        self.assertEqual(rows["wechat"]["target"], "qianwen")
-        self.assertFalse(rows["wechat"]["launch"])
+        self.assertEqual(rows["obsidian"]["target"], "youtube")
+        self.assertFalse(rows["obsidian"]["launch"])
 
     def test_the_cycle_target_is_the_target_of_the_profile_in_use(self) -> None:
         """A key with the switch action uses the target of the profile.
@@ -179,7 +179,7 @@ class PresetProcessApiTests(unittest.TestCase):
         self.config_path = root / "xiaomi.json"
         self.keys_path = root / "xiaomi_keys.json"
         self.config_path.write_text(
-            json.dumps({"active_preset": "codex"}), encoding="utf-8"
+            json.dumps({"active_preset": "youtube"}), encoding="utf-8"
         )
         self.keys_path.write_text(
             json.dumps(

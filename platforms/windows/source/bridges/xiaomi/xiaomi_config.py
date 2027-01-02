@@ -359,82 +359,10 @@ def ie_button_bindings() -> dict:
     return bindings
 
 
-def workbuddy_button_bindings() -> dict:
-    bindings = copy.deepcopy(DEFAULT_BUTTON_BINDINGS)
-    bindings["mic"] = [
-        {"type": "hotkey", "keys": list(WORKBUDDY_VOICE_HOTKEY)}
-    ]
-    bindings["power"] = [
-        {
-            "type": "command",
-            "args": [
-                "powershell.exe",
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-Command",
-                WORKBUDDY_START_COMMAND,
-            ],
-            "label": "打开 WorkBuddy",
-        }
-    ]
-    bindings["menu"] = [{"type": "hotkey", "keys": ["esc"]}]
-    return bindings
-
-
-def wechat_button_bindings() -> dict:
-    bindings = copy.deepcopy(DEFAULT_BUTTON_BINDINGS)
-    bindings["mic"] = [
-        {"type": "hotkey", "keys": list(WECHAT_VOICE_HOTKEY)}
-    ]
-    bindings["power"] = [
-        {
-            "type": "command",
-            "args": [
-                "powershell.exe",
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-Command",
-                WECHAT_START_COMMAND,
-            ],
-            "label": "打开微信",
-        }
-    ]
-    bindings["menu"] = [{"type": "hotkey", "keys": ["esc"]}]
-    return bindings
-
-
-def qianwen_button_bindings() -> dict:
-    bindings = copy.deepcopy(DEFAULT_BUTTON_BINDINGS)
-    bindings["mic"] = [
-        {"type": "hotkey", "keys": list(QIANWEN_VOICE_HOTKEY)}
-    ]
-    bindings["power"] = [
-        {
-            "type": "command",
-            "args": [
-                "powershell.exe",
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-Command",
-                QIANWEN_START_COMMAND,
-            ],
-            "label": "打开千问办公",
-        }
-    ]
-    bindings["menu"] = [{"type": "hotkey", "keys": ["esc"]}]
-    return bindings
-
-
 def obsidian_button_bindings() -> dict:
     bindings = copy.deepcopy(DEFAULT_BUTTON_BINDINGS)
     bindings["mic"] = [
-        {"type": "hotkey", "keys": list(CODEX_VOICE_HOTKEY)}
+        {"type": "hotkey", "keys": list(OBSIDIAN_VOICE_HOTKEY)}
     ]
     bindings["power"] = [
         {
@@ -456,15 +384,13 @@ def obsidian_button_bindings() -> dict:
 
 
 def preset_button_bindings(preset: str) -> dict:
-    if preset == "workbuddy":
-        return workbuddy_button_bindings()
-    if preset == "wechat":
-        return wechat_button_bindings()
-    if preset == "qianwen":
-        return qianwen_button_bindings()
+    if preset == "youtube":
+        return youtube_button_bindings()
+    if preset == "ie":
+        return ie_button_bindings()
     if preset == "obsidian":
         return obsidian_button_bindings()
-    return codex_button_bindings()
+    return obsidian_button_bindings()
 
 
 def preset_process_map(config: dict) -> dict:
@@ -608,11 +534,9 @@ def apply_preset_configuration(
     bindings = saved_preset_button_bindings(keys_config, preset)
     bindings.update(cycle_bindings)
     voice_profiles = {
-        "codex": (CODEX_VOICE_HOTKEY, CODEX_VOICE_TRIGGER_MODE),
-        "workbuddy": (WORKBUDDY_VOICE_HOTKEY, WORKBUDDY_VOICE_TRIGGER_MODE),
-        "wechat": (WECHAT_VOICE_HOTKEY, WECHAT_VOICE_TRIGGER_MODE),
-        "qianwen": (QIANWEN_VOICE_HOTKEY, QIANWEN_VOICE_TRIGGER_MODE),
-        "obsidian": (CODEX_VOICE_HOTKEY, CODEX_VOICE_TRIGGER_MODE),
+        "youtube": (YOUTUBE_VOICE_HOTKEY, YOUTUBE_VOICE_TRIGGER_MODE),
+        "ie": (IE_VOICE_HOTKEY, IE_VOICE_TRIGGER_MODE),
+        "obsidian": (OBSIDIAN_VOICE_HOTKEY, OBSIDIAN_VOICE_TRIGGER_MODE),
     }
     custom_preset = custom_preset_definitions(keys_config).get(preset)
     if isinstance(custom_preset, dict):
@@ -866,9 +790,9 @@ def default_config() -> dict:
         "retry_delay": 3.0,
         "voice_shortcut_enabled": True,
         "voice_hotkey": "+".join(DEFAULT_VOICE_HOTKEY),
-        "voice_trigger_mode": CODEX_VOICE_TRIGGER_MODE,
+        "voice_trigger_mode": OBSIDIAN_VOICE_TRIGGER_MODE,
         "voice": default_voice_config(),
-        "active_preset": "codex",
+        "active_preset": "obsidian",
         # The profile the application loads at the start.  It is a setting
         # of its own, so it stays the same when the profile in use changes.
         # Empty means the profile that was in use the last time, so the
@@ -909,7 +833,7 @@ def default_keys_config() -> dict:
         "handle_key_up": False,
         "handle_mouse_move": False,
         "button_aliases": copy.deepcopy(BUTTON_ALIASES),
-        "button_bindings": codex_button_bindings(),
+        "button_bindings": obsidian_button_bindings(),
         "preset_bindings": {
             preset: preset_button_bindings(preset) for preset in PRESET_ORDER
         },
@@ -1385,10 +1309,10 @@ def load_keys_config(path: Path = KEYS_CONFIG_PATH) -> dict:
     if loaded_schema < 2:
         # Schema 1 had only one global mapping. Treat it as the saved mapping
         # for the active preset; other profiles start from their own defaults.
-        active_preset = "codex"
+        active_preset = "obsidian"
         try:
             sibling_config = load_config(path.with_name(CONFIG_PATH.name))
-            configured = str(sibling_config.get("active_preset", "codex"))
+            configured = str(sibling_config.get("active_preset", "obsidian"))
             if configured in PRESET_ORDER:
                 active_preset = configured
         except (OSError, ValueError, json.JSONDecodeError):
