@@ -2,6 +2,8 @@
 
 .card {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
   background: linear-gradient(
     165deg,
     color-mix(in srgb, var(--ink-800) 86%, transparent),
@@ -14,6 +16,7 @@
   margin-bottom: 18px;
   box-shadow: var(--shadow-card);
   transition: border-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+  overflow: hidden;
 }
 
 .card:hover {
@@ -50,8 +53,10 @@
 .card__head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-bottom: 16px;
+  min-width: 0;
 }
 
 .card__title {
@@ -78,15 +83,27 @@
 .card__hint {
   color: var(--text-faint);
   font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .card__aside {
   margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
 }
 
 .grid {
   display: grid;
   gap: 16px;
+  min-width: 0;
+}
+
+.grid > * {
+  min-width: 0;
 }
 
 .grid--two {

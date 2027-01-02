@@ -928,98 +928,296 @@
 
 /* ------------------------------------------------------- the AI glasses */
 
+.glass-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.glass-hero-grid > .card {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 1080px) {
+  .glass-hero-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.glass-try-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: 10px;
+  margin-top: auto;
+}
+
+.glass-try-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line-soft);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--ink-800) 88%, transparent),
+    color-mix(in srgb, var(--ink-900) 92%, transparent)
+  );
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: border-color 160ms var(--ease-out), transform 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+
+.glass-try-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
+  box-shadow: 0 8px 22px rgba(0, 8, 22, 0.28), 0 0 16px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.glass-try-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.glass-try-btn__icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
 .glassgroup {
   margin-top: 16px;
 }
 
-/* the tabs of the settings of the glasses */
+/* Segmented futuristic tab rail for AI glasses settings */
+.glass-tabrail,
 .glasstabs {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 14px 0 6px;
+  padding: 5px;
+  margin: 4px 0 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line-soft);
+  background: color-mix(in srgb, var(--ink-950) 58%, var(--ink-900));
+  max-width: 100%;
 }
 
 .glasstab {
-  border: 1px solid var(--line-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text-dim);
-  border-radius: var(--radius-sm);
-  padding: 6px 14px;
+  border-radius: 10px;
+  padding: 7px 14px;
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
-  transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+  white-space: nowrap;
+  transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out),
+    background 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
 }
 
 .glasstab:hover {
   color: var(--text);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .glasstab--on {
-  border-color: rgba(240, 163, 94, 0.55);
-  color: var(--text);
-  background: var(--amber-soft);
+  background: var(--accent-grad);
+  border-color: transparent;
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: 0 4px 16px var(--accent-soft);
+}
+
+.glasstab__count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text-faint);
+}
+
+.glasstab--on .glasstab__count {
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--accent-ink);
+}
+
+.glass-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-faint);
 }
 
 .glassgroup__fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 14px 18px;
-  margin-top: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 6px;
+  min-width: 0;
 }
 
 .glassfield {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line-faint);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--ink-800) 76%, transparent),
+    color-mix(in srgb, var(--ink-900) 84%, transparent)
+  );
+  transition: border-color 150ms var(--ease-out);
+}
+
+.glassfield:hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line-soft));
+}
+
+.glassfield__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 
 .glassfield__name {
   font-size: 12.5px;
+  font-weight: 600;
   color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.glassfield__record {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.glassfield__record .input {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .glassfield__help {
   font-size: 11.5px;
   color: var(--text-faint);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .glassfield__note {
-  font-size: 11.5px;
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
   color: var(--amber);
+  background: var(--amber-soft);
+  border: 1px solid color-mix(in srgb, var(--amber) 28%, transparent);
 }
 
 .glassfield__state {
   font-size: 11.5px;
-  color: var(--text-faint);
+  color: var(--accent);
 }
 
 .glassfield__state--error {
   color: var(--coral);
 }
 
+.glassfield__secret-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .glassfield__reveal {
   align-self: flex-start;
-  border: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
   background: transparent;
   color: var(--text-dim);
   font-size: 11.5px;
   cursor: pointer;
-  padding: 0;
-  text-decoration: underline;
+  padding: 3px 9px;
+  transition: color 140ms var(--ease-out), border-color 140ms var(--ease-out);
 }
 
 .glassfield__reveal:hover {
   color: var(--text);
+  border-color: var(--accent);
 }
 
 .glassfield .input {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
+}
+
+.glassfield--bool {
+  justify-content: center;
+}
+
+.glassfield__bool-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Signal bar inside PC Wi-Fi card tiles */
+.wifistate__tile {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--line-faint);
+  background: color-mix(in srgb, var(--ink-900) 68%, transparent);
+  min-width: 0;
+}
+
+.wifistate__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-faint);
+}
+
+.wifistate__dot--on {
+  background: var(--mint);
+  box-shadow: 0 0 8px var(--mint);
 }
 
 .gallery {
@@ -1055,10 +1253,12 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   padding: 7px 9px;
   font-size: 11px;
   color: var(--text-faint);
+  min-width: 0;
 }
 
 .gallery__name {
@@ -1276,17 +1476,18 @@
 
 /* Wi-Fi の接続状態 */
 .wifistate {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 26px;
-  margin-top: 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 2px;
+  min-width: 0;
 }
 
 .wifistate__block {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  min-width: 210px;
+  gap: 7px;
+  min-width: 0;
 }
 
 .wifistate__card {

@@ -10,7 +10,7 @@ import {
 } from "../api/client";
 import { useI18n } from "../i18n";
 import { Card, ConfirmDialog, Pill, Toggle } from "../components/Primitives";
-import { IconX } from "../components/Icons";
+import { IconCamera, IconRefresh, IconSpark, IconX, IconZap } from "../components/Icons";
 import {
   checkGlassHotkey,
   toGlassHotkey,
@@ -93,13 +93,15 @@ export function GlassSection({
     }
   }, [notify, t]);
 
+  // Deduplicate schema groups defensively so tabs can never render twice.
+  const uniqueGroups = Array.from(new Set(schema.groups));
+
   // The first tab of the glasses is shown when the shape is known.
   useEffect(() => {
-    const groups = schema.groups;
-    if (groups.length > 0 && !tab) {
-      setTab(groups[0]);
+    if (uniqueGroups.length > 0 && !tab) {
+      setTab(uniqueGroups[0]);
     }
-  }, [schema.groups, tab]);
+  }, [uniqueGroups, tab]);
 
   useEffect(() => {
     void load();
@@ -443,8 +445,160 @@ export function GlassSection({
     });
   };
 
+  const activeFields = (() => {
+    const list = schema.fields[tab] ?? [];
+    const seen = new Set<string>();
+    return list.filter((item) => {
+      if (seen.has(item.key)) return false;
+      seen.add(item.key);
+      return true;
+    });
+  })();
+
   return (
     <>
+      <div className="glass-hero-grid">
+        <Card
+          title={t("glass.wifiStateTitle")}
+          hint={t("glass.wifiStateHint")}
+          aside={
+            <>
+              <button
+                type="button"
+                className="btn btn--small inline-icon-text"
+                onClick={() => refreshNow()}
+                disabled={busy}
+                title={t("glass.refreshNowHint")}
+              >
+                <IconRefresh size={13} />
+                <span>{t("glass.refreshNow")}</span>
+              </button>
+              {wifi?.glasses?.bluetooth_connected ? (
+                wifi.glasses.connected ? (
+                  <button
+                    type="button"
+                    className="btn btn--small"
+                    onClick={() => void leaveTheGlassesWifi()}
+                    disabled={busy}
+                  >
+                    {t("glass.wifiLeave")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn--small btn--primary"
+                    onClick={() => void joinTheGlassesWifi()}
+                    disabled={busy}
+                    title={t("glass.wifiJoinHint")}
+                  >
+                    {t("glass.wifiJoin")}
+                  </button>
+                )
+              ) : null}
+            </>
+          }
+        >
+          <div className="wifistate">
+            <div className="wifistate__tile">
+              <span className="field__label">{t("glass.wifiGlasses")}</span>
+              <span className="wifistate__card">
+                <span
+                  className={`wifistate__dot${wifi?.glasses?.bluetooth_connected ? " wifistate__dot--on" : ""}`}
+                  aria-hidden="true"
+                />
+                <span className="wifistate__cardname">Bluetooth</span>
+                {wifi?.glasses?.bluetooth_connected ? (
+                  <span className="wifistate__on">
+                    <span className="wifistate__pill">{t("glass.wifiConnected")}</span>
+                  </span>
+                ) : (
+                  <span className="wifistate__off">{t("glass.wifiNotConnected")}</span>
+                )}
+              </span>
+              <span className="wifistate__card">
+                <span
+                  className={`wifistate__dot${wifi?.glasses?.connected ? " wifistate__dot--on" : ""}`}
+                  aria-hidden="true"
+                />
+                <span className="wifistate__cardname">Wi-Fi</span>
+                {wifi?.glasses?.connected ? (
+                  <span className="wifistate__on">
+                    <span className="wifistate__pill">{t("glass.wifiConnected")}</span>
+                    <span className="wifistate__net">{wifi.glasses.ssid || "—"}</span>
+                    <span className="wifistate__net">{wifi.glasses.ip || "—"}</span>
+                    <span className="wifistate__net">
+                      {t("glass.wifiCard")} {wifi.glasses.interface || "—"}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="wifistate__off">{t("glass.wifiNotConnected")}</span>
+                )}
+              </span>
+            </div>
+            <div className="wifistate__tile">
+              <span className="field__label">{t("glass.wifiPc")}</span>
+              {(wifi?.cards ?? []).map((card) => (
+                <span key={card.name} className="wifistate__card">
+                  <span
+                    className={`wifistate__dot${card.connected ? " wifistate__dot--on" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span className="wifistate__cardname">{card.name}</span>
+                  {card.connected ? (
+                    <span className="wifistate__on">
+                      <span className="wifistate__net">{card.ssid || "—"}</span>
+                      <span className="wifistate__net">{card.band || "—"}</span>
+                      <span className="wifistate__net">ch{card.channel}</span>
+                      <span className="wifistate__net num">{card.signal}%</span>
+                    </span>
+                  ) : (
+                    <span className="wifistate__off">{t("glass.wifiNotConnected")}</span>
+                  )}
+                </span>
+              ))}
+            </div>
+          </div>
+        </Card>
+
+        <Card title={t("glass.tryTitle")} hint={t("glass.tryHint")}>
+          <div className="glass-try-grid">
+            <button
+              type="button"
+              className="glass-try-btn"
+              onClick={() => void tryGlass("ble")}
+              disabled={busy}
+            >
+              <span className="glass-try-btn__icon" aria-hidden="true">
+                <IconCamera size={16} />
+              </span>
+              <span>{t("glass.tryBle")}</span>
+            </button>
+            <button
+              type="button"
+              className="glass-try-btn"
+              onClick={() => void tryGlass("wifi")}
+              disabled={busy}
+            >
+              <span className="glass-try-btn__icon" aria-hidden="true">
+                <IconZap size={16} />
+              </span>
+              <span>{t("glass.tryWifi")}</span>
+            </button>
+            <button
+              type="button"
+              className="glass-try-btn"
+              onClick={() => void tryGlass("agent")}
+              disabled={busy}
+            >
+              <span className="glass-try-btn__icon" aria-hidden="true">
+                <IconSpark size={16} />
+              </span>
+              <span>{t("glass.tryAgent")}</span>
+            </button>
+          </div>
+        </Card>
+      </div>
+
       <Card
         title={t("glass.title")}
         hint={t("glass.hint")}
@@ -455,20 +609,26 @@ export function GlassSection({
         }
       >
         {!available ? <p className="muted">{t("glass.missingHint")}</p> : null}
-        <div className="glasstabs">
-          {schema.groups.map((group) => (
-            <button
-              type="button"
-              key={group}
-              className={`glasstab${tab === group ? " glasstab--on" : ""}`}
-              onClick={() => setTab(group)}
-            >
-              {t(`glass.tab${group[0].toUpperCase()}${group.slice(1)}` as never)}
-            </button>
-          ))}
+        <div className="glass-tabrail" role="tablist" aria-label={t("glass.title")}>
+          {uniqueGroups.map((group) => {
+            const count = new Set((schema.fields[group] ?? []).map((item) => item.key)).size;
+            return (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === group}
+                key={group}
+                className={`glasstab${tab === group ? " glasstab--on" : ""}`}
+                onClick={() => setTab(group)}
+              >
+                <span>{t(`glass.tab${group[0].toUpperCase()}${group.slice(1)}` as never)}</span>
+                <span className="glasstab__count num">{count}</span>
+              </button>
+            );
+          })}
         </div>
         <div className="glassgroup__fields">
-          {(schema.fields[tab] ?? []).map((field) => {
+          {activeFields.map((field) => {
             const name = `${tab}.${field.key}`;
             const value = valueOf(tab, field.key);
             const choices = choicesOf(field);
@@ -497,8 +657,9 @@ export function GlassSection({
                 ? t("glass.readonlyQa")
                 : t("glass.readonlyUnused")
               : "";
+            const isBool = field.kind === "bool";
             const common = {
-              className: "glassfield",
+              className: `glassfield${isBool ? " glassfield--bool" : ""}`,
             };
             const body = () => {
               if (field.kind === "bool") {
@@ -703,10 +864,14 @@ export function GlassSection({
             };
             return (
               <div {...common} key={field.key}>
-                <span className="glassfield__name">{label}</span>
+                {isBool ? null : (
+                  <div className="glassfield__head">
+                    <span className="glassfield__name">{label}</span>
+                  </div>
+                )}
                 {body()}
                 {field.kind === "password" ? (
-                  <span style={{ display: "inline-flex", gap: "6px" }}>
+                  <span className="glassfield__secret-bar">
                     <button
                       type="button"
                       className="glassfield__reveal"
@@ -786,138 +951,18 @@ export function GlassSection({
           })}
         </div>
         {tab === "agent" ? (
-          <div className="glasstabs">
+          <div className="glass-actions">
             <button
               type="button"
-              className="btn btn--small"
+              className="btn btn--small btn--primary inline-icon-text"
               onClick={() => void testAgent()}
               disabled={busy}
             >
-              {t("glass.agentTest")}
+              <IconSpark size={13} />
+              <span>{t("glass.agentTest")}</span>
             </button>
           </div>
         ) : null}
-      </Card>
-
-      <Card
-        title={t("glass.wifiStateTitle")}
-        hint={t("glass.wifiStateHint")}
-        aside={
-          <>
-            <button
-              type="button"
-              className="btn btn--small"
-              onClick={() => refreshNow()}
-              disabled={busy}
-              title={t("glass.refreshNowHint")}
-            >
-              {t("glass.refreshNow")}
-            </button>
-            {wifi?.glasses?.bluetooth_connected ? (
-            wifi.glasses.connected ? (
-              <button
-                type="button"
-                className="btn btn--small"
-                onClick={() => void leaveTheGlassesWifi()}
-                disabled={busy}
-              >
-                {t("glass.wifiLeave")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn--small"
-                onClick={() => void joinTheGlassesWifi()}
-                disabled={busy}
-                title={t("glass.wifiJoinHint")}
-              >
-                {t("glass.wifiJoin")}
-              </button>
-            )
-            ) : null}
-          </>
-        }
-      >
-        <div className="wifistate">
-          <div className="wifistate__block">
-            <span className="field__label">{t("glass.wifiGlasses")}</span>
-            {/* グラスは Bluetooth と Wi-Fi の両方でつながる。だから
-                両方を分けて見せないと、どちらが繋がっていないか
-                分からない。*/}
-            <span className="wifistate__card">
-              <span className="wifistate__cardname">Bluetooth</span>
-              {wifi?.glasses?.bluetooth_connected ? (
-                <span className="wifistate__on">
-                  <span className="wifistate__pill">{t("glass.wifiConnected")}</span>
-                </span>
-              ) : (
-                <span className="wifistate__off">{t("glass.wifiNotConnected")}</span>
-              )}
-            </span>
-            <span className="wifistate__card">
-              <span className="wifistate__cardname">Wi-Fi</span>
-              {wifi?.glasses?.connected ? (
-                <span className="wifistate__on">
-                  <span className="wifistate__pill">{t("glass.wifiConnected")}</span>
-                  <span className="wifistate__net">{wifi.glasses.ssid || "—"}</span>
-                  <span className="wifistate__net">{wifi.glasses.ip || "—"}</span>
-                  <span className="wifistate__net">
-                    {t("glass.wifiCard")} {wifi.glasses.interface || "—"}
-                  </span>
-                </span>
-              ) : (
-                <span className="wifistate__off">{t("glass.wifiNotConnected")}</span>
-              )}
-            </span>
-          </div>
-          <div className="wifistate__block">
-            <span className="field__label">{t("glass.wifiPc")}</span>
-            {(wifi?.cards ?? []).map((card) => (
-              <span key={card.name} className="wifistate__card">
-                <span className="wifistate__cardname">{card.name}</span>
-                {card.connected ? (
-                  <span className="wifistate__on">
-                    <span className="wifistate__net">{card.ssid || "—"}</span>
-                    <span className="wifistate__net">{card.band || "—"}</span>
-                    <span className="wifistate__net">ch{card.channel}</span>
-                    <span className="wifistate__net">{card.signal}%</span>
-                  </span>
-                ) : (
-                  <span className="wifistate__off">{t("glass.wifiNotConnected")}</span>
-                )}
-              </span>
-            ))}
-          </div>
-        </div>
-      </Card>
-
-      <Card title={t("glass.tryTitle")} hint={t("glass.tryHint")}>
-        <div className="glasstabs">
-          <button
-            type="button"
-            className="btn btn--small"
-            onClick={() => void tryGlass("ble")}
-            disabled={busy}
-          >
-            {t("glass.tryBle")}
-          </button>
-          <button
-            type="button"
-            className="btn btn--small"
-            onClick={() => void tryGlass("wifi")}
-            disabled={busy}
-          >
-            {t("glass.tryWifi")}
-          </button>
-          <button
-            type="button"
-            className="btn btn--small"
-            onClick={() => void tryGlass("agent")}
-            disabled={busy}
-          >
-            {t("glass.tryAgent")}
-          </button>
-        </div>
       </Card>
 
       <Card
