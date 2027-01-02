@@ -36,27 +36,30 @@ APPDATA = Path(os.environ.get("APPDATA", str(Path.home()))) / os.environ.get(
 CONFIG_PATH = APPDATA / "xiaomi.json"
 KEYS_CONFIG_PATH = APPDATA / "xiaomi_keys.json"
 
-APP_VERSION = "0.7.32"
+APP_VERSION = "0.7.33"
 APP_VERSION = os.environ.get("REMOTE_BRIDGE_XIAOMI_VERSION", APP_VERSION)
 MAPPING_SCHEMA_VERSION = 3
 
 YOUTUBE_VOICE_HOTKEY = ("ctrl", "shift", "y")
 YOUTUBE_VOICE_TRIGGER_MODE = "hold"
+MUSIC_VOICE_HOTKEY = ("rightalt",)
+MUSIC_VOICE_TRIGGER_MODE = "hold"
 IE_VOICE_HOTKEY = ("ctrl", "shift", "e")
-IE_VOICE_TRIGGER_MODE = "hold"
+IE_VOICE_TRIGGER_MODE = "toggle"
 OBSIDIAN_VOICE_HOTKEY = ("rightalt",)
 OBSIDIAN_VOICE_TRIGGER_MODE = "hold"
 DEFAULT_VOICE_HOTKEY = OBSIDIAN_VOICE_HOTKEY
-PRESET_ORDER = ("youtube", "ie", "obsidian")
+PRESET_ORDER = ("obsidian", "music", "ie")
 # The name that the window shows for a profile of the factory.
 PRESET_NAMES = {
-    "youtube": "YouTube",
-    "ie": "IE",
     "obsidian": "Obsidian",
+    "music": "Music",
+    "ie": "IE",
 }
 # The applications that carry a profile of the factory.
 DEFAULT_PRESET_PROCESS_MAP = {
     "Obsidian.exe": "obsidian",
+    "SodaMusic.exe": "music",
 }
 SIDED_MODIFIER_KEYS = frozenset(
     {
@@ -278,6 +281,17 @@ IE_START_COMMAND = (
 )
 
 
+MUSIC_START_COMMAND = (
+    "$paths = @("
+    "(Join-Path $env:LOCALAPPDATA 'Programs\\Soda Music\\SodaMusicLauncher.exe'), "
+    "(Join-Path $env:LOCALAPPDATA 'Programs\\Soda Music\\SodaMusic.exe'), "
+    "(Join-Path $env:ProgramFiles 'Soda Music\\SodaMusicLauncher.exe')"
+    ") | Where-Object { $_ -and (Test-Path $_) }; "
+    "$exe = $paths | Select-Object -First 1; "
+    "if ($exe) { Start-Process $exe } else { Start-Process 'SodaMusic.exe' }"
+)
+
+
 OBSIDIAN_START_COMMAND = (
     "$app = Get-StartApps | Where-Object { $_.Name -match 'Obsidian' } "
     "| Select-Object -First 1; "
@@ -359,48 +373,91 @@ def ie_button_bindings() -> dict:
     return bindings
 
 
+def music_button_bindings() -> dict:
+    return {
+        "power": [
+            {
+                "type": "command",
+                "args": [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    MUSIC_START_COMMAND,
+                ],
+                "label": "Music",
+            }
+        ],
+        "mic": [],
+        "up": [{"type": "hotkey", "keys": ["left"], "label": "Left"}],
+        "left": [{"type": "hotkey", "keys": ["leftctrl", "left"], "label": "Left Ctrl + Left"}],
+        "ok": [{"type": "hotkey", "keys": ["space"], "label": "Space"}],
+        "right": [{"type": "hotkey", "keys": ["leftctrl", "right"], "label": "Left Ctrl + Right"}],
+        "down": [{"type": "hotkey", "keys": ["right"], "label": "Right"}],
+        "back": [],
+        "volume_up": [{"type": "hotkey", "keys": ["volume_up"], "label": "Volume +"}],
+        "home": [{"type": "hotkey", "keys": ["ctrl", "home"]}],
+        "volume_down": [{"type": "hotkey", "keys": ["volume_down"], "label": "Volume -"}],
+        "menu": [],
+        "tv": [{"type": "preset_cycle", "label": "プリセット切替"}],
+    }
+
+
 def obsidian_button_bindings() -> dict:
-    bindings = copy.deepcopy(DEFAULT_BUTTON_BINDINGS)
-    bindings["mic"] = [
-        {"type": "hotkey", "keys": list(OBSIDIAN_VOICE_HOTKEY)}
-    ]
-    bindings["power"] = [
-        {
-            "type": "command",
-            "args": [
-                "powershell.exe",
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-Command",
-                OBSIDIAN_START_COMMAND,
-            ],
-            "label": "Obsidian",
-        }
-    ]
-    bindings["menu"] = [{"type": "hotkey", "keys": ["esc"]}]
-    return bindings
+    return {
+        "power": [
+            {
+                "type": "command",
+                "args": [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    OBSIDIAN_START_COMMAND,
+                ],
+                "label": "Obsidian",
+            }
+        ],
+        "mic": [{"type": "hotkey", "keys": list(OBSIDIAN_VOICE_HOTKEY), "label": "音声入力"}],
+        "up": [{"type": "click", "x": 2835, "y": 700, "button": "left", "label": "(2835, 700)"}],
+        "left": [{"type": "click", "x": 2520, "y": 1460, "button": "left", "label": "(2520, 1460)"}],
+        "ok": [{"type": "hotkey", "keys": ["leftctrl", "enter"], "label": "Left Ctrl + Enter"}],
+        "right": [{"type": "click", "x": 2490, "y": 1460, "button": "left", "label": "(2490, 1460)"}],
+        "down": [{"type": "click", "x": 2835, "y": 880, "button": "left", "label": "(2835, 880)"}],
+        "back": [{"type": "hotkey", "keys": ["tab"], "label": "Tab"}],
+        "volume_up": [{"type": "hotkey", "keys": ["volume_up"], "label": "Volume +"}],
+        "home": [{"type": "hotkey", "keys": ["ctrl", "home"]}],
+        "volume_down": [{"type": "hotkey", "keys": ["volume_down"], "label": "Volume -"}],
+        "menu": [{"type": "glass_live_toggle", "mode": "start", "label": "AIグラス Live 通話"}],
+        "tv": [{"type": "preset_cycle", "label": "プリセット切替"}],
+    }
 
 
 def preset_button_bindings(preset: str) -> dict:
-    if preset == "youtube":
-        return youtube_button_bindings()
-    if preset == "ie":
-        return ie_button_bindings()
     if preset == "obsidian":
         return obsidian_button_bindings()
+    if preset == "music":
+        return music_button_bindings()
+    if preset == "ie":
+        return ie_button_bindings()
+    if preset == "youtube":
+        return youtube_button_bindings()
     return obsidian_button_bindings()
 
 
 def preset_process_map(config: dict) -> dict:
     """Return the applications that carry a profile.
 
-    The factory knows Obsidian, and the user can add more.  The choice of
-    the user wins over the factory.
+    The factory knows Obsidian and Music, and the user can add more.
+    The choice of the user wins over the factory.  After deleting all
+    presets, ``preset_process_map_cleared`` suppresses the factory map.
     """
 
-    mapping = dict(DEFAULT_PRESET_PROCESS_MAP)
+    mapping = {} if config.get("preset_process_map_cleared") else dict(DEFAULT_PRESET_PROCESS_MAP)
     stored = config.get("preset_process_map")
     if isinstance(stored, dict):
         for process, profile in stored.items():
@@ -409,13 +466,24 @@ def preset_process_map(config: dict) -> dict:
     return mapping
 
 
+def hidden_preset_ids(keys_config: dict) -> set[str]:
+    """Return factory preset ids that the user deleted."""
+
+    hidden = keys_config.get("hidden_presets", [])
+    if not isinstance(hidden, list):
+        return set()
+    return {str(item).strip() for item in hidden if str(item).strip()}
+
+
 def custom_preset_definitions(keys_config: dict) -> dict:
     definitions = keys_config.get("custom_presets", {})
     return definitions if isinstance(definitions, dict) else {}
 
 
 def available_preset_order(keys_config: dict) -> tuple[str, ...]:
-    return PRESET_ORDER + tuple(custom_preset_definitions(keys_config))
+    hidden = hidden_preset_ids(keys_config)
+    built_in = tuple(preset for preset in PRESET_ORDER if preset not in hidden)
+    return built_in + tuple(custom_preset_definitions(keys_config))
 
 
 def default_profile_bindings(keys_config: dict) -> dict:
@@ -489,7 +557,7 @@ def next_preset(
     preset: str, order: tuple[str, ...] = PRESET_ORDER
 ) -> str:
     if not order:
-        return PRESET_ORDER[0]
+        return ""
     try:
         index = order.index(preset)
     except ValueError:
@@ -504,9 +572,12 @@ def apply_preset_configuration(
     preserve_cycle_actions: bool = True,
 ) -> str:
     preset_order = available_preset_order(keys_config)
+    if not preset_order:
+        config["active_preset"] = ""
+        return ""
     if preset not in preset_order:
-        preset = PRESET_ORDER[0]
-    current_preset = str(config.get("active_preset", PRESET_ORDER[0]))
+        preset = preset_order[0]
+    current_preset = str(config.get("active_preset", preset_order[0]))
     current_bindings = keys_config.get("button_bindings", {})
     if current_preset in preset_order and isinstance(current_bindings, dict):
         save_preset_button_bindings(
@@ -534,9 +605,10 @@ def apply_preset_configuration(
     bindings = saved_preset_button_bindings(keys_config, preset)
     bindings.update(cycle_bindings)
     voice_profiles = {
-        "youtube": (YOUTUBE_VOICE_HOTKEY, YOUTUBE_VOICE_TRIGGER_MODE),
-        "ie": (IE_VOICE_HOTKEY, IE_VOICE_TRIGGER_MODE),
         "obsidian": (OBSIDIAN_VOICE_HOTKEY, OBSIDIAN_VOICE_TRIGGER_MODE),
+        "music": (MUSIC_VOICE_HOTKEY, MUSIC_VOICE_TRIGGER_MODE),
+        "ie": (IE_VOICE_HOTKEY, IE_VOICE_TRIGGER_MODE),
+        "youtube": (YOUTUBE_VOICE_HOTKEY, YOUTUBE_VOICE_TRIGGER_MODE),
     }
     custom_preset = custom_preset_definitions(keys_config).get(preset)
     if isinstance(custom_preset, dict):
@@ -563,11 +635,14 @@ def apply_preset_configuration(
 
 def cycle_preset_configuration(config: dict, keys_config: dict) -> str:
     order = available_preset_order(keys_config)
+    if not order:
+        config["active_preset"] = ""
+        return ""
     return apply_preset_configuration(
         config,
         keys_config,
         next_preset(
-            str(config.get("active_preset", PRESET_ORDER[0])), order
+            str(config.get("active_preset", order[0])), order
         ),
     )
 
@@ -1322,8 +1397,9 @@ def load_keys_config(path: Path = KEYS_CONFIG_PATH) -> dict:
         }
         profiles[active_preset] = copy.deepcopy(bindings)
     else:
+        hidden = hidden_preset_ids(config)
         for preset in PRESET_ORDER:
-            if not isinstance(profiles.get(preset), dict):
+            if preset not in hidden and not isinstance(profiles.get(preset), dict):
                 profiles[preset] = preset_button_bindings(preset)
     custom_presets = config.get("custom_presets", {})
     if not isinstance(custom_presets, dict):
@@ -1423,6 +1499,23 @@ def merge_builtin_presets(config: dict, keys_config: dict) -> bool:
             if str(profile) in renamed:
                 mapping[process] = renamed[str(profile)]
         config["preset_process_map"] = mapping
+    switch_targets = config.get("switch_targets")
+    if isinstance(switch_targets, dict):
+        updated_targets: dict = {}
+        for source_id, entry in switch_targets.items():
+            new_source = renamed.get(str(source_id), str(source_id))
+            if isinstance(entry, dict):
+                new_entry = dict(entry)
+                if str(new_entry.get("target") or "") in renamed:
+                    new_entry["target"] = renamed[str(new_entry["target"])]
+                updated_targets[new_source] = new_entry
+            else:
+                updated_targets[new_source] = entry
+        config["switch_targets"] = updated_targets
+    if str(config.get("active_preset") or "") in renamed:
+        config["active_preset"] = renamed[str(config["active_preset"])]
+    if str(config.get("startup_profile") or "") in renamed:
+        config["startup_profile"] = renamed[str(config["startup_profile"])]
     return True
 
 

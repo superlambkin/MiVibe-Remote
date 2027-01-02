@@ -86,10 +86,10 @@ class StartupProfileTests(unittest.TestCase):
 
     def test_the_startup_profile_is_kept_when_the_profile_changes(self) -> None:
         config = default_config()
-        config["startup_profile"] = "youtube"
+        config["startup_profile"] = "music"
         keys = {}
         apply_preset_configuration(config, keys, "obsidian")
-        self.assertEqual(config.get("startup_profile"), "youtube")
+        self.assertEqual(config.get("startup_profile"), "music")
         self.assertEqual(config.get("active_preset"), "obsidian")
 
     def test_the_start_does_not_ask_for_a_profile(self) -> None:

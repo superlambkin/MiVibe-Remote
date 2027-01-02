@@ -34,8 +34,18 @@ vi.mock("../api/client", async () => {
       })),
       activatePreset: vi.fn(async (preset: string) => ({
         preset,
-        presets: ["codex", "obsidian"],
+        presets: ["obsidian", "music", "ie"],
         launched: "",
+      })),
+      deleteAllPresets: vi.fn(async () => ({
+        presets: [],
+        custom: [],
+        count: 0,
+      })),
+      restoreDefaultPresets: vi.fn(async () => ({
+        presets: ["obsidian", "music", "ie"],
+        active: "obsidian",
+        count: 3,
       })),
     },
   };
@@ -76,6 +86,37 @@ describe("the profiles of the user", () => {
     fireEvent.click(screen.getByRole("button", { name: "このプリセットを使う" }));
     await waitFor(() => {
       expect(api.activatePreset).toHaveBeenCalledWith("obsidian");
+    });
+  });
+
+  it("deletes all presets after confirmation", async () => {
+    renderPresets();
+
+    const deleteAllButton = await screen.findByRole("button", { name: "全削除" });
+    fireEvent.click(deleteAllButton);
+
+    const dialogButtons = await screen.findAllByRole("button", { name: "全削除" });
+    fireEvent.click(dialogButtons[dialogButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(api.deleteAllPresets).toHaveBeenCalled();
+    });
+  });
+
+  it("shows restore defaults button when preset list is empty", async () => {
+    vi.mocked(api.presets).mockResolvedValueOnce({
+      presets: [],
+      active: "",
+      custom: [],
+      names: {},
+    });
+    renderPresets();
+
+    const restoreBtn = await screen.findByRole("button", { name: "初期プリセットを復元" });
+    fireEvent.click(restoreBtn);
+
+    await waitFor(() => {
+      expect(api.restoreDefaultPresets).toHaveBeenCalled();
     });
   });
 });

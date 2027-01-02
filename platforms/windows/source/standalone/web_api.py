@@ -1242,10 +1242,18 @@ def _create_preset(context: ApiContext, name: str) -> dict:
     if isinstance(profiles, dict):
         profiles[preset_id] = copy.deepcopy(keys.get("button_bindings") or {})
     # An old schema would make the next load drop the custom profiles again.
-    from bridges.xiaomi.xiaomi_config import MAPPING_SCHEMA_VERSION
+    from bridges.xiaomi.xiaomi_config import (
+        MAPPING_SCHEMA_VERSION,
+        available_preset_order,
+    )
 
     keys["mapping_schema_version"] = MAPPING_SCHEMA_VERSION
     _write_json(context.keys_path, keys)
+    order = available_preset_order(keys)
+    active = str(config.get("active_preset") or "")
+    if not active or active not in order:
+        config["active_preset"] = preset_id
+        _write_json(context.config_path, config)
     return {"id": preset_id, "name": clean, "presets": _custom_preset_payload(keys)}
 
 
@@ -1314,6 +1322,65 @@ def _clear_preset_keys(context: ApiContext, preset: str) -> dict:
         keys["button_bindings"] = {}
     _write_json(context.keys_path, keys)
     return {"id": preset, "presets": _custom_preset_payload(keys)}
+
+
+def _delete_all_presets(context: ApiContext) -> dict:
+    """Remove every preset (factory and custom) from the preset list."""
+
+    from bridges.xiaomi.xiaomi_config import MAPPING_SCHEMA_VERSION, PRESET_ORDER
+
+    keys = _read_json(context.keys_path)
+    keys["custom_presets"] = {}
+    keys["preset_bindings"] = {}
+    keys["button_bindings"] = {}
+    keys["default_preset_bindings"] = {}
+    keys["hidden_presets"] = list(PRESET_ORDER)
+    keys["mapping_schema_version"] = MAPPING_SCHEMA_VERSION
+    _write_json(context.keys_path, keys)
+
+    config = _read_json(context.config_path)
+    config["active_preset"] = ""
+    config["startup_profile"] = ""
+    config["switch_targets"] = {}
+    config["preset_process_map"] = {}
+    config["preset_process_map_cleared"] = True
+    _write_json(context.config_path, config)
+    return {"presets": [], "custom": [], "count": 0}
+
+
+def _restore_default_presets(context: ApiContext) -> dict:
+    """Restore the factory bundled presets (Obsidian, Music, IE)."""
+
+    from bridges.xiaomi.xiaomi_config import (
+        MAPPING_SCHEMA_VERSION,
+        PRESET_ORDER,
+        available_preset_order,
+        preset_button_bindings,
+    )
+
+    keys = _read_json(context.keys_path)
+    keys["hidden_presets"] = []
+    profiles = keys.get("preset_bindings")
+    if not isinstance(profiles, dict):
+        profiles = {}
+    for preset in PRESET_ORDER:
+        if not isinstance(profiles.get(preset), dict) or not profiles.get(preset):
+            profiles[preset] = preset_button_bindings(preset)
+    keys["preset_bindings"] = profiles
+    keys["mapping_schema_version"] = MAPPING_SCHEMA_VERSION
+
+    config = _read_json(context.config_path)
+    config.pop("preset_process_map_cleared", None)
+    order = available_preset_order(keys)
+    active = str(config.get("active_preset") or "")
+    if not active or active not in order:
+        active = PRESET_ORDER[0]
+        config["active_preset"] = active
+    if not isinstance(keys.get("button_bindings"), dict) or not keys.get("button_bindings"):
+        keys["button_bindings"] = copy.deepcopy(profiles.get(active, {}))
+    _write_json(context.keys_path, keys)
+    _write_json(context.config_path, config)
+    return {"presets": list(order), "active": active, "count": len(PRESET_ORDER)}
 
 
 def _save_presets_as_the_defaults(context: ApiContext) -> dict:
@@ -2094,6 +2161,10 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             }
         elif path == "/api/preset/save-defaults" and method == "POST":
             payload = {"ok": True, "data": _save_presets_as_the_defaults(context)}
+        elif path == "/api/preset/delete-all" and method == "POST":
+            payload = {"ok": True, "data": _delete_all_presets(context)}
+        elif path == "/api/preset/restore-defaults" and method == "POST":
+            payload = {"ok": True, "data": _restore_default_presets(context)}
         elif path == "/api/preset/delete" and method == "POST":
             body = _read_body(request)
             payload = {"ok": True, "data": _delete_preset(context, str(body.get("preset") or ""))}

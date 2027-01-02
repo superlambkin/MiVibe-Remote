@@ -1172,6 +1172,24 @@ export const api = {
       { method: "POST", body: JSON.stringify({ preset }) }
     );
   },
+  deleteAllPresets: async (): Promise<{ presets: string[]; custom: CustomPreset[]; count: number }> => {
+    if (MOCK_MODE) {
+      return { presets: [], custom: [], count: 0 };
+    }
+    return request<{ presets: string[]; custom: CustomPreset[]; count: number }>(
+      "/api/preset/delete-all",
+      { method: "POST", body: JSON.stringify({}) }
+    );
+  },
+  restoreDefaultPresets: async (): Promise<{ presets: string[]; active: string; count: number }> => {
+    if (MOCK_MODE) {
+      return { presets: ["obsidian", "music", "ie"], active: "obsidian", count: 3 };
+    }
+    return request<{ presets: string[]; active: string; count: number }>(
+      "/api/preset/restore-defaults",
+      { method: "POST", body: JSON.stringify({}) }
+    );
+  },
   foreground: async (): Promise<ForegroundInfo> => {
     if (MOCK_MODE) {
       return {

@@ -57,33 +57,33 @@ class PresetSwitchSettingTests(unittest.TestCase):
     def test_a_profile_without_a_setting_follows_the_configuration(self) -> None:
         config = {"switch_target": "obsidian", "switch_launch": True}
 
-        setting = preset_switch_setting(config, "youtube")
+        setting = preset_switch_setting(config, "music")
 
         self.assertEqual(setting["target"], "obsidian")
         self.assertTrue(setting["launch"])
 
     def test_every_profile_keeps_its_own_setting(self) -> None:
-        config = {"active_preset": "youtube"}
+        config = {"active_preset": "music"}
 
-        apply_preset_switch_setting(config, "youtube", "ie", True)
-        apply_preset_switch_setting(config, "obsidian", "youtube", False)
+        apply_preset_switch_setting(config, "music", "ie", True)
+        apply_preset_switch_setting(config, "obsidian", "music", False)
 
-        youtube = preset_switch_setting(config, "youtube")
+        music = preset_switch_setting(config, "music")
         obsidian = preset_switch_setting(config, "obsidian")
 
-        self.assertEqual(youtube["target"], "ie")
-        self.assertTrue(youtube["launch"])
-        self.assertEqual(obsidian["target"], "youtube")
+        self.assertEqual(music["target"], "ie")
+        self.assertTrue(music["launch"])
+        self.assertEqual(obsidian["target"], "music")
         self.assertFalse(obsidian["launch"])
 
     def test_a_setting_of_another_profile_is_not_touched(self) -> None:
-        config = {"active_preset": "youtube"}
-        apply_preset_switch_setting(config, "youtube", "ie", True)
+        config = {"active_preset": "music"}
+        apply_preset_switch_setting(config, "music", "ie", True)
 
-        apply_preset_switch_setting(config, "obsidian", "youtube", False)
+        apply_preset_switch_setting(config, "obsidian", "music", False)
 
-        youtube = preset_switch_setting(config, "youtube")
-        self.assertEqual(youtube["target"], "ie")
+        music = preset_switch_setting(config, "music")
+        self.assertEqual(music["target"], "ie")
 
     def test_a_profile_without_a_name_is_refused(self) -> None:
         with self.assertRaises(ValueError):
@@ -100,7 +100,7 @@ class SwitchTargetApiTests(unittest.TestCase):
         self.config_path = root / "xiaomi.json"
         self.keys_path = root / "xiaomi_keys.json"
         self.config_path.write_text(
-            json.dumps({"active_preset": "youtube"}), encoding="utf-8"
+            json.dumps({"active_preset": "music"}), encoding="utf-8"
         )
         self.keys_path.write_text(
             json.dumps({"custom_presets": {}}), encoding="utf-8"
@@ -117,7 +117,7 @@ class SwitchTargetApiTests(unittest.TestCase):
 
     def test_the_setting_of_a_profile_is_stored(self) -> None:
         body = json.dumps(
-            {"preset": "youtube", "target": "ie", "launch": True}
+            {"preset": "music", "target": "ie", "launch": True}
         ).encode("utf-8")
 
         status, payload = self._call("POST", "/api/switch-target", body)
@@ -126,27 +126,27 @@ class SwitchTargetApiTests(unittest.TestCase):
         self.assertEqual(payload["data"]["target"], "ie")
         self.assertTrue(payload["data"]["launch"])
         stored = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertEqual(stored["switch_targets"]["youtube"]["target"], "ie")
+        self.assertEqual(stored["switch_targets"]["music"]["target"], "ie")
 
     def test_the_list_carries_every_profile(self) -> None:
         status, payload = self._call("GET", "/api/switch-target")
 
         self.assertEqual(status, 200)
         names = [item["preset"] for item in payload["data"]["presets"]]
-        self.assertIn("youtube", names)
+        self.assertIn("music", names)
         self.assertIn("ie", names)
 
     def test_the_setting_of_the_profile_in_use_is_reported(self) -> None:
         body = json.dumps(
-            {"preset": "obsidian", "target": "youtube", "launch": False}
+            {"preset": "obsidian", "target": "music", "launch": False}
         ).encode("utf-8")
         self._call("POST", "/api/switch-target", body)
 
         _status, payload = self._call("GET", "/api/switch-target")
 
-        self.assertEqual(payload["data"]["preset"], "youtube")
+        self.assertEqual(payload["data"]["preset"], "music")
         rows = {item["preset"]: item for item in payload["data"]["presets"]}
-        self.assertEqual(rows["obsidian"]["target"], "youtube")
+        self.assertEqual(rows["obsidian"]["target"], "music")
         self.assertFalse(rows["obsidian"]["launch"])
 
     def test_the_cycle_target_is_the_target_of_the_profile_in_use(self) -> None:
@@ -179,7 +179,7 @@ class PresetProcessApiTests(unittest.TestCase):
         self.config_path = root / "xiaomi.json"
         self.keys_path = root / "xiaomi_keys.json"
         self.config_path.write_text(
-            json.dumps({"active_preset": "youtube"}), encoding="utf-8"
+            json.dumps({"active_preset": "music"}), encoding="utf-8"
         )
         self.keys_path.write_text(
             json.dumps(
@@ -209,10 +209,11 @@ class PresetProcessApiTests(unittest.TestCase):
         status, payload = self._call("POST", "/api/preset/processes", body)
 
         self.assertEqual(status, 200)
-        rows = payload["data"]["processes"]
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["process"], "Obsidian.exe")
-        self.assertEqual(rows[0]["name"], "Obsidian")
+        rows = {row["process"]: row for row in payload["data"]["processes"]}
+        self.assertIn("Obsidian.exe", rows)
+        self.assertEqual(rows["Obsidian.exe"]["profile"], "custom_1")
+        self.assertEqual(rows["Obsidian.exe"]["name"], "Obsidian")
+        self.assertIn("SodaMusic.exe", rows)
 
     def test_the_application_in_front_can_be_added(self) -> None:
         body = json.dumps({"profile": "custom_1"}).encode("utf-8")
@@ -231,9 +232,12 @@ class PresetProcessApiTests(unittest.TestCase):
         body = json.dumps({"process": "Obsidian.exe"}).encode("utf-8")
         _status, payload = self._call("POST", "/api/preset/processes", body)
 
-        # The factory knows Obsidian, so it stays in the list.
+        # The factory knows Obsidian and Music, so they stay in the list.
         rows = payload["data"]["processes"]
-        self.assertEqual([row["profile"] for row in rows], ["obsidian"])
+        self.assertEqual(
+            {row["process"]: row["profile"] for row in rows},
+            {"Obsidian.exe": "obsidian", "SodaMusic.exe": "music"},
+        )
 
     def test_the_follow_can_be_switched(self) -> None:
         body = json.dumps({"enabled": True}).encode("utf-8")
@@ -258,6 +262,25 @@ class PresetProcessApiTests(unittest.TestCase):
         self.assertEqual(
             payload["data"]["preset_processes"][0]["process"], "Obsidian.exe"
         )
+
+    def test_all_presets_can_be_deleted_and_restored(self) -> None:
+        status, payload = self._call("POST", "/api/preset/delete-all", b"{}")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["data"]["presets"], [])
+        self.assertEqual(payload["data"]["count"], 0)
+
+        _st, listed = self._call("GET", "/api/presets")
+        self.assertEqual(listed["data"]["presets"], [])
+        self.assertEqual(listed["data"]["active"], "")
+
+        _st, procs = self._call("GET", "/api/preset/processes")
+        self.assertEqual(procs["data"]["processes"], [])
+
+        # Restore brings back bundled Obsidian, Music, IE.
+        st_r, restored = self._call("POST", "/api/preset/restore-defaults", b"{}")
+        self.assertEqual(st_r, 200)
+        self.assertEqual(restored["data"]["presets"], ["obsidian", "music", "ie"])
+        self.assertEqual(restored["data"]["active"], "obsidian")
 
 
 if __name__ == "__main__":

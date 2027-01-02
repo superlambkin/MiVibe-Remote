@@ -219,17 +219,19 @@ class XiaomiClickActionTests(unittest.TestCase):
         # Obsidian は 窓の位置が決まっているので、クリックのままだ。
         obsidian = xiaomi_config.obsidian_button_bindings()
         self.assertEqual(obsidian["right"][0]["type"], "click")
-        self.assertEqual(obsidian["right"][0]["x"], 1696)
+        self.assertEqual(obsidian["right"][0]["x"], 2490)
         self.assertEqual(obsidian["down"][0]["type"], "click")
+        self.assertEqual(obsidian["menu"][0]["type"], "glass_live_toggle")
 
-        # ブラウザは ページ厌倦で動くので、キーにする。
-        for bindings in (
-            xiaomi_config.youtube_button_bindings(),
-            xiaomi_config.ie_button_bindings(),
-        ):
-            with self.subTest(preset=bindings["mic"][0]["keys"]):
-                self.assertEqual(bindings["right"][0]["keys"], ["alt", "right"])
-                self.assertEqual(bindings["down"][0]["keys"], ["pagedown"])
+        # Music は 再生・曲送り向けのキー。
+        music = xiaomi_config.music_button_bindings()
+        self.assertEqual(music["ok"][0]["keys"], ["space"])
+        self.assertEqual(music["right"][0]["keys"], ["leftctrl", "right"])
+
+        # ブラウザは ページ単位で動くので、キーにする。
+        ie = xiaomi_config.ie_button_bindings()
+        self.assertEqual(ie["right"][0]["keys"], ["alt", "right"])
+        self.assertEqual(ie["down"][0]["keys"], ["pagedown"])
 
     def test_click_mapping_survives_reload(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

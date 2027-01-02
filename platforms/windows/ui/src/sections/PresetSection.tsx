@@ -47,6 +47,7 @@ export function PresetSection({
   const [busy, setBusy] = useState(false);
   const [pendingClearPreset, setPendingClearPreset] = useState<string | null>(null);
   const [pendingDeletePreset, setPendingDeletePreset] = useState<CustomPreset | null>(null);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<CustomPreset | null>(null);
 
@@ -135,6 +136,20 @@ export function PresetSection({
       await load();
     });
 
+  const executeDeleteAll = () => {
+    setDeleteAllOpen(false);
+    void run(async () => {
+      await api.deleteAllPresets();
+      notify(t("preset.deletedAll"), "ok");
+    });
+  };
+
+  const restoreDefaults = () =>
+    run(async () => {
+      const answer = await api.restoreDefaultPresets();
+      notify(`${t("preset.restoredDefaults")} (${answer.count})`, "ok");
+    });
+
   const toggleFollow = (enabled: boolean) =>
     run(async () => {
       const result = await api.setFollowForeground(enabled);
@@ -175,10 +190,20 @@ export function PresetSection({
               type="button"
               className="btn btn--small"
               onClick={() => void saveAsDefaults()}
-              disabled={busy}
+              disabled={busy || presets.length === 0}
               title={t("preset.saveAsDefaultsHint")}
             >
               {t("preset.saveAsDefaults")}
+            </button>
+            <button
+              type="button"
+              className="btn btn--danger-outline btn--small inline-icon-text"
+              onClick={() => setDeleteAllOpen(true)}
+              disabled={busy || presets.length === 0}
+              title={t("preset.deleteAll")}
+            >
+              <IconTrash size={13} />
+              <span>{t("preset.deleteAll")}</span>
             </button>
             <button
               type="button"
@@ -193,6 +218,22 @@ export function PresetSection({
           </div>
         }
       >
+        {presets.length === 0 ? (
+          <div className="preset-empty-all">
+            <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
+              {t("preset.emptyAll")}
+            </p>
+            <button
+              type="button"
+              className="btn btn--small inline-icon-text"
+              onClick={() => void restoreDefaults()}
+              disabled={busy}
+            >
+              <IconRefresh size={13} />
+              <span>{t("preset.restoreDefaults")}</span>
+            </button>
+          </div>
+        ) : (
         <div className="preset-deck">
           {presets.map((presetId) => {
             const isActive = presetId === active;
@@ -294,7 +335,8 @@ export function PresetSection({
             );
           })}
         </div>
-        {custom.length === 0 ? (
+        )}
+        {presets.length > 0 && custom.length === 0 ? (
           <p className="muted" style={{ margin: "12px 0 0", fontSize: 12 }}>
             {t("preset.noCustom")}
           </p>
@@ -483,6 +525,15 @@ export function PresetSection({
           if (pendingClearPreset) void executeClearKeys(pendingClearPreset);
         }}
         onCancel={() => setPendingClearPreset(null)}
+      />
+      <ConfirmDialog
+        open={deleteAllOpen}
+        title={t("preset.deleteAll")}
+        message={t("preset.deleteAllConfirm")}
+        confirmLabel={t("preset.deleteAll")}
+        danger
+        onConfirm={executeDeleteAll}
+        onCancel={() => setDeleteAllOpen(false)}
       />
       <ConfirmDialog
         open={pendingDeletePreset !== null}

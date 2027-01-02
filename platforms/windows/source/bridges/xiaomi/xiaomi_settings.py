@@ -20,8 +20,8 @@ from .xiaomi_config import (
     APP_VERSION,
     BUTTONS,
     IE_VOICE_TRIGGER_MODE,
+    MUSIC_VOICE_TRIGGER_MODE,
     OBSIDIAN_VOICE_TRIGGER_MODE,
-    YOUTUBE_VOICE_TRIGGER_MODE,
     CONFIG_PATH,
     DEFAULT_VOICE_HOTKEY,
     KEYS_CONFIG_PATH,
@@ -38,6 +38,7 @@ from .xiaomi_config import (
     load_keys_config,
     migrate_config,
     migrate_keys_config,
+    music_button_bindings,
     resolve_hotkey_virtual_keys,
     obsidian_button_bindings,
     save_config,
@@ -45,7 +46,6 @@ from .xiaomi_config import (
     save_preset_button_bindings,
     saved_preset_button_bindings,
     voice_hotkey_from_configs,
-    youtube_button_bindings,
 )
 
 
@@ -1420,9 +1420,9 @@ class XiaomiSettingsWindow:
             font=("Microsoft YaHei UI", 9, "bold"),
         ).pack(side="left", padx=(0, 10))
         for preset_id, label, command in (
-            ("youtube", "YouTube", self.apply_youtube_preset),
-            ("ie", "IE", self.apply_ie_preset),
             ("obsidian", "Obsidian", self.apply_obsidian_preset),
+            ("music", "Music", self.apply_music_preset),
+            ("ie", "IE", self.apply_ie_preset),
         ):
             button = ttk.Button(
                 preset_area,
@@ -1486,9 +1486,9 @@ class XiaomiSettingsWindow:
 
     def _refresh_preset_styles(self) -> None:
         labels = {
-            "youtube": "YouTube 模式",
-            "ie": "IE 模式",
             "obsidian": "Obsidian 模式",
+            "music": "Music 模式",
+            "ie": "IE 模式",
         }
         custom = self.working_custom_presets.get(self.working_preset, {})
         self.preset_name_var.set(
@@ -2133,9 +2133,9 @@ class XiaomiSettingsWindow:
 
     def restore_selected(self) -> None:
         defaults = {
-            "youtube": youtube_button_bindings,
-            "ie": ie_button_bindings,
             "obsidian": obsidian_button_bindings,
+            "music": music_button_bindings,
+            "ie": ie_button_bindings,
         }
         if self.working_preset in defaults:
             default_bindings = defaults[self.working_preset]()
@@ -2157,9 +2157,9 @@ class XiaomiSettingsWindow:
         self.working_preset = "obsidian"
         self.working_bindings = obsidian_button_bindings()
         self.working_profiles = {
-            "youtube": youtube_button_bindings(),
-            "ie": ie_button_bindings(),
             "obsidian": obsidian_button_bindings(),
+            "music": music_button_bindings(),
+            "ie": ie_button_bindings(),
             **{
                 preset: copy.deepcopy(bindings)
                 for preset, bindings in self.working_profiles.items()
@@ -2168,19 +2168,19 @@ class XiaomiSettingsWindow:
         }
         self.voice_enabled.set(True)
         self.voice_trigger_mode.set(
-            "按住型" if CODEX_VOICE_TRIGGER_MODE == "hold" else "开关型"
+            "按住型" if OBSIDIAN_VOICE_TRIGGER_MODE == "hold" else "开关型"
         )
         self.save_status_var.set("已恢复默认，尚未保存")
         self._refresh_preset_styles()
         self.select_button(self.selected_id)
 
-    def apply_youtube_preset(self) -> None:
-        self._switch_preset("youtube")
+    def apply_music_preset(self) -> None:
+        self._switch_preset("music")
         self.voice_enabled.set(True)
         self.voice_trigger_mode.set(
-            "按住型" if YOUTUBE_VOICE_TRIGGER_MODE == "hold" else "开关型"
+            "按住型" if MUSIC_VOICE_TRIGGER_MODE == "hold" else "开关型"
         )
-        self.save_status_var.set("已载入 YouTube 预设，点击“保存并应用”后生效")
+        self.save_status_var.set("已载入 Music 预设，点击“保存并应用”后生效")
         self._refresh_preset_styles()
         self.selected_id = "power"
         self.select_button(self.selected_id)
@@ -2303,9 +2303,9 @@ class XiaomiSettingsWindow:
         self._remember_working_preset()
         self.working_preset = preset
         defaults = {
-            "youtube": youtube_button_bindings,
-            "ie": ie_button_bindings,
             "obsidian": obsidian_button_bindings,
+            "music": music_button_bindings,
+            "ie": ie_button_bindings,
         }
         self.working_bindings = copy.deepcopy(
             self.working_profiles.get(preset)

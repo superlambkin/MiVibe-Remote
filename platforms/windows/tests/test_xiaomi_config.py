@@ -21,22 +21,19 @@ from bridges.xiaomi.xiaomi_config import (  # noqa: E402
 
 
 class XiaomiConfigTests(unittest.TestCase):
-    def test_youtube_preset_opens_youtube_and_uses_the_media_keys(self) -> None:
-        bindings = xiaomi_config.youtube_button_bindings()
+    def test_music_preset_opens_music_and_uses_playback_keys(self) -> None:
+        bindings = xiaomi_config.music_button_bindings()
 
         self.assertEqual(bindings["power"][0]["type"], "command")
-        self.assertEqual(bindings["power"][0]["label"], "\u6253\u5f00 YouTube")
+        self.assertEqual(bindings["power"][0]["label"], "Music")
         command = bindings["power"][0]["args"][-1]
-        self.assertIn("https://www.youtube.com", command)
-        self.assertEqual(bindings["ok"][0]["keys"], ["enter"])
-        self.assertEqual(bindings["up"][0]["keys"], ["pageup"])
-        self.assertEqual(bindings["down"][0]["keys"], ["pagedown"])
-        self.assertEqual(bindings["back"][0]["keys"], ["alt", "left"])
-        self.assertEqual(bindings["menu"][0]["keys"], ["esc"])
-        self.assertEqual(
-            bindings["mic"][0]["keys"], list(xiaomi_config.YOUTUBE_VOICE_HOTKEY)
-        )
-        self.assertEqual(xiaomi_config.YOUTUBE_VOICE_TRIGGER_MODE, "hold")
+        self.assertIn("SodaMusicLauncher.exe", command)
+        self.assertEqual(bindings["ok"][0]["keys"], ["space"])
+        self.assertEqual(bindings["up"][0]["keys"], ["left"])
+        self.assertEqual(bindings["down"][0]["keys"], ["right"])
+        self.assertEqual(bindings["left"][0]["keys"], ["leftctrl", "left"])
+        self.assertEqual(bindings["right"][0]["keys"], ["leftctrl", "right"])
+        self.assertEqual(bindings["tv"][0]["type"], "preset_cycle")
 
     def test_ie_preset_opens_internet_explorer(self) -> None:
         bindings = xiaomi_config.ie_button_bindings()
@@ -53,13 +50,13 @@ class XiaomiConfigTests(unittest.TestCase):
         )
         self.assertEqual(xiaomi_config.IE_VOICE_TRIGGER_MODE, "toggle")
 
-    def test_the_presets_of_the_factory_are_youtube_ie_and_obsidian(self) -> None:
+    def test_the_presets_of_the_factory_are_obsidian_music_and_ie(self) -> None:
         self.assertEqual(
-            xiaomi_config.PRESET_ORDER, ("youtube", "ie", "obsidian")
+            xiaomi_config.PRESET_ORDER, ("obsidian", "music", "ie")
         )
         self.assertEqual(
             xiaomi_config.PRESET_NAMES,
-            {"youtube": "YouTube", "ie": "IE", "obsidian": "Obsidian"},
+            {"obsidian": "Obsidian", "music": "Music", "ie": "IE"},
         )
         self.assertEqual(default_config()["active_preset"], "obsidian")
         self.assertEqual(default_config()["voice_trigger_mode"], "hold")
@@ -69,7 +66,7 @@ class XiaomiConfigTests(unittest.TestCase):
         )
         self.assertEqual(
             sorted(default_keys_config()["preset_bindings"].keys()),
-            ["ie", "obsidian", "youtube"],
+            ["ie", "music", "obsidian"],
         )
 
     def test_cycle_preset_wraps_and_preserves_the_configured_switch_button(self) -> None:
@@ -81,13 +78,13 @@ class XiaomiConfigTests(unittest.TestCase):
 
         active = xiaomi_config.cycle_preset_configuration(config, keys)
 
-        self.assertEqual(active, "youtube")
-        self.assertEqual(config["active_preset"], "youtube")
+        self.assertEqual(active, "music")
+        self.assertEqual(config["active_preset"], "music")
         self.assertEqual(config["voice_trigger_mode"], "hold")
-        self.assertEqual(config["voice_hotkey"], "ctrl+shift+y")
+        self.assertEqual(config["voice_hotkey"], "rightalt")
         self.assertEqual(
             keys["button_bindings"]["power"][0]["label"],
-            "\u6253\u5f00 YouTube",
+            "Music",
         )
         self.assertEqual(
             keys["button_bindings"]["tv"][0]["type"],
@@ -118,9 +115,9 @@ class XiaomiConfigTests(unittest.TestCase):
 
         active = xiaomi_config.cycle_preset_configuration(config, keys)
 
-        self.assertEqual(active, "youtube")
+        self.assertEqual(active, "music")
         self.assertEqual(config["voice_trigger_mode"], "hold")
-        self.assertEqual(config["voice_hotkey"], "ctrl+shift+y")
+        self.assertEqual(config["voice_hotkey"], "rightalt")
         self.assertEqual(keys["button_bindings"]["tv"][0]["type"], "preset_cycle")
 
     def test_custom_preset_is_available_and_cycles_with_its_voice_settings(self) -> None:
@@ -134,9 +131,9 @@ class XiaomiConfigTests(unittest.TestCase):
             "voice_shortcut_enabled": True,
         }
         keys["preset_bindings"][custom_id] = xiaomi_config.obsidian_button_bindings()
-        config["active_preset"] = "obsidian"
-        keys["button_bindings"] = xiaomi_config.obsidian_button_bindings()
-
+        xiaomi_config.apply_preset_configuration(config, keys, "obsidian")
+        config["active_preset"] = "ie"
+        keys["button_bindings"] = xiaomi_config.ie_button_bindings()
         active = xiaomi_config.cycle_preset_configuration(config, keys)
 
         self.assertEqual(active, custom_id)
@@ -151,7 +148,7 @@ class XiaomiConfigTests(unittest.TestCase):
             {"type": "hotkey", "keys": ["f8"]}
         ]
 
-        xiaomi_config.apply_preset_configuration(config, keys, "youtube")
+        xiaomi_config.apply_preset_configuration(config, keys, "music")
         keys["button_bindings"]["volume_up"] = [
             {"type": "hotkey", "keys": ["ctrl", "z"]}
         ]
@@ -161,7 +158,7 @@ class XiaomiConfigTests(unittest.TestCase):
         self.assertEqual(
             keys["button_bindings"]["menu"][0]["keys"], ["f8"]
         )
-        xiaomi_config.apply_preset_configuration(config, keys, "youtube")
+        xiaomi_config.apply_preset_configuration(config, keys, "music")
         self.assertEqual(
             keys["button_bindings"]["volume_up"][0]["keys"],
             ["ctrl", "z"],
@@ -175,13 +172,13 @@ class XiaomiConfigTests(unittest.TestCase):
             config = default_config()
             keys = default_keys_config()
             xiaomi_config.apply_preset_configuration(
-                config, keys, "youtube"
+                config, keys, "music"
             )
             keys["button_bindings"]["menu"] = [
                 {"type": "hotkey", "keys": ["f8"]}
             ]
             xiaomi_config.save_preset_button_bindings(
-                keys, "youtube", keys["button_bindings"]
+                keys, "music", keys["button_bindings"]
             )
             xiaomi_config.save_config(config, config_path)
             xiaomi_config.save_keys_config(keys, keys_path)
@@ -189,13 +186,13 @@ class XiaomiConfigTests(unittest.TestCase):
             loaded_config = xiaomi_config.load_config(config_path)
             loaded_keys = xiaomi_config.load_keys_config(keys_path)
 
-            self.assertEqual(loaded_config["active_preset"], "youtube")
+            self.assertEqual(loaded_config["active_preset"], "music")
             self.assertEqual(
                 loaded_keys["button_bindings"]["menu"][0]["keys"],
                 ["f8"],
             )
             self.assertEqual(
-                loaded_keys["preset_bindings"]["youtube"]["menu"][0][
+                loaded_keys["preset_bindings"]["music"]["menu"][0][
                     "keys"
                 ],
                 ["f8"],
@@ -468,12 +465,48 @@ class MergeBuiltinPresetTests(unittest.TestCase):
     def test_nothing_changes_without_a_profile_of_the_same_name(self) -> None:
         config = default_config()
         keys = default_keys_config()
-        keys["custom_presets"]["custom_1"] = {"name": "Music"}
+        keys["custom_presets"]["custom_1"] = {"name": "CustomApp"}
 
         changed = xiaomi_config.merge_builtin_presets(config, keys)
 
         self.assertFalse(changed)
         self.assertIn("custom_1", keys["custom_presets"])
+
+    def test_music_custom_profile_merges_and_updates_switch_targets(self) -> None:
+        config = default_config()
+        config["active_preset"] = "custom_music"
+        config["startup_profile"] = "custom_music"
+        config["preset_process_map"] = {"SodaMusic.exe": "custom_music"}
+        config["switch_targets"] = {
+            "obsidian": {"target": "custom_music", "launch": True},
+            "custom_music": {"target": "obsidian", "launch": True},
+        }
+        keys = default_keys_config()
+        keys["custom_presets"]["custom_music"] = {"name": "Music"}
+        keys["preset_bindings"]["custom_music"] = {
+            "ok": [{"type": "hotkey", "keys": ["space"]}]
+        }
+
+        changed = xiaomi_config.merge_builtin_presets(config, keys)
+
+        self.assertTrue(changed)
+        self.assertNotIn("custom_music", keys["custom_presets"])
+        self.assertEqual(keys["preset_bindings"]["music"]["ok"][0]["keys"], ["space"])
+        self.assertEqual(config["active_preset"], "music")
+        self.assertEqual(config["startup_profile"], "music")
+        self.assertEqual(config["preset_process_map"]["SodaMusic.exe"], "music")
+        self.assertEqual(config["switch_targets"]["obsidian"]["target"], "music")
+        self.assertEqual(config["switch_targets"]["music"]["target"], "obsidian")
+
+    def test_the_factory_knows_obsidian_and_music_apps(self) -> None:
+        mapping = xiaomi_config.preset_process_map({})
+
+        self.assertEqual(mapping.get("Obsidian.exe"), "obsidian")
+        self.assertEqual(mapping.get("SodaMusic.exe"), "music")
+        self.assertEqual(
+            xiaomi_config.preset_process_map({"preset_process_map_cleared": True}),
+            {},
+        )
 
 
 if __name__ == "__main__":

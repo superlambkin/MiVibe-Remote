@@ -179,7 +179,7 @@ class ForegroundWatcherTests(unittest.TestCase):
         watcher = web_main.ForegroundWatcher(self.app)
         apps = [
             ForegroundApp("Obsidian.exe", "Obsidian", ""),
-            ForegroundApp("SodaMusic.exe", "Soda Music", ""),
+            ForegroundApp("Notepad.exe", "Notepad", ""),
             ForegroundApp("Obsidian.exe", "Obsidian", ""),
         ]
         with mock.patch.object(
