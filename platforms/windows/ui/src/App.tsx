@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AppConfig, type AppState, type GlassLiveStatus, type KeyBindings } from "./api/client";
 import { sameConfig } from "./configChanged";
 import { I18nProvider, LANGUAGES, useI18n, type Language } from "./i18n";
+import { glassesBatteryText } from "./components/glassesStrip";
 import { Toast } from "./components/Primitives";
 import { ButtonsSection } from "./sections/ButtonsSection";
 import { SettingsSection } from "./sections/SettingsSection";
@@ -435,14 +436,15 @@ function Shell() {
       label: t("status.batteryGlasses"),
       // The battery is one thing and the connection is another: the
       // glasses can answer over Bluetooth and still have no battery to
-      // tell.
-      alive: glassesBleConnected || typeof glassesBattery === "number",
-      text:
-        typeof glassesBattery === "number"
-          ? `${t("status.connected")} · ${glassesBattery}%`
-          : glassesBleConnected
-            ? t("status.connected")
-            : t("status.notConnected"),
+      // tell.  And the battery is often an old number, so the strip
+      // must not say "connected" when they do not answer.
+      alive: glassesBleConnected,
+      text: glassesBatteryText(
+        glassesBattery,
+        glassesBleConnected,
+        t("status.connected"),
+        t("status.notConnected")
+      ),
     },
     {
       label: t("status.glassesBle"),
