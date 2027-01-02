@@ -102,6 +102,7 @@ class ApiContext:
     log_dir: Path
     worker_status: Callable[[], Mapping[str, Any]] = lambda: {}
     restart_bridge: Callable[[], int] | None = None
+    reset_system: Callable[[], dict] | None = None
     pick_file: Callable[[], str | None] | None = None
     # Ask the user for a folder.  The path is empty when there is none.
     pick_folder: Callable[[], str] = lambda: ""
@@ -2145,6 +2146,23 @@ def handle_request(request, context: ApiContext) -> tuple[int, bytes]:
             params={"error": exc},
         ) from None
             payload = {"ok": True, "data": {"pid": pid}}
+        elif path == "/api/system/reset" and method == "POST":
+            if context.reset_system is None:
+                raise ApiError(
+            503,
+            "システム完全リセットは利用できません",
+            key="api.error.notAvailable",
+        )
+            try:
+                result = context.reset_system()
+            except Exception as exc:  # noqa: BLE001 - reported to the client
+                raise ApiError(
+            500,
+            f"システム完全リセットに失敗しました: {exc}",
+            key="api.error.restartFailed",
+            params={"error": exc},
+        ) from None
+            payload = {"ok": True, "data": result}
         elif path.startswith("/api/"):
             raise ApiError(
             404,

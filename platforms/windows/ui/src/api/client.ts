@@ -372,7 +372,22 @@ export interface GlassLiveStatus {
   output_gain?: number;
   wake_rms_threshold?: number;
   system_instruction?: string;
-  last_error?: { code: string; message: string; at: string } | null;
+  last_error?: {
+    code: string;
+    message: string;
+    at: string;
+    /** The state of the glasses at the moment the error came. */
+    state?: {
+      battery?: number | null;
+      bluetooth?: boolean;
+      battery_cached?: boolean;
+      wifi_connected?: boolean;
+      wifi_interface?: string;
+      ble_held?: boolean;
+      battery_error?: string;
+      wifi_error?: string;
+    };
+  } | null;
 }
 
 export interface GlassLiveUsage {
@@ -1252,6 +1267,27 @@ export const api = {
       return { pid: 0 };
     }
     return request<{ pid: number }>("/api/bridge/restart", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+  resetSystem: async () => {
+    if (MOCK_MODE) {
+      return {
+        ok: true,
+        audio_pid: 0,
+        bridge_pid: 0,
+        glasses_ok: true,
+        settings_preserved: true,
+      };
+    }
+    return request<{
+      ok: boolean;
+      audio_pid: number;
+      bridge_pid: number;
+      glasses_ok: boolean;
+      settings_preserved: boolean;
+    }>("/api/system/reset", {
       method: "POST",
       body: JSON.stringify({}),
     });

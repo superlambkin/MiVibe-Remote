@@ -53,7 +53,7 @@ if "unittest" in sys.modules or "pytest" in sys.modules:
     except OSError:
         pass
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.7.22"
+APP_VERSION = "0.7.23"
 
 
 def _log(message: str) -> None:
@@ -130,6 +130,25 @@ class Workers:
             time.sleep(0.15)
             _log(f"bridge restarted pid={pid}")
             return pid
+
+    def restart_all(self) -> dict[str, int]:
+        """Restart both audio router and remote bridge cleanly."""
+        with self._lock:
+            self._stop(self.bridge)
+            self._stop(self.audio)
+            self.audio = self._spawn(
+                "audio", ["--parent-pid", str(os.getpid())], LOG_DIR / "audio.log"
+            )
+            self.bridge = self._spawn(
+                "xiaomi-worker",
+                ["--config", str(CONFIG_PATH), "--parent-pid", str(os.getpid())],
+                LOG_DIR / "bridge.log",
+            )
+            audio_pid = int(self.audio.pid)
+            bridge_pid = int(self.bridge.pid)
+            time.sleep(0.2)
+            _log(f"workers restarted audio={audio_pid} bridge={bridge_pid}")
+            return {"audio_pid": audio_pid, "bridge_pid": bridge_pid}
 
     def status(self) -> dict:
         with self._lock:
@@ -574,6 +593,45 @@ class WebApp:
 
         return self.glasses_bluetooth
 
+    def _system_reset(self) -> dict:
+        """Fully reset runtime state and restart workers while preserving user settings."""
+        from standalone import glass_bridge
+
+        glasses_result = glass_bridge.system_reset()
+        pids = self.workers.restart_all()
+        self.glasses_battery = None
+        self.glasses_bluetooth = None
+        self.glasses_wifi = {}
+        self.live_watch._last_sig = ()
+        try:
+            self.events.publish({"type": "state"})
+            if isinstance(glasses_result, dict) and isinstance(glasses_result.get("live"), dict):
+                self.events.publish({"type": "live", "live": glasses_result["live"]})
+        except Exception:  # noqa: BLE001
+            pass
+
+        def _refresh_after_reset() -> None:
+            try:
+                self.battery.refresh(force=True)
+            except Exception as exc:  # noqa: BLE001
+                _log(f"refresh after system reset failed: {exc}")
+
+        threading.Thread(
+            target=_refresh_after_reset, name="mivibe-reset-refresh", daemon=True
+        ).start()
+        _log(
+            f"system full reset completed audio={pids['audio_pid']} "
+            f"bridge={pids['bridge_pid']} glasses_ok={bool(glasses_result.get('ok'))}"
+        )
+        return {
+            "ok": True,
+            "audio_pid": pids["audio_pid"],
+            "bridge_pid": pids["bridge_pid"],
+            "glasses_ok": bool(glasses_result.get("ok")),
+            "glasses_reset": glasses_result,
+            "settings_preserved": True,
+        }
+
     def _context(self) -> ApiContext:
         # The context is made once, so the report of the checks is kept
         # and the screen of the checks opens at once.
@@ -585,6 +643,7 @@ class WebApp:
             log_dir=LOG_DIR,
             worker_status=self.workers.status,
             restart_bridge=self.workers.restart_bridge,
+            reset_system=self._system_reset,
             pick_file=self.pick_file,
             pick_folder=self.pick_folder,
             save_picture=self.save_picture,

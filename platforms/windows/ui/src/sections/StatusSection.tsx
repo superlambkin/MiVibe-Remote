@@ -35,6 +35,7 @@ export function StatusSection({
   const { t } = useI18n();
   const status = state?.status ?? {};
   const [liveStatus, setLiveStatus] = useState<GlassLiveStatus | null>(null);
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -59,6 +60,32 @@ export function StatusSection({
       window.clearInterval(timer);
     };
   }, []);
+
+  // The state of the glasses at the moment the error came.  The screen
+  // shows it, so a problem can be told from the state that caused it.
+  const errorState = liveStatus?.last_error?.state;
+  const errorStateText = errorState
+    ? [
+        `${t("status.batteryGlasses")} ${
+          typeof errorState.battery === "number" ? `${errorState.battery}%` : "—"
+        }`,
+        `${t("status.bluetoothGlasses")} ${
+          errorState.bluetooth ? t("status.connected") : t("status.notConnected")
+        }`,
+        `${t("status.wifiGlasses")} ${
+          errorState.wifi_connected ? t("status.connected") : t("status.notConnected")
+        }`,
+        `${t("status.apHeld")} ${errorState.ble_held ? t("status.yes") : t("status.no")}`,
+      ].join(" / ")
+    : "";
+  const errorReportText = liveStatus?.last_error
+    ? [
+        `[${liveStatus.last_error.at}] Live ${t("status.liveError")} (${liveStatus.last_error.code}): ${liveStatus.last_error.message}`,
+        errorStateText ? `${t("status.errorState")}: ${errorStateText}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : "";
 
   const glassLogErrors = (state?.logs ?? [])
     .filter((entry) => entry.name.startsWith("AIGlasses/"))
@@ -106,6 +133,37 @@ export function StatusSection({
     }
   };
 
+  const resetSystem = async () => {
+    if (resetting) return;
+    if (!window.confirm(t("status.systemResetConfirm"))) {
+      return;
+    }
+    setResetting(true);
+    try {
+      const res = await api.resetSystem();
+      const glassTag = res.glasses_ok ? "AIグラス OK" : "AIグラス未応答";
+      notify(
+        `${t("status.systemResetDone")}（audio ${res.audio_pid} / bridge ${res.bridge_pid} / ${glassTag}）`,
+        "ok"
+      );
+      window.dispatchEvent(new CustomEvent("mivibe:state"));
+      void api
+        .glassLiveStatus?.()
+        .then((st) => {
+          if (st) {
+            setLiveStatus(st);
+            window.dispatchEvent(new CustomEvent("mivibe:live", { detail: st }));
+          }
+        })
+        .catch(() => undefined);
+      onChanged?.();
+    } catch (error) {
+      notify(errorWords(t, error), "error");
+    } finally {
+      setResetting(false);
+    }
+  };
+
   const copy = async (name: string, text: string) => {
     const copied = await copyText(text);
     if (copied) {
@@ -136,7 +194,24 @@ export function StatusSection({
 
   return (
     <div>
-      <Card title={t("status.title")}>
+      <Card
+        title={t("status.title")}
+        aside={
+          <button
+            className="btn"
+            onClick={() => void resetSystem()}
+            disabled={resetting}
+            title={t("status.systemResetHint")}
+            data-testid="system-reset-button"
+            style={{
+              borderColor: "var(--coral, #ff7b7b)",
+              color: "var(--coral, #ff7b7b)",
+            }}
+          >
+            {resetting ? `⏳ ${t("status.systemResetting")}` : `🔄 ${t("status.systemReset")}`}
+          </button>
+        }
+      >
         <div className="statgrid">
           {cards.map((card) => (
             <div className="stat" key={card.label}>
@@ -233,6 +308,22 @@ export function StatusSection({
             }}
           >
             [{liveStatus.last_error.at}] Live エラー ({liveStatus.last_error.code}): {liveStatus.last_error.message}
+            {errorStateText ? (
+              <div style={{ marginTop: 6, opacity: 0.9 }}>
+                {t("status.errorState")}: {errorStateText}
+              </div>
+            ) : null}
+            {errorReportText ? (
+              <div style={{ marginTop: 6 }}>
+                <button
+                  className="logtool"
+                  onClick={() => void copy("Live", errorReportText)}
+                  title={t("status.copyHint")}
+                >
+                  ⧉ {t("status.errorStateCopy")}
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
         {latestGlassLogError ? (

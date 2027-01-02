@@ -920,3 +920,21 @@ def live_reconnect() -> dict:
         "status": "offline",
         "error": _refused_error(answer, "AIグラスのブリッジが答えません（起動していますか）"),
     }
+
+
+def system_reset() -> dict:
+    """Reset AI glasses Live/wakeup/suppression/BLE-hold/caches without deleting settings."""
+
+    answer = _ask_json(
+        "/live/reset",
+        payload={},
+        method="POST",
+        timeout=10.0,
+        ignore_the_cache=True,
+    )
+    if isinstance(answer, dict) and answer and "__refused__" not in answer:
+        return answer
+    return {
+        "ok": False,
+        "error": _refused_error(answer, "AIグラスのブリッジが答えません（起動していますか）"),
+    }
