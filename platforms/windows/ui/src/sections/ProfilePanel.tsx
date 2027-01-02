@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type CustomPreset } from "../api/client";
 import { useI18n } from "../i18n";
 import { useApiCall } from "../components/useApiCall";
-import { Card, Pill } from "../components/Primitives";
+import { Pill } from "../components/Primitives";
 import { errorWords } from "../components/errorWords";
 
 export interface PresetInfo {
@@ -74,17 +74,17 @@ export function ProfilePanel({
   };
 
   return (
-    <Card
-      title={t("preset.title")}
-      hint={t("preset.hint")}
-      aside={<Pill tone={active ? "ok" : "idle"}>{nameOf(active)}</Pill>}
-    >
-      <p className="field__label">{t("preset.choose")}</p>
-      <div className="actions">
+    <section className="card profile-ribbon" aria-label={t("preset.title")}>
+      <div className="profile-ribbon__head" title={t("preset.hint")}>
+        <span className="profile-ribbon__title">{t("preset.title")}</span>
+        <Pill tone={active ? "ok" : "idle"}>{nameOf(active)}</Pill>
+      </div>
+      <div className="profile-ribbon__items" role="group" aria-label={t("preset.choose")}>
         {presets.map((preset) => (
           <button
             key={preset}
-            className={`actions__button${
+            type="button"
+            className={`actions__button profile-ribbon__chip${
               preset === active ? " actions__button--active" : ""
             }`}
             onClick={() => void activate(preset)}
@@ -93,7 +93,10 @@ export function ProfilePanel({
             {nameOf(preset)}
           </button>
         ))}
+      </div>
+      <div className="profile-ribbon__tools">
         <button
+          type="button"
           className="btn btn--small"
           onClick={openSettings}
           disabled={busy}
@@ -102,6 +105,7 @@ export function ProfilePanel({
           {t("preset.detailTitle")}
         </button>
         <button
+          type="button"
           className="btn btn--small"
           onClick={() => void load()}
           disabled={busy}
@@ -109,6 +113,6 @@ export function ProfilePanel({
           {t("common.retry")}
         </button>
       </div>
-    </Card>
+    </section>
   );
 }

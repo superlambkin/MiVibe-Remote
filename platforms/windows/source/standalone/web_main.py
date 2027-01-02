@@ -53,7 +53,7 @@ if "unittest" in sys.modules or "pytest" in sys.modules:
     except OSError:
         pass
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.7.29"
+APP_VERSION = "0.7.31"
 
 
 def _log(message: str) -> None:
@@ -444,6 +444,8 @@ class BatteryWatcher:
         answer = glass_bridge.battery(fresh=False, watch=not force)
         level = answer.get("battery")
         self.app.glasses_battery = int(level) if isinstance(level, int) else None
+        charging = answer.get("charging")
+        self.app.glasses_charging = charging if isinstance(charging, bool) else None
         # 電池と接続は別物。電池が読めなくても、グラスはそこにいる。
         self.app.glasses_bluetooth = bool(answer.get("bluetooth")) or bool(
             self.app.glasses_wifi.get("bluetooth_connected")
@@ -457,6 +459,7 @@ class BatteryWatcher:
                 {
                     "type": "glasses",
                     "battery": self.app.glasses_battery,
+                    "charging": self.app.glasses_charging,
                     "bluetooth": self.app.glasses_bluetooth,
                     "wifi_connected": wifi_connected,
                 }
@@ -465,6 +468,7 @@ class BatteryWatcher:
             pass
         return {
             "battery": self.app.glasses_battery,
+            "charging": self.app.glasses_charging,
             "bluetooth": self.app.glasses_bluetooth,
             "wifi": self.app.glasses_wifi,
         }
@@ -533,6 +537,8 @@ class WebApp:
         self.tray_icon = None
         # The battery of the glasses, in percent.
         self.glasses_battery: int | None = None
+        # Whether the glasses are currently charging (E09 GET_BATTERY payload[2]).
+        self.glasses_charging: bool | None = None
         # Whether the glasses answer over Bluetooth.  It is None when
         # they have not been asked yet.
         self.glasses_bluetooth: bool | None = None
@@ -638,6 +644,11 @@ class WebApp:
 
         return self.glasses_bluetooth
 
+    def _glasses_charging(self) -> bool | None:
+        """Whether the glasses are currently charging."""
+
+        return self.glasses_charging
+
     def _system_reset(self) -> dict:
         """Fully reset runtime state and restart workers while preserving user settings."""
         from standalone import glass_bridge
@@ -645,6 +656,7 @@ class WebApp:
         glasses_result = glass_bridge.system_reset()
         pids = self.workers.restart_all()
         self.glasses_battery = None
+        self.glasses_charging = None
         self.glasses_bluetooth = None
         self.glasses_wifi = {}
         self.live_watch._last_sig = ()
@@ -699,6 +711,7 @@ class WebApp:
             recent_keys=self.control.recent,
             battery=self._battery,
             glasses_bluetooth=self._glasses_bluetooth,
+            glasses_charging=self._glasses_charging,
             glasses_wifi=self._glasses_wifi,
             refresh_glasses=self.refresh_glasses,
             events=self.events,

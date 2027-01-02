@@ -430,7 +430,7 @@ export function ButtonsSection({
 
         {appPath ? (
           <>
-            <p className="field__label" style={{ marginTop: 14 }}>
+            <p className="field__label" style={{ marginTop: 9 }}>
               {t("buttons.path")}
             </p>
             <div className="mapping__path">{appPath}</div>
@@ -441,7 +441,7 @@ export function ButtonsSection({
           <div className="mapping__note">{t("preset.switchNote")}</div>
         ) : null}
 
-        <p className="field__label" style={{ marginTop: 16 }}>
+        <p className="field__label" style={{ marginTop: 10 }}>
           {t("buttons.action")}
         </p>
         <div className="action-groups">
@@ -686,7 +686,7 @@ export function ButtonsSection({
             {t("buttons.save")}
           </button>
           <button
-            className="btn btn--primary"
+            className="btn btn--danger-outline"
             onClick={() => update([])}
             disabled={busy || !current}
           >

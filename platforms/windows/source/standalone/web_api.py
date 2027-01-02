@@ -118,6 +118,8 @@ class ApiContext:
     # Whether the glasses answer over Bluetooth.  It is None when they
     # have not been asked yet.
     glasses_bluetooth: Callable[[], bool | None] = lambda: None
+    # Whether the glasses are currently charging (None when unknown).
+    glasses_charging: Callable[[], bool | None] = lambda: None
     # The network of the glasses, as the screen shows it.
     glasses_wifi: Callable[[], dict] = lambda: {}
     # Ask the glasses for a fresh answer, and give it back.
@@ -229,6 +231,8 @@ def build_state(context: ApiContext) -> dict:
         # Whether the glasses answer over Bluetooth.  The battery is
         # another thing, and it can be missing while they are there.
         "glasses_bluetooth": context.glasses_bluetooth(),
+        # Whether the glasses are currently charging (E09 BLE protocol).
+        "glasses_charging": context.glasses_charging(),
         # The network of the glasses, so the screen can show it.
         "glasses_wifi": context.glasses_wifi(),
         # The name of every profile of the user, so the window can show it.

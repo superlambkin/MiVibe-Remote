@@ -21,4 +21,10 @@ describe("the battery of the glasses in the strip of the state", () => {
     expect(glassesBatteryText(undefined, null, "接続中", "未接続")).toBe("未接続");
     expect(glassesBatteryText(null, true, "接続中", "未接続")).toBe("接続中");
   });
+
+  it("shows charging status when glasses report charging", () => {
+    expect(glassesBatteryText(42, true, "接続中", "未接続", true, "充電中")).toBe("充電中 · 42%");
+    expect(glassesBatteryText(null, true, "接続中", "未接続", true, "充電中")).toBe("充電中");
+    expect(glassesBatteryText(42, true, "接続中", "未接続", false, "充電中")).toBe("接続中 · 42%");
+  });
 });

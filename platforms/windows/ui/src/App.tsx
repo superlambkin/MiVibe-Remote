@@ -50,7 +50,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.7.29";
+const FALLBACK_VERSION = "0.7.31";
 
 function readStoredTheme(): Theme {
   try {
@@ -74,12 +74,12 @@ function sectionFromHash(): SectionId {
 const SECTION_GLYPHS: Record<SectionId, string> = {
   buttons: "01",
   presets: "02",
-  glass: "03",
+  monitor: "03",
   chat: "04",
-  settings: "05",
-  doctor: "06",
-  monitor: "07",
-  status: "08",
+  glass: "05",
+  settings: "06",
+  status: "07",
+  doctor: "08",
   icons: "09",
   help: "10",
 };
@@ -406,6 +406,7 @@ function Shell() {
   const battery = state?.battery ?? {};
   const remoteBattery = battery.remote;
   const glassesBattery = battery.glasses;
+  const glassesCharging = state?.glasses_charging === true;
   const glassesWifi = state?.glasses_wifi;
   const glassesBleHeld = Boolean(glassesWifi?.ble_held);
   const glassesBleConnected =
@@ -450,7 +451,11 @@ function Shell() {
       const res = await api.refreshGlasses?.();
       await loadState();
       const bat = typeof res?.battery === "number" ? ` · ${res.battery}%` : "";
-      const bleLabel = res?.bluetooth ? t("status.connected") : t("status.notConnected");
+      const bleLabel = res?.charging
+        ? t("status.charging")
+        : res?.bluetooth
+          ? t("status.connected")
+          : t("status.notConnected");
       notify(`${t("status.glassesRefreshed")}: ${bleLabel}${bat}`, "ok");
     } catch (error) {
       notify(`${t("common.error")}: ${(error as Error).message}`, "error");
@@ -542,17 +547,22 @@ function Shell() {
       // glasses can answer over Bluetooth and still have no battery to
       // tell.  And the battery is often an old number, so the strip
       // must not say "connected" when they do not answer.
-      alive: glassesBleConnected,
+      alive: glassesBleConnected || glassesCharging,
+      tone: glassesCharging ? "warn" : glassesBleConnected ? "ok" : "off",
       text: glassesBatteryText(
         glassesBattery,
         glassesBleConnected,
         t("status.connected"),
-        t("status.notConnected")
+        t("status.notConnected"),
+        glassesCharging,
+        t("status.charging")
       ),
-      title: t("status.clickRefreshGlasses"),
+      title: glassesCharging
+        ? `${t("status.charging")}${typeof glassesBattery === "number" ? ` · ${glassesBattery}%` : ""} · ${t("status.clickRefreshGlasses")}`
+        : t("status.clickRefreshGlasses"),
       testId: "strip-glasses-battery",
       busy: stripBusy === "glasses",
-      actionKind: "refresh",
+      actionKind: glassesCharging ? "toggle" : "refresh",
       onClick: () => void handleStripRefreshGlasses(),
     },
     {

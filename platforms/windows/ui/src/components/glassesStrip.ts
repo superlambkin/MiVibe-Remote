@@ -11,12 +11,23 @@ export function glassesBatteryText(
   battery: number | null | undefined,
   bluetoothConnected: boolean | null | undefined,
   connected: string,
-  notConnected: string
+  notConnected: string,
+  charging?: boolean | null,
+  chargingLabel = ""
 ): string {
+  const isCharging = charging === true && Boolean(chargingLabel);
   if (typeof battery === "number") {
+    if (isCharging) {
+      return bluetoothConnected
+        ? `${chargingLabel} · ${battery}%`
+        : `${battery}% · ${chargingLabel}`;
+    }
     return bluetoothConnected
       ? `${connected} · ${battery}%`
       : `${battery}% · ${notConnected}`;
+  }
+  if (isCharging) {
+    return chargingLabel;
   }
   return bluetoothConnected ? connected : notConnected;
 }

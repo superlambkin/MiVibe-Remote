@@ -82,6 +82,8 @@ export interface AppState {
    * be missing while the glasses are there.
    */
   glasses_bluetooth?: boolean | null;
+  /** Whether the AI glasses are currently charging (E09 GET_BATTERY). */
+  glasses_charging?: boolean | null;
   /** The network of the glasses, as the bridge told it. */
   glasses_wifi?: {
     /** Whether this machine is on the network of the glasses. */
@@ -629,12 +631,14 @@ export const api = {
     if (MOCK_MODE) {
       return {
         battery: 42,
+        charging: false,
         bluetooth: true,
         wifi: { connected: false, ssid: "", interface: "" },
       };
     }
     return request<{
       battery: number | null;
+      charging?: boolean | null;
       bluetooth: boolean;
       wifi: {
         connected?: boolean;
