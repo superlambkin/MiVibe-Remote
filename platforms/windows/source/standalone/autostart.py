@@ -45,13 +45,24 @@ def parse_run_value(value: str) -> tuple[str, list[str]]:
         rest = rest.strip()
 
     arguments: list[str] = []
-    for token in rest.split(" ") if rest else []:
-        if not token:
-            continue
-        if token.startswith('"') and token.endswith('"') and len(token) >= 2:
-            arguments.append(token[1:-1])
+    index = 0
+    length = len(rest)
+    while index < length:
+        while index < length and rest[index].isspace():
+            index += 1
+        if index >= length:
+            break
+        if rest[index] == '"':
+            end = rest.find('"', index + 1)
+            if end < 0:
+                raise ValueError("自動起動のコマンドが壊れています")
+            arguments.append(rest[index + 1 : end])
+            index = end + 1
         else:
-            arguments.append(token)
+            start = index
+            while index < length and not rest[index].isspace():
+                index += 1
+            arguments.append(rest[start:index])
     return path, arguments
 
 
@@ -141,9 +152,13 @@ def current_autostart_command(value_name: str = DEFAULT_VALUE_NAME) -> str:
 
 
 def pythonw_autostart_command() -> str:
-    """Build the autostart command for the current source run."""
+    """Build the autostart command for the current packaged or source run."""
 
     import os
+
+    # Packaged executable runs directly without a Python entry script.
+    if getattr(sys, "frozen", False):
+        return autostart_command(sys.executable, ["--minimized"])
 
     # This file lives in <windows>/source/standalone, so the windows folder
     # is three levels up.  The virtual environment lives there as well.

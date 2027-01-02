@@ -46,6 +46,28 @@ class RunValueTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_run_value("   ")
 
+    def test_parsing_keeps_quoted_arguments_with_spaces(self) -> None:
+        raw = (
+            '"C:\\Program Files\\MiVibe Remote\\pythonw.exe" '
+            '"C:\\Program Files\\MiVibe Remote\\web_main.py" --minimized'
+        )
+        path, arguments = parse_run_value(raw)
+        self.assertEqual(path, r"C:\Program Files\MiVibe Remote\pythonw.exe")
+        self.assertEqual(
+            arguments, [r"C:\Program Files\MiVibe Remote\web_main.py", "--minimized"]
+        )
+
+    def test_frozen_command_omits_python_script_path(self) -> None:
+        from unittest import mock
+        from standalone.autostart import pythonw_autostart_command
+
+        fake_exe = r"C:\Program Files\MiVibe Remote\MiVibeRemote.exe"
+        with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(
+            sys, "executable", fake_exe
+        ):
+            cmd = pythonw_autostart_command()
+        self.assertEqual(cmd, f'"{fake_exe}" --minimized')
+
 
 class AutostartStateTests(unittest.TestCase):
     def test_enabled_follows_the_registry_value(self) -> None:
