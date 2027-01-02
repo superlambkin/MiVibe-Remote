@@ -318,6 +318,55 @@ export function SettingsSection({
         ) : null}
       </Card>
 
+      <Card title={t("settings.glassesStartup")} aside={<RestartBadge />}>
+        <div className="setting-row">
+          <Toggle
+            checked={config.glasses_startup_ble_check !== false}
+            onChange={(next) =>
+              onConfigChange({ ...config, glasses_startup_ble_check: next })
+            }
+            title={t("settings.glassesStartupBle")}
+            hint={t("settings.glassesStartupBleHint")}
+          />
+        </div>
+        <div className="field setting-row__block">
+          <span className="field__label">{t("settings.glassesStartupWifiMode")}</span>
+          <div className="segmented" role="group" aria-label={t("settings.glassesStartupWifiMode")}>
+            {(["prompt", "auto", "off"] as const).map((mode) => {
+              const currentMode = config.glasses_startup_wifi_mode ?? "prompt";
+              const label =
+                mode === "prompt"
+                  ? t("settings.glassesStartupWifiPrompt")
+                  : mode === "auto"
+                    ? t("settings.glassesStartupWifiAuto")
+                    : t("settings.glassesStartupWifiOff");
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  data-testid={`startup-wifi-mode-${mode}`}
+                  className={`segmented__button${
+                    currentMode === mode ? " segmented__button--active" : ""
+                  }`}
+                  onClick={() =>
+                    onConfigChange({ ...config, glasses_startup_wifi_mode: mode })
+                  }
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <span className="field__hint">
+            {(config.glasses_startup_wifi_mode ?? "prompt") === "auto"
+              ? t("settings.glassesStartupWifiHintAuto")
+              : (config.glasses_startup_wifi_mode ?? "prompt") === "off"
+                ? t("settings.glassesStartupWifiHintOff")
+                : t("settings.glassesStartupWifiHintPrompt")}
+          </span>
+        </div>
+      </Card>
+
       <Card title={t("settings.connection")} aside={<RestartBadge />}>
         <Field label={t("settings.address")}>
           <input

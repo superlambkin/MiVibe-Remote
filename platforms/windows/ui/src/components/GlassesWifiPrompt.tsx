@@ -46,60 +46,24 @@ export function GlassesWifiPrompt({
       role="dialog"
       aria-modal="true"
       aria-labelledby="glasses-wifi-prompt-title"
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 1000,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        background: "rgba(0, 0, 0, 0.55)",
-        padding: "16px",
-      }}
+      className="modal-backdrop wifi-prompt-backdrop"
     >
-      <div
-        style={{
-          width: "min(460px, 100%)",
-          background: "var(--surface, #1b222c)",
-          color: "var(--text, #eef3f7)",
-          border: "1px solid var(--border, #334155)",
-          borderRadius: "12px",
-          padding: "20px",
-          boxShadow: "0 16px 40px rgba(0, 0, 0, 0.4)",
-          display: "grid",
-          gap: "12px",
-        }}
-      >
-        <h2
-          id="glasses-wifi-prompt-title"
-          style={{ margin: 0, fontSize: "1.05rem" }}
-        >
+      <div className="modal wifi-prompt">
+        <div className="wifi-prompt__badge">AI GLASSES · AUTO LINK</div>
+        <h2 id="glasses-wifi-prompt-title" className="modal__title">
           {t("glass.btPromptTitle")}
         </h2>
-        <p style={{ margin: 0, fontSize: "0.9rem", opacity: 0.9 }}>
-          {t(bodyKey)}
-        </p>
+        <p className="modal__message">{t(bodyKey)}</p>
         {!busy && countdownSec > 0 ? (
           <p
             data-testid="glasses-prompt-countdown"
-            style={{
-              margin: 0,
-              fontSize: "0.85rem",
-              fontWeight: 600,
-              color: "var(--accent, #60a5fa)",
-            }}
+            className="wifi-prompt__countdown num"
           >
             {countdownText}
           </p>
         ) : null}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: "8px",
-            marginTop: "4px",
-          }}
-        >
+        <p className="wifi-prompt__hint">{t("glass.btPromptSettingsHint")}</p>
+        <div className="modal__actions">
           <button
             type="button"
             className="btn"

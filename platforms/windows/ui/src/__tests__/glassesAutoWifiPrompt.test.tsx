@@ -146,4 +146,71 @@ describe("Auto AI glasses Wi-Fi + Live prompt on first Bluetooth connect", () =>
       vi.useRealTimers();
     }
   });
+
+  it("skips prompt and auto-connect when glasses_startup_wifi_mode is off", async () => {
+    vi.mocked(api.state).mockResolvedValue({
+      ...baseState(true),
+      config: {
+        version: "0.7.27",
+        active_preset: "obsidian",
+        glasses_startup_ble_check: false,
+        glasses_startup_wifi_mode: "off",
+      },
+    } as never);
+    vi.mocked(api.refreshGlasses).mockClear();
+    vi.mocked(api.connectGlassesWifi).mockClear();
+    vi.mocked(api.glassLiveStart).mockClear();
+
+    render(<App />);
+    await waitFor(() => {
+      expect(api.state).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(api.refreshGlasses).not.toHaveBeenCalled();
+    expect(api.connectGlassesWifi).not.toHaveBeenCalled();
+    expect(api.glassLiveStart).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("auto-connects Wi-Fi and Live without dialog when glasses_startup_wifi_mode is auto", async () => {
+    vi.mocked(api.state).mockResolvedValue({
+      ...baseState(true),
+      config: {
+        version: "0.7.27",
+        active_preset: "obsidian",
+        glasses_startup_ble_check: true,
+        glasses_startup_wifi_mode: "auto",
+      },
+    } as never);
+    vi.mocked(api.refreshGlasses).mockClear().mockResolvedValue({ ok: true } as never);
+    vi.mocked(api.wifiStatus).mockResolvedValue({
+      cards: [],
+      glasses: { connected: false, bluetooth_connected: true },
+      glasses_connected: false,
+    } as never);
+    vi.mocked(api.glassLiveStatus).mockResolvedValue({ status: "idle" } as never);
+    vi.mocked(api.connectGlassesWifi).mockClear().mockResolvedValue({
+      ok: true,
+      ssid: "DH-wI-7587",
+      interface: "WLAN",
+      host: "http://192.168.1.254",
+      error: "",
+    });
+    vi.mocked(api.glassLiveStart).mockClear().mockResolvedValue({
+      ok: true,
+      started: true,
+      status: "starting",
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(api.refreshGlasses).toHaveBeenCalledTimes(1);
+      expect(api.connectGlassesWifi).toHaveBeenCalledTimes(1);
+      expect(api.glassLiveStart).toHaveBeenCalledWith("auto_connect");
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });

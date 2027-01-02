@@ -1,58 +1,62 @@
-/* MiVibe Remote - instrument panel design tokens
+/* MiVibe Remote - next-gen spatial cockpit design tokens
  *
- * The window controls a physical remote control, so the visual language is
- * that of a measuring instrument: deep ink surfaces, one signal colour and
- * a numeric typeface for anything that reports a value.
- *
- * The palette has two readings of the same instrument: an ink reading for
- * the dark room and a paper reading for the day desk.
+ * Dark mode: Obsidian Aurora Cockpit (midnight glass, electric cyan + violet aurora)
+ * Light mode: Frosted Titanium Lab (pearl glass, deep ocean cyan + indigo)
  */
 
 :root {
   color-scheme: dark;
 
   /* surfaces */
-  --ink-950: #070910;
-  --ink-900: #0b0e14;
-  --ink-850: #0f131b;
-  --ink-800: #131924;
-  --ink-750: #18202c;
-  --ink-700: #1e2836;
+  --ink-950: #03060d;
+  --ink-900: #070d1a;
+  --ink-850: #0c1424;
+  --ink-800: #101a2e;
+  --ink-750: #16233d;
+  --ink-700: #1e2f4f;
 
   /* lines */
-  --line-faint: rgba(148, 170, 200, 0.07);
-  --line-soft: rgba(148, 170, 200, 0.13);
-  --line-strong: rgba(148, 170, 200, 0.22);
+  --line-faint: rgba(120, 196, 255, 0.09);
+  --line-soft: rgba(120, 196, 255, 0.17);
+  --line-strong: rgba(120, 196, 255, 0.3);
 
   /* type */
-  --text: #e9eef6;
-  --text-dim: #9aa8bb;
-  --text-faint: #7a889e;
+  --text: #eef4ff;
+  --text-dim: #a1b2cc;
+  --text-faint: #7c90b0;
+
+  /* primary futuristic accents */
+  --accent: #38bdf8;
+  --accent-2: #818cf8;
+  --accent-soft: rgba(56, 189, 248, 0.15);
+  --accent-ink: #03111c;
+  --accent-grad: linear-gradient(135deg, #38bdf8 0%, #60a5fa 48%, #818cf8 100%);
+  --glow-accent: 0 0 24px rgba(56, 189, 248, 0.38);
 
   /* signal colours */
-  --amber: #f0a35e;
-  --amber-soft: rgba(240, 163, 94, 0.14);
-  --mint: #5fd6a4;
-  --mint-soft: rgba(95, 214, 164, 0.13);
-  --coral: #ff7f6d;
-  --coral-soft: rgba(255, 127, 109, 0.13);
-  --sky: #74b4ff;
-  --sky-soft: rgba(116, 180, 255, 0.13);
+  --amber: #f6b05c;
+  --amber-soft: rgba(246, 176, 92, 0.15);
+  --mint: #2ee6a6;
+  --mint-soft: rgba(46, 230, 166, 0.14);
+  --coral: #ff6b7a;
+  --coral-soft: rgba(255, 107, 122, 0.15);
+  --sky: #60a5fa;
+  --sky-soft: rgba(96, 165, 250, 0.15);
 
-  /* the remote body follows the aluminium of the real device */
-  --remote-body-a: #1d2431;
-  --remote-body-b: #0d1219;
-  --remote-body-edge: rgba(180, 198, 224, 0.28);
-  --remote-key: #232d3c;
-  --remote-key-edge: rgba(180, 198, 224, 0.22);
-  --remote-dial: #0c1118;
-  --remote-dial-edge: rgba(180, 198, 224, 0.24);
-  --remote-label: #93a2b6;
+  /* the remote body follows brushed dark titanium */
+  --remote-body-a: #1f2b42;
+  --remote-body-b: #0b111d;
+  --remote-body-edge: rgba(140, 204, 255, 0.32);
+  --remote-key: #24324d;
+  --remote-key-edge: rgba(140, 204, 255, 0.24);
+  --remote-dial: #0a101b;
+  --remote-dial-edge: rgba(140, 204, 255, 0.28);
+  --remote-label: #99aecb;
 
   /* elevation */
-  --shadow-card: 0 18px 44px rgba(0, 0, 0, 0.42);
-  --shadow-float: 0 22px 60px rgba(0, 0, 0, 0.55);
-  --glow-amber: 0 0 22px rgba(240, 163, 94, 0.35);
+  --shadow-card: 0 18px 46px rgba(0, 4, 14, 0.52), 0 0 0 1px rgba(120, 196, 255, 0.04) inset;
+  --shadow-float: 0 24px 68px rgba(0, 4, 14, 0.68), 0 0 32px rgba(56, 189, 248, 0.1);
+  --glow-amber: 0 0 22px rgba(246, 176, 92, 0.36);
 
   /* typography */
   --font-display: "Bahnschrift", "Bahnschrift SemiBold Condensed", "Segoe UI Variable Display",
@@ -62,10 +66,10 @@
   --font-mono: "Cascadia Code", "Cascadia Mono", "Consolas", ui-monospace, monospace;
 
   /* geometry */
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 16px;
-  --rail-width: 216px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 18px;
+  --rail-width: 224px;
 
   /* layering */
   --z-sticky: 10;
@@ -87,46 +91,53 @@
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
-/* the paper reading of the same instrument */
+/* Frosted Titanium Lab (light theme, WCAG AA tuned) */
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --ink-950: #eceef2;
-  --ink-900: #f5f6f8;
-  --ink-850: #fbfbfc;
+  --ink-950: #e8eef6;
+  --ink-900: #f2f6fb;
+  --ink-850: #f8fbff;
   --ink-800: #ffffff;
-  --ink-750: #f1f3f6;
-  --ink-700: #e3e7ee;
+  --ink-750: #eef3fa;
+  --ink-700: #dce5f2;
 
-  --line-faint: rgba(24, 36, 54, 0.08);
-  --line-soft: rgba(24, 36, 54, 0.14);
-  --line-strong: rgba(24, 36, 54, 0.24);
+  --line-faint: rgba(15, 41, 74, 0.08);
+  --line-soft: rgba(15, 41, 74, 0.15);
+  --line-strong: rgba(15, 41, 74, 0.28);
 
-  --text: #131a24;
-  --text-dim: #4d5a6b;
-  --text-faint: #5c6878;
+  --text: #0f1b2d;
+  --text-dim: #42536b;
+  --text-faint: #52647e;
+
+  --accent: #0369a1;
+  --accent-2: #4f46e5;
+  --accent-soft: rgba(3, 105, 161, 0.12);
+  --accent-ink: #ffffff;
+  --accent-grad: linear-gradient(135deg, #0284c7 0%, #0369a1 52%, #4f46e5 100%);
+  --glow-accent: 0 0 20px rgba(3, 105, 161, 0.26);
 
   --amber: #9a5a14;
   --amber-soft: rgba(154, 90, 20, 0.12);
-  --mint: #17754f;
-  --mint-soft: rgba(23, 117, 79, 0.12);
-  --coral: #c8432f;
-  --coral-soft: rgba(200, 67, 47, 0.12);
-  --sky: #2a6fc4;
-  --sky-soft: rgba(42, 111, 196, 0.12);
+  --mint: #0f766e;
+  --mint-soft: rgba(15, 118, 110, 0.12);
+  --coral: #be123c;
+  --coral-soft: rgba(190, 18, 60, 0.11);
+  --sky: #1d4ed8;
+  --sky-soft: rgba(29, 78, 216, 0.11);
 
-  --remote-body-a: #fdfdfd;
-  --remote-body-b: #d8dce3;
-  --remote-body-edge: rgba(24, 36, 54, 0.24);
+  --remote-body-a: #fdfeff;
+  --remote-body-b: #d2dce9;
+  --remote-body-edge: rgba(15, 41, 74, 0.22);
   --remote-key: #ffffff;
-  --remote-key-edge: rgba(24, 36, 54, 0.2);
-  --remote-dial: #232a34;
-  --remote-dial-edge: rgba(24, 36, 54, 0.3);
-  --remote-label: #4d5a6b;
+  --remote-key-edge: rgba(15, 41, 74, 0.18);
+  --remote-dial: #172336;
+  --remote-dial-edge: rgba(15, 41, 74, 0.28);
+  --remote-label: #42536b;
 
-  --shadow-card: 0 12px 30px rgba(24, 36, 54, 0.08);
-  --shadow-float: 0 18px 44px rgba(24, 36, 54, 0.14);
-  --glow-amber: 0 0 18px rgba(185, 111, 34, 0.28);
+  --shadow-card: 0 14px 34px rgba(15, 35, 66, 0.08), 0 1px 0 rgba(255, 255, 255, 0.9) inset;
+  --shadow-float: 0 20px 50px rgba(15, 35, 66, 0.16);
+  --glow-amber: 0 0 18px rgba(185, 111, 34, 0.25);
 }
 
 * {
@@ -166,11 +177,11 @@ select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible,
 .toggle:focus-visible {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* the atmosphere: two soft lights behind a very dark panel */
+/* Spatial aurora atmosphere */
 #root {
   position: relative;
   isolation: isolate;
@@ -182,47 +193,44 @@ summary:focus-visible,
   inset: 0;
   z-index: -2;
   background:
-    radial-gradient(900px 520px at 12% -8%, rgba(240, 163, 94, 0.09), transparent 62%),
-    radial-gradient(760px 480px at 92% 8%, rgba(116, 180, 255, 0.08), transparent 60%),
-    linear-gradient(180deg, var(--ink-900), var(--ink-950));
+    radial-gradient(960px 560px at 8% -10%, rgba(56, 189, 248, 0.16), transparent 60%),
+    radial-gradient(840px 540px at 94% 4%, rgba(129, 140, 248, 0.15), transparent 58%),
+    radial-gradient(720px 440px at 56% 108%, rgba(46, 230, 166, 0.08), transparent 62%),
+    linear-gradient(160deg, var(--ink-900) 0%, var(--ink-950) 68%, #02050b 100%);
 }
 
 :root[data-theme="light"] #root::before {
   background:
-    radial-gradient(900px 520px at 12% -8%, rgba(185, 111, 34, 0.1), transparent 62%),
-    radial-gradient(760px 480px at 92% 8%, rgba(42, 111, 196, 0.07), transparent 60%),
-    linear-gradient(180deg, var(--ink-900), var(--ink-950));
+    radial-gradient(920px 520px at 8% -10%, rgba(2, 132, 199, 0.13), transparent 60%),
+    radial-gradient(820px 500px at 94% 6%, rgba(79, 70, 229, 0.11), transparent 58%),
+    radial-gradient(720px 440px at 52% 108%, rgba(15, 118, 110, 0.08), transparent 62%),
+    linear-gradient(160deg, var(--ink-900), var(--ink-950));
 }
 
+/* Precision HUD micro-grid */
 #root::after {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  opacity: 0.35;
-  background-image: repeating-linear-gradient(
-    0deg,
-    rgba(255, 255, 255, 0.016) 0px,
-    rgba(255, 255, 255, 0.016) 1px,
-    transparent 1px,
-    transparent 3px
-  );
+  opacity: 0.42;
+  background-image:
+    linear-gradient(rgba(120, 196, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 196, 255, 0.045) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 25%, #000 35%, transparent 95%);
 }
 
 :root[data-theme="light"] #root::after {
-  opacity: 0.5;
-  background-image: repeating-linear-gradient(
-    0deg,
-    rgba(24, 36, 54, 0.018) 0px,
-    rgba(24, 36, 54, 0.018) 1px,
-    transparent 1px,
-    transparent 3px
-  );
+  opacity: 0.55;
+  background-image:
+    linear-gradient(rgba(15, 41, 74, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 41, 74, 0.045) 1px, transparent 1px);
 }
 
 ::selection {
-  background: var(--amber-soft);
+  background: var(--accent-soft);
   color: var(--text);
 }
 

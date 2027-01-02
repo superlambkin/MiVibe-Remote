@@ -53,7 +53,7 @@ if "unittest" in sys.modules or "pytest" in sys.modules:
     except OSError:
         pass
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.7.26"
+APP_VERSION = "0.7.27"
 
 
 def _log(message: str) -> None:
@@ -365,6 +365,10 @@ class BatteryWatcher:
 
     def _run(self) -> None:
         while not self.stop_event.is_set():
+            check_fn = getattr(self.app, "_glasses_startup_ble_check_enabled", None)
+            if callable(check_fn) and not check_fn():
+                self.stop_event.wait(min(15.0, self.interval))
+                continue
             try:
                 self.refresh()
             except Exception as exc:  # noqa: BLE001 - the battery is a bonus
@@ -560,6 +564,14 @@ class WebApp:
             "remote": self.control.battery,
             "glasses": self.glasses_battery,
         }
+
+    def _glasses_startup_ble_check_enabled(self) -> bool:
+        """Whether automatic startup/background BLE polling is enabled."""
+        try:
+            config = load_config(CONFIG_PATH)
+            return config.get("glasses_startup_ble_check", True) is not False
+        except Exception:  # noqa: BLE001 - default safely to True
+            return True
 
     def _glasses_refresh_seconds(self) -> float:
         """How often the state of the glasses is asked, in seconds.

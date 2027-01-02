@@ -50,7 +50,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.7.26";
+const FALLBACK_VERSION = "0.7.27";
 
 function readStoredTheme(): Theme {
   try {
@@ -177,6 +177,15 @@ function Shell() {
   }, []);
 
   const glassesBtConnected = state?.glasses_bluetooth === true;
+  const glassesStartupBleCheck = state?.config?.glasses_startup_ble_check !== false;
+  const glassesStartupWifiMode: "prompt" | "auto" | "off" =
+    state?.config?.glasses_startup_wifi_mode === "auto" ||
+    state?.config?.glasses_startup_wifi_mode === "off"
+      ? state.config.glasses_startup_wifi_mode
+      : "prompt";
+  const handleConfirmGlassesWifiRef = useRef<(wifiUpOverride?: boolean) => Promise<void>>(
+    async () => undefined
+  );
 
   useEffect(() => {
     let alive = true;
@@ -197,8 +206,9 @@ function Shell() {
     };
   }, []);
 
-  // When PC Bluetooth connects to HS600-0A9F, automatically activate AI glasses
-  // state and ask once whether to join the glasses Wi-Fi AP as well.
+  // When PC Bluetooth connects to HS600-0A9F, respect startup BLE/Wi-Fi settings:
+  // - glasses_startup_ble_check: whether to call refreshGlasses() automatically
+  // - glasses_startup_wifi_mode: "prompt" (5s countdown) | "auto" | "off"
   useEffect(() => {
     const wasConnected = prevGlassesBtRef.current;
     prevGlassesBtRef.current = glassesBtConnected;
@@ -211,7 +221,14 @@ function Shell() {
       return;
     }
     let alive = true;
-    void api.refreshGlasses?.().catch(() => undefined);
+    if (glassesStartupBleCheck) {
+      void api.refreshGlasses?.().catch(() => undefined);
+    }
+    if (glassesStartupWifiMode === "off") {
+      return () => {
+        alive = false;
+      };
+    }
     void api
       .wifiStatus?.({ watch: true })
       .then(async (wifi) => {
@@ -227,25 +244,33 @@ function Shell() {
         if (!alive || wifiPromptDismissedRef.current) return;
         if (wifiUp && liveUp) return;
         setWifiAlreadyConnected(wifiUp);
+        if (glassesStartupWifiMode === "auto") {
+          void handleConfirmGlassesWifiRef.current(wifiUp);
+          return;
+        }
         setShowWifiPrompt(true);
       })
       .catch(() => {
-        if (alive && !wifiPromptDismissedRef.current) {
-          setWifiAlreadyConnected(false);
-          setShowWifiPrompt(true);
+        if (!alive || wifiPromptDismissedRef.current) return;
+        setWifiAlreadyConnected(false);
+        if (glassesStartupWifiMode === "auto") {
+          void handleConfirmGlassesWifiRef.current(false);
+          return;
         }
+        setShowWifiPrompt(true);
       });
     return () => {
       alive = false;
     };
-  }, [glassesBtConnected]);
+  }, [glassesBtConnected, glassesStartupBleCheck, glassesStartupWifiMode]);
 
-  const handleConfirmGlassesWifi = useCallback(async () => {
+  const handleConfirmGlassesWifi = useCallback(async (wifiUpOverride?: boolean) => {
     setWifiPromptBusy(true);
     wifiPromptDismissedRef.current = true;
+    const isWifiUp = typeof wifiUpOverride === "boolean" ? wifiUpOverride : wifiAlreadyConnected;
     try {
       // Run Wi-Fi AP connect (4.25s hardware boot) and Live WS start in parallel!
-      const wifiTask = wifiAlreadyConnected
+      const wifiTask = isWifiUp
         ? Promise.resolve({ ok: true, error: "" })
         : api.connectGlassesWifi();
       const liveTask = api.glassLiveStart
@@ -253,7 +278,7 @@ function Shell() {
         : Promise.resolve({ ok: false, error: "Live 開始 API が利用できません" });
       const [wifiSettled, liveSettled] = await Promise.allSettled([wifiTask, liveTask]);
 
-      let wifiOk = wifiAlreadyConnected;
+      let wifiOk = isWifiUp;
       if (wifiSettled.status === "fulfilled") {
         wifiOk = Boolean(wifiSettled.value?.ok);
         if (!wifiOk) {
@@ -290,6 +315,8 @@ function Shell() {
       setWifiPromptBusy(false);
     }
   }, [loadState, notify, t, wifiAlreadyConnected]);
+
+  handleConfirmGlassesWifiRef.current = handleConfirmGlassesWifi;
 
   const handleDismissGlassesWifi = useCallback(() => {
     wifiPromptDismissedRef.current = true;
@@ -530,8 +557,8 @@ function Shell() {
         </nav>
 
         <div className="rail__foot">
-          <div>MyVibeRemote {version}</div>
-          <div>Xiaomi Bluetooth Remote 2 Pro · AI グラス</div>
+          <div className="rail__version num">v{version}</div>
+          <div>Xiaomi Remote 2 Pro · AI Glasses</div>
         </div>
       </aside>
 
@@ -590,17 +617,26 @@ function Shell() {
 
         <div className="strip">
           {strip.map((item) => {
+            const stateTone =
+              item.tone ?? (item.alive ? "ok" : "off");
             const toneClass =
-              item.tone === "error"
+              stateTone === "error"
                 ? " strip__value--error"
-                : item.tone === "warn"
+                : stateTone === "warn"
                   ? " strip__value--warn"
-                  : item.tone === "off" || (!item.tone && !item.alive)
+                  : stateTone === "off"
                     ? " strip__value--off"
                     : "";
             return (
-              <div className="strip__item" key={item.label} title={item.title}>
-                <span className="strip__label">{item.label}</span>
+              <div
+                className={`strip__item strip__item--${stateTone}`}
+                key={item.label}
+                title={item.title}
+              >
+                <span className="strip__label">
+                  <span className={`strip__dot strip__dot--${stateTone}`} aria-hidden="true" />
+                  <span className="strip__label-text">{item.label}</span>
+                </span>
                 <span className={`strip__value num${toneClass}`}>
                   {item.text ?? (item.alive ? t("status.running") : t("status.stopped"))}
                 </span>

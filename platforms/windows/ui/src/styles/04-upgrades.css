@@ -10,7 +10,7 @@
 .remote__key:focus-visible,
 .toggle:focus-visible,
 .input:focus-visible {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -34,30 +34,33 @@
 
 .live-popup {
   position: fixed;
-  top: 72px;
+  top: 76px;
   right: 24px;
   z-index: var(--z-toast);
   display: flex;
   align-items: center;
   gap: 12px;
-  min-width: 240px;
-  max-width: 400px;
-  padding: 12px 16px;
-  border-radius: var(--radius-md, 10px);
-  background: var(--ink-750, #161c24);
+  min-width: 250px;
+  max-width: 420px;
+  padding: 13px 17px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ink-800) 88%, transparent);
+  backdrop-filter: blur(20px) saturate(140%);
   border: 1px solid var(--line-strong);
-  border-left: 4px solid var(--mint, #3dd6a5);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  border-left: 4px solid var(--mint);
+  box-shadow: var(--shadow-float);
   pointer-events: none;
-  animation: toast-in 0.18s ease-out;
+  animation: toast-in 0.18s var(--ease-out);
 }
 
 .live-popup--running {
-  border-left-color: var(--amber, #f5b942);
+  border-left-color: var(--accent);
+  box-shadow: var(--shadow-float), 0 0 22px color-mix(in srgb, var(--accent) 26%, transparent);
 }
 
 .live-popup--error {
-  border-left-color: var(--coral, #ff7b7b);
+  border-left-color: var(--coral);
+  box-shadow: var(--shadow-float), 0 0 22px color-mix(in srgb, var(--coral) 24%, transparent);
 }
 
 .live-popup__icon {
@@ -132,11 +135,11 @@
   margin-top: 16px;
   padding: 12px 16px;
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--ink-750) 95%, transparent);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--line-strong);
-  border-left: 3px solid var(--amber);
-  box-shadow: var(--shadow-float);
+  background: color-mix(in srgb, var(--ink-800) 90%, transparent);
+  backdrop-filter: blur(18px);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line-strong));
+  border-left: 3px solid var(--accent);
+  box-shadow: var(--shadow-float), 0 0 22px color-mix(in srgb, var(--accent) 16%, transparent);
   animation: toast-in 0.16s var(--ease-out);
 }
 
@@ -158,21 +161,69 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.58);
-  backdrop-filter: blur(3px);
+  background: rgba(2, 6, 16, 0.65);
+  backdrop-filter: blur(8px);
 }
 
 .modal {
   width: min(460px, 100%);
   display: grid;
   gap: 14px;
-  padding: 20px;
+  padding: 22px;
   border-radius: var(--radius-lg);
-  background: var(--ink-800);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--ink-800) 94%, transparent),
+    color-mix(in srgb, var(--ink-900) 96%, transparent)
+  );
   color: var(--text);
-  border: 1px solid var(--line-strong);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line-strong));
   box-shadow: var(--shadow-float);
   animation: toast-in 0.16s var(--ease-out);
+}
+
+.wifi-prompt-backdrop {
+  z-index: 1000;
+}
+
+.wifi-prompt__badge {
+  display: inline-flex;
+  justify-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+.wifi-prompt__countdown {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.wifi-prompt__hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+.setting-row {
+  padding: 4px 0 14px;
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.setting-row__block {
+  margin-top: 14px;
+  margin-bottom: 0;
 }
 
 .modal__title {
@@ -318,9 +369,8 @@
 }
 
 @media (max-width: 1080px) {
-  .strip__item {
-    flex: 1 1 20%;
-    min-width: 120px;
+  .strip {
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
   }
 
   .action-group__label {
@@ -369,9 +419,8 @@
     grid-template-columns: 176px 1fr;
   }
 
-  .strip__item {
-    flex: 1 1 33%;
-    min-width: 110px;
+  .strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .statgrid {

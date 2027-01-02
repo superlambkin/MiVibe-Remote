@@ -5,6 +5,10 @@ export interface AppConfig {
   active_preset?: string;
   /** The profile the application loads at the start. */
   startup_profile?: string;
+  /** Whether to auto-check AI glasses BLE/battery on startup (default true). */
+  glasses_startup_ble_check?: boolean;
+  /** Startup / BT-connect Wi-Fi & Live behavior: prompt | auto | off (default prompt). */
+  glasses_startup_wifi_mode?: "prompt" | "auto" | "off";
   raw_mapping_enabled?: boolean;
   voice_shortcut_enabled?: boolean;
   voice_trigger_mode?: string;

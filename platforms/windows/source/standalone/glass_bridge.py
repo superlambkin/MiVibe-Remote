@@ -417,6 +417,20 @@ def bridge_program() -> Path:
     return Path(__file__).resolve().parents[5] / "AIGlasses" / "bridge_server.py"
 
 
+def _startup_ble_check_enabled() -> bool:
+    """Read MiVibeRemote's startup BLE check toggle (defaults to True)."""
+    try:
+        from bridges.xiaomi.xiaomi_config import CONFIG_PATH
+
+        if CONFIG_PATH.is_file():
+            raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw, dict) and raw.get("glasses_startup_ble_check") is False:
+                return False
+    except Exception:  # noqa: BLE001 - keep startup resilient
+        pass
+    return True
+
+
 def _start_the_bridge() -> None:
     """Start the bridge of the glasses, when it is not there.
 
@@ -427,10 +441,14 @@ def _start_the_bridge() -> None:
     command = bridge_command()
     if not _is_packaged() and not Path(command[1]).is_file():
         return
+    env = os.environ.copy()
+    if not _startup_ble_check_enabled():
+        env["AIGLASSES_SKIP_STARTUP_CHECK"] = "1"
     try:
         subprocess.Popen(
             command,
             cwd=str(Path(command[0]).parent),
+            env=env,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except Exception:  # noqa: BLE001 - the glasses are a bonus
