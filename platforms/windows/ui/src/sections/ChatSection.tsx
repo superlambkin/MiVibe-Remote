@@ -72,7 +72,9 @@ export function ChatSection({
   const [wakeRms, setWakeRms] = useState(500);
   const [systemInstruction, setSystemInstruction] = useState("");
   const [streamingText, setStreamingText] = useState("");
-  const [activity, setActivity] = useState<"idle" | "listening" | "thinking" | "speaking" | "capturing">("idle");
+  const [activity, setActivity] = useState<
+    "idle" | "listening" | "thinking" | "speaking" | "capturing" | "searching_obsidian" | "searching_web"
+  >("idle");
   const [autoScroll, setAutoScroll] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem("mivibe.chat.autoScroll");
@@ -441,10 +443,13 @@ export function ChatSection({
             const cap = data.capture_name ? String(data.capture_name) : "";
             const toolStatus = String(data.status ?? "");
             const toolName = String(data.name ?? "");
+            const toolQuery = data.query ? String(data.query) : "";
             const isPhoto =
               toolName === "capture_ble_photo" ||
               toolName === "capture_wifi_photo" ||
               toolName === "vision_image";
+            const isObsidian = toolName.startsWith("claudian_");
+            const isWebSearch = toolName === "web_search";
             if (toolStatus === "running") {
               if (isPhoto) {
                 setActivity("capturing");
@@ -453,6 +458,18 @@ export function ChatSection({
                   setActivity("listening");
                   notify("カメラ撮影がタイムアウトしました（30秒）", "error");
                 }, 30_000);
+              } else if (isObsidian) {
+                setActivity("searching_obsidian");
+                notify(
+                  toolQuery ? `📚 Obsidian 検索中: ${toolQuery}` : "📚 Obsidian を検索・確認しています…",
+                  "ok"
+                );
+              } else if (isWebSearch) {
+                setActivity("searching_web");
+                notify(
+                  toolQuery ? `🌐 Web 検索中: ${toolQuery}` : "🌐 Web を検索しています…",
+                  "ok"
+                );
               }
             } else if (toolStatus === "sent" && cap) {
               clearCaptureTimer();
@@ -472,19 +489,31 @@ export function ChatSection({
               setActivity("thinking");
             } else if (toolStatus === "error" || toolStatus === "timeout" || toolStatus === "failed") {
               clearCaptureTimer();
-              const errMsg = String(data.error || data.error_code || "撮影または処理に失敗しました");
-              notify(`カメラ撮影エラー: ${errMsg}`, "error");
-              setMessages((cur) => [
-                ...cur,
-                {
-                  role: "assistant",
-                  text: `⚠️ カメラ撮影に失敗しました: ${errMsg}（メガネ接続を確認して再試行できます）`,
-                  mode: "vision",
-                },
-              ]);
+              const errMsg = String(data.error || data.error_code || "処理に失敗しました");
+              if (isObsidian) {
+                notify(`⚠️ Obsidian 連携エラー: ${errMsg}`, "error");
+              } else if (isWebSearch) {
+                notify(`⚠️ Web 検索エラー: ${errMsg}`, "error");
+              } else {
+                notify(`カメラ撮影エラー: ${errMsg}`, "error");
+                setMessages((cur) => [
+                  ...cur,
+                  {
+                    role: "assistant",
+                    text: `⚠️ カメラ撮影に失敗しました: ${errMsg}（メガネ接続を確認して再試行できます）`,
+                    mode: "vision",
+                  },
+                ]);
+              }
               setActivity("listening");
             } else if (toolStatus === "done" || toolStatus === "sent") {
               clearCaptureTimer();
+              if (isWebSearch) {
+                notify(
+                  toolQuery ? `🌐 Web 検索結果を取得: ${toolQuery}` : "🌐 Web 検索結果を参照しました",
+                  "ok"
+                );
+              }
               if (!isPhoto) setActivity("listening");
             }
           } else if (data.type === "state") {
@@ -687,13 +716,17 @@ export function ChatSection({
   const activityLabel =
     activity === "capturing"
       ? "📷 撮影中…"
-      : activity === "speaking"
-        ? "🔊 話中"
-        : activity === "thinking"
-          ? "🤔 思考中"
-          : activity === "listening"
-            ? "👂 聞き取り中"
-            : "";
+      : activity === "searching_obsidian"
+        ? "📚 Obsidian 検索中…"
+        : activity === "searching_web"
+          ? "🌐 Web 検索中…"
+          : activity === "speaking"
+            ? "🔊 話中"
+            : activity === "thinking"
+              ? "🤔 思考中"
+              : activity === "listening"
+                ? "👂 聞き取り中"
+                : "";
 
   const voicePresets = [
     { value: "Puck", ja: "Puck（男性・明るい／70+言語・日本語）", zh: "Puck（男声・明快／70+语言）", en: "Puck (Male · Upbeat · 70+ langs)" },

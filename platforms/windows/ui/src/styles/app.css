@@ -1078,6 +1078,60 @@
   z-index: var(--z-toast);
 }
 
+.live-popup {
+  position: fixed;
+  top: 72px;
+  right: 24px;
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 240px;
+  max-width: 400px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md, 10px);
+  background: var(--ink-750, #161c24);
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--mint, #3dd6a5);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  animation: toast-in 0.18s ease-out;
+}
+
+.live-popup--running {
+  border-left-color: var(--amber, #f5b942);
+}
+
+.live-popup--error {
+  border-left-color: var(--coral, #ff7b7b);
+}
+
+.live-popup__icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.live-popup__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.live-popup__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text, #eef3f7);
+}
+
+.live-popup__detail {
+  font-size: 12px;
+  color: var(--text-soft, #b8c4d4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The motion is a courtesy, not a requirement. */
 @media (prefers-reduced-motion: reduce) {
   *,

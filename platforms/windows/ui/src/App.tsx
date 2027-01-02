@@ -48,7 +48,7 @@ const THEME_STORAGE_KEY = "mivibe.theme";
 
 // The version of the window when the application cannot be reached.  The
 // test of the packages keeps it the same as the one of the application.
-const FALLBACK_VERSION = "0.7.20";
+const FALLBACK_VERSION = "0.7.21";
 
 function readStoredTheme(): Theme {
   try {
@@ -693,6 +693,58 @@ function Shell() {
         />
       ) : null}
 
+      {(() => {
+        const tool = liveStatus?.active_tool;
+        if (!tool) return null;
+        const isObsidian = tool.name.startsWith("claudian_");
+        const isWeb = tool.name === "web_search";
+        const isPhoto =
+          tool.name === "capture_ble_photo" ||
+          tool.name === "capture_wifi_photo" ||
+          tool.name === "vision_image";
+        const icon = isObsidian ? "📚" : isWeb ? "🌐" : isPhoto ? "📷" : "🔧";
+        const base = isObsidian
+          ? "Obsidian"
+          : isWeb
+            ? "Web 検索"
+            : isPhoto
+              ? "AI グラス撮影"
+              : tool.name;
+        const statusText =
+          tool.status === "running"
+            ? "検索・実行中…"
+            : tool.status === "error"
+              ? "エラー"
+              : "完了";
+        const tone =
+          tool.status === "error"
+            ? " live-popup--error"
+            : tool.status === "running"
+              ? " live-popup--running"
+              : " live-popup--done";
+        return (
+          <div
+            className={`live-popup${tone}`}
+            role={tool.status === "error" ? "alert" : "status"}
+            aria-live="polite"
+            data-testid="live-tool-popup"
+          >
+            <span className="live-popup__icon" aria-hidden="true">
+              {icon}
+            </span>
+            <div className="live-popup__body">
+              <div className="live-popup__title">
+                {base} · {statusText}
+              </div>
+              {tool.query ? (
+                <div className="live-popup__detail">{tool.query}</div>
+              ) : tool.error ? (
+                <div className="live-popup__detail">{tool.error}</div>
+              ) : null}
+            </div>
+          </div>
+        );
+      })()}
       {toast ? <Toast message={toast.message} tone={toast.tone} /> : null}
     </div>
   );

@@ -12,6 +12,7 @@ from pathlib import Path
 import shutil
 import socket
 import sys
+import tempfile
 import threading
 import time
 import webview
@@ -40,8 +41,19 @@ from bridges.xiaomi.xiaomi_config import (
 )
 
 LOG_DIR = APPDATA / "logs"
+# The tests call the same functions the program calls, so they write the
+# same log lines.  So while the tests run, the log goes to a temporary
+# folder and not to the one of the person who uses the program.  Otherwise
+# the log is filled with the words of the tests, and a real problem
+# cannot be told from a made up one.
+if "unittest" in sys.modules or "pytest" in sys.modules:
+    LOG_DIR = Path(tempfile.gettempdir()) / "mivibe-test-logs"
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
 CONTROL_PORT = int(os.environ.get("REMOTE_BRIDGE_XIAOMI_CONTROL_PORT", "31690"))
-APP_VERSION = "0.7.20"
+APP_VERSION = "0.7.21"
 
 
 def _log(message: str) -> None:
@@ -429,11 +441,18 @@ class LiveStatusWatcher:
                     st = glass_bridge.live_status()
                     err = st.get("last_error") if isinstance(st, dict) else None
                     err_sig = (err.get("code"), err.get("message"), err.get("at")) if isinstance(err, dict) else None
+                    tool = st.get("active_tool") if isinstance(st, dict) else None
+                    tool_sig = (
+                        (tool.get("name"), tool.get("status"), tool.get("query"), tool.get("at"))
+                        if isinstance(tool, dict)
+                        else None
+                    )
                     sig = (
                         bool(st.get("ws_running")),
                         str(st.get("status") or ""),
                         bool(st.get("wakeup_enabled")),
                         bool(st.get("remote_voice_active")),
+                        tool_sig,
                         err_sig,
                     )
                     if sig != self._last_sig:
