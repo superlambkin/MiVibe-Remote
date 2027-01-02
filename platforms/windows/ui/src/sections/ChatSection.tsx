@@ -294,11 +294,28 @@ export function ChatSection({
     }
   }, [notify, t]);
 
-  // Take a picture of the glasses (auto/BLE fast 2.2s or Wi-Fi high-res), so it can be put into the talk.
+  // Take a picture of the glasses (auto/BLE fast or Wi-Fi high-res).
+  // During an active Live call, send snap_ask over WS so Gemini Live sees and explains it live.
   const takeThePicture = useCallback(async () => {
+    const modeForTry: "ble" | "wifi" = visionMode === "wifi" ? "wifi" : "ble";
+    const liveWs = wsRef.current;
+    if (liveActive && liveWs && liveWs.readyState === WebSocket.OPEN) {
+      liveWs.send(
+        JSON.stringify({
+          type: "snap_ask",
+          capture_mode: modeForTry === "wifi" ? "wifi_hd" : "ble",
+        })
+      );
+      notify(
+        modeForTry === "wifi"
+          ? "Live 通話へ Wi-Fi 高解像度撮影をリクエストしました…"
+          : "Live 通話へ BLE 撮影をリクエストしました…",
+        "ok"
+      );
+      return;
+    }
     setBusy(true);
     try {
-      const modeForTry: "ble" | "wifi" = visionMode === "wifi" ? "wifi" : "ble";
       const answer = await api.tryGlass(modeForTry);
       const name = String(answer.name ?? "");
       if (!answer.ok || !name) {
@@ -331,7 +348,7 @@ export function ChatSection({
     } finally {
       setBusy(false);
     }
-  }, [notify, t, visionMode]);
+  }, [liveActive, notify, t, visionMode]);
 
   // Take the voice of the glasses over BLE, and talk about it.
   const hearTheGlasses = useCallback(async () => {
@@ -508,10 +525,17 @@ export function ChatSection({
               if (isPhoto) {
                 setActivity("capturing");
                 clearCaptureTimer();
+                const isWifiShot = toolName === "capture_wifi_photo";
+                const waitMs = isWifiShot ? 52_000 : 30_000;
                 captureTimerRef.current = window.setTimeout(() => {
                   setActivity("listening");
-                  notify("カメラ撮影がタイムアウトしました（30秒）", "error");
-                }, 30_000);
+                  notify(
+                    isWifiShot
+                      ? "Wi-Fi 撮影がタイムアウトしました（52秒）"
+                      : "カメラ撮影がタイムアウトしました（30秒）",
+                    "error"
+                  );
+                }, waitMs);
               } else if (isObsidian) {
                 setActivity("searching_obsidian");
                 notify(
@@ -561,6 +585,9 @@ export function ChatSection({
               setActivity("listening");
             } else if (toolStatus === "done" || toolStatus === "sent") {
               clearCaptureTimer();
+              if (toolName === "capture_wifi_photo" && data.fallback_used) {
+                notify("Wi-Fi 撮影に失敗したため BLE 高速画像で代用しました", "ok");
+              }
               if (isWebSearch) {
                 notify(
                   toolQuery ? `Web 検索結果を取得: ${toolQuery}` : "Web 検索結果を参照しました",
@@ -719,7 +746,12 @@ export function ChatSection({
           if (patch.system_instruction !== undefined) {
             savedSystemInstructionRef.current = patch.system_instruction;
           }
-          notify(t("glass.saved"), "ok");
+          notify(
+            patch.vision_capture_mode !== undefined && liveActive
+              ? "撮影モードを保存しました（通話中への反映は「再接続」を押してください）"
+              : t("glass.saved"),
+            "ok"
+          );
           const st = await api.glassLiveStatus?.();
           if (st) setLiveStatus(st);
         } catch (error) {
@@ -740,7 +772,7 @@ export function ChatSection({
       pendingSaveRef.current = run;
       return run;
     },
-    [audioOutput, audioSource, bargeInMode, claudianTools, notify, outputGain, systemInstruction, t, thinkingLevel, visionMode, voiceName, wakeRms, webSearch]
+    [audioOutput, audioSource, bargeInMode, claudianTools, liveActive, notify, outputGain, systemInstruction, t, thinkingLevel, visionMode, voiceName, wakeRms, webSearch]
   );
 
   const reconnectWithSettings = useCallback(async () => {
