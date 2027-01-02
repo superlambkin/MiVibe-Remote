@@ -93,6 +93,8 @@ export function ChatSection({
   const wsRef = useRef<WebSocket | null>(null);
   const lastSeenKeyRef = useRef("");
   const captureTimerRef = useRef<number | null>(null);
+  const busyRef = useRef(false);
+  busyRef.current = busy;
   const pendingSaveRef = useRef<Promise<void>>(Promise.resolve());
   const savedSystemInstructionRef = useRef("");
   const [reconnecting, setReconnecting] = useState(false);
@@ -118,6 +120,26 @@ export function ChatSection({
       window.clearTimeout(captureTimerRef.current);
       captureTimerRef.current = null;
     }
+  }, []);
+
+  const reloadHistory = useCallback(() => {
+    void api
+      .glassChatHistory()
+      .then((answer) => {
+        const kept = answer.messages ?? [];
+        setMessages(
+          kept.map((entry) => ({
+            role: entry.role,
+            text: String(entry.text ?? ""),
+            image: entry.image,
+            mode: entry.mode,
+            trigger: entry.trigger,
+          })),
+        );
+      })
+      .catch(() => {
+        // 履歴が読めなくても、会話はできる。
+      });
   }, []);
 
   // 過去の会話はサーバーに置いてある。画面を開いたら読み込む。
@@ -227,15 +249,23 @@ export function ChatSection({
         .then(applyLiveStatus)
         .catch(() => undefined);
     }, 15_000);
+    // Sync server-recorded Live/wakeword/vision conversations even when
+    // the Live call was started outside this tab (auto-connect / Hiミュウミュウ / remote).
+    const historyTimer = window.setInterval(() => {
+      if (alive && !busyRef.current && document.visibilityState !== "hidden") {
+        reloadHistory();
+      }
+    }, 4_000);
     return () => {
       alive = false;
       window.removeEventListener("mivibe:live", onLiveEvent);
       window.clearInterval(statusTimer);
+      window.clearInterval(historyTimer);
       clearCaptureTimer();
       wsRef.current?.close();
       wsRef.current = null;
     };
-  }, [clearCaptureTimer]);
+  }, [clearCaptureTimer, reloadHistory]);
 
   // 履歴を消す。
   const clearTheHistory = useCallback(async () => {
@@ -266,6 +296,15 @@ export function ChatSection({
         return;
       }
       setImage(name);
+      const photoEntry: TalkEntry = {
+        role: "user",
+        text: "",
+        image: name,
+        mode: "vision",
+        trigger: "manual",
+      };
+      setMessages((current) => [...current, photoEntry]);
+      void api.glassChatAppend?.(photoEntry).catch(() => undefined);
       notify(`${t("chat.pictureReady")}: ${name}`, "ok");
     } catch (error) {
       const reason = errorWords(t, error);
@@ -436,7 +475,6 @@ export function ChatSection({
                   model: data.model ? String(data.model) : undefined,
                 };
                 setMessages((cur) => [...cur, entry]);
-                void api.glassChatAppend?.(entry).catch(() => undefined);
               }
               setActivity("listening");
             }
@@ -485,7 +523,6 @@ export function ChatSection({
                   trigger: "manual",
                 };
                 setMessages((cur) => [...cur, entry]);
-                void api.glassChatAppend?.(entry).catch(() => undefined);
               }
               setActivity("thinking");
             } else if (toolStatus === "error" || toolStatus === "timeout" || toolStatus === "failed") {
@@ -593,7 +630,12 @@ export function ChatSection({
     }
     const mode: TalkEntry["mode"] = image ? "vision" : "text";
     const said: TalkMessage = { role: "user", text: message, image, mode };
-    setMessages((current) => [...current, said]);
+    if (image) {
+      // Keep the latest image attachment cleared cleanly; user preview already shown.
+      if (message) setMessages((current) => [...current, { ...said, image: "" }]);
+    } else {
+      setMessages((current) => [...current, said]);
+    }
     setText("");
     setImage("");
     setBusy(true);
@@ -1043,11 +1085,18 @@ export function ChatSection({
                     </span>
                   </div>
                   {message.image ? (
-                    <img
-                      className="talk__image"
-                      src={`/api/glass/captures/${message.image}`}
-                      alt={message.image}
-                    />
+                    <a
+                      href={`/api/glass/captures/${encodeURIComponent(message.image)}?full=1`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={message.image}
+                    >
+                      <img
+                        className="talk__image"
+                        src={`/api/glass/captures/${encodeURIComponent(message.image)}`}
+                        alt={message.image}
+                      />
+                    </a>
                   ) : null}
                   {message.text ? (
                     <div className="talk__text">{message.text}</div>

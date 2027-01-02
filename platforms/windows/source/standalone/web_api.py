@@ -1657,7 +1657,7 @@ def _remember_the_talk(context: "ApiContext", entries: list[dict]) -> None:
         del exc
 
 
-def _read_the_talk(context: "ApiContext", limit: int = 50) -> list[dict]:
+def _read_the_talk(context: "ApiContext", limit: int = 500) -> list[dict]:
     """The last words of the talk, oldest first."""
 
     path = _chat_history_path(context)
@@ -1675,7 +1675,7 @@ def _read_the_talk(context: "ApiContext", limit: int = 50) -> list[dict]:
         except json.JSONDecodeError:
             # 壊れた行は飛ばす。履歴のために会話を止めない。
             continue
-        if isinstance(entry, dict) and entry.get("text") is not None:
+        if isinstance(entry, dict) and (entry.get("text") is not None or entry.get("image")):
             kept.append(entry)
     if limit > 0:
         kept = kept[-limit:]
@@ -1806,13 +1806,15 @@ def _glass_voice(payload: dict, context: "ApiContext | None" = None) -> dict:
         entries = []
         heard = str(answer.get("text") or "").strip()
         if heard:
-            entries.append({"role": "user", "text": heard, "at": at})
+            entries.append({"role": "user", "text": heard, "image": "", "mode": "voice", "trigger": "manual", "at": at})
         said = str(answer.get("answer") or "").strip()
         if said:
             entries.append(
                 {
                     "role": "assistant",
                     "text": said,
+                    "mode": "voice",
+                    "trigger": "manual",
                     "spoken": bool(answer.get("spoken")),
                     "at": at,
                 }

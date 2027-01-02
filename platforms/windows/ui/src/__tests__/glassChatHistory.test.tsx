@@ -60,4 +60,17 @@ describe("the talk of the glasses is kept", () => {
       expect(screen.queryByText("昨日の話です")).toBeNull();
     });
   });
+
+  it("renders captured images as clickable full-res links", async () => {
+    glassChatHistory.mockResolvedValueOnce({
+      messages: [
+        { role: "user", text: "", image: "ble_20270102_125012.jpg", mode: "vision", at: "2027-01-02 12:50:12" } as never,
+      ],
+    });
+    renderChat();
+
+    const img = await screen.findByAltText("ble_20270102_125012.jpg");
+    expect(img.getAttribute("src")).toBe("/api/glass/captures/ble_20270102_125012.jpg");
+    expect(img.closest("a")?.getAttribute("href")).toBe("/api/glass/captures/ble_20270102_125012.jpg?full=1");
+  });
 });

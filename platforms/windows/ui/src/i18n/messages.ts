@@ -12,7 +12,7 @@ export const ja = {
 
   "nav.buttons": "キー割り当て",
   "nav.presets": "プリセット設定",
-  "nav.glass": "AI グラス",
+  "nav.glass": "AI グラス設定",
   "nav.chat": "AI グラスのチャット",
   "chat.title": "AI グラスとの会話",
   "chat.hint": "メッセージを書くと、エージェントが答えます。グラスの写真も入れられます",
@@ -476,7 +476,7 @@ export const ja = {
   "help.guide.presets": "プリセット設定",
   "help.guide.presetsText":
     "アプリごとに別の割り当てを保存します。前面のアプリが変わると、そのアプリの設定へ自動で切り替わります。「保存済みのキーを消す」で初期状態に戻せます。",
-  "help.guide.glass": "AI グラス",
+  "help.guide.glass": "AI グラス設定",
   "help.guide.glassText":
     "AI グラスの設定と、撮影画像の整理をします。撮った画像は PC の好きなフォルダへ保存できます。",
   "help.guide.settings": "設定",
@@ -558,7 +558,7 @@ export const zh: Record<keyof typeof ja, string> = {
 
   "nav.buttons": "按键",
   "nav.presets": "配置文件设置",
-  "nav.glass": "AI 眼镜",
+  "nav.glass": "AI 眼镜设置",
   "nav.chat": "AI 眼镜的聊天",
   "chat.title": "AI 眼镜的对话",
   "chat.hint": "写一句话，代理就会回答。眼镜的照片也可以放进去",
@@ -1020,7 +1020,7 @@ export const zh: Record<keyof typeof ja, string> = {
   "help.guide.presets": "配置文件设置",
   "help.guide.presetsText":
     "按应用分别保存分配。前面的应用一变，就自动切到那个应用的设置。用「清除保存的按键」可以恢复原样。",
-  "help.guide.glass": "AI 眼镜",
+  "help.guide.glass": "AI 眼镜设置",
   "help.guide.glassText":
     "设置 AI 眼镜，并整理拍下来的照片。拍的照片可以存到电脑上的任意文件夹。",
   "help.guide.settings": "设置",
@@ -1099,7 +1099,7 @@ export const en: Record<keyof typeof ja, string> = {
 
   "nav.buttons": "Buttons",
   "nav.presets": "Profile settings",
-  "nav.glass": "AI glasses",
+  "nav.glass": "AI glasses settings",
   "nav.chat": "Chat with the AI glasses",
   "chat.title": "Talk with the AI glasses",
   "chat.hint": "Write a message and the agent answers. A picture of the glasses can be put into the talk",
@@ -1562,7 +1562,7 @@ export const en: Record<keyof typeof ja, string> = {
   "help.guide.presets": "Profile settings",
   "help.guide.presetsText":
     "Keep separate assignments for every application. The settings of the application in front are used, and they change on their own. “Clear the saved keys” puts a profile back as it was.",
-  "help.guide.glass": "AI glasses",
+  "help.guide.glass": "AI glasses settings",
   "help.guide.glassText":
     "Set the AI glasses up and tidy the pictures they take. The pictures can be kept in any folder of the computer.",
   "help.guide.settings": "Settings",
